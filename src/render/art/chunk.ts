@@ -107,14 +107,19 @@ export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: 
         // a house is a 2x2 block; bvar holds the piece (bits 0-1) and the tier (above them)
         const piece = bvar[idx] & 3;
         const tier = Math.max(0, Math.min(HOUSE_TIER_COUNT - 1, bvar[idx] >> 2));
+        const hx = tx - (piece & 1);
+        const hy = ty - (piece >> 1);
+        const whole = hx >= 0 && hy >= 0 && hx + 1 < n && hy + 1 < n && bld[hy * n + hx] === B.HOUSE && bld[hy * n + hx + 1] === B.HOUSE && bld[(hy + 1) * n + hx] === B.HOUSE && bld[(hy + 1) * n + hx + 1] === B.HOUSE;
         const east = tx + 1 < n && bld[idx + 1] === B.HOUSE;
         const south = ty + 1 < n && bld[idx + n] === B.HOUSE;
-        if (piece === 3 && tx > 0 && ty > 0 && bld[idx - 1] === B.HOUSE && bld[idx - n] === B.HOUSE && bld[idx - n - 1] === B.HOUSE) {
-          add(lib('house' + race + '_' + color + '_' + tier, () => buildingSprite('house', race, colHex, tier)), tx * TILE, ty * TILE + TILE - 3, ty * TILE + TILE);
+        if (whole) {
+          // a finished house is drawn once, from its bottom-right tile; its other three tiles stay clear
+          if (piece === 3) add(lib('house' + race + '_' + color + '_' + tier, () => buildingSprite('house', race, colHex, tier)), tx * TILE, ty * TILE + TILE - 3, ty * TILE + TILE);
         } else if (piece === 0 && !east && !south) {
           // a single-tile house from an older save
           add(lib('house' + race + '_' + color + '_' + tier, () => buildingSprite('house', race, colHex, tier)), bx, ty * TILE + 15, ty * TILE + 15);
         } else {
+          // part of a house that is still being built
           add(lib('rubble', rubbleSprite), tx * TILE, ty * TILE, ty * TILE + 8);
         }
       } else if (b === B.CENTER) {

@@ -12,7 +12,11 @@ export function step(w: World): void {
   w.pathBudget = 14;
   rebuildGrid(w);
   const u = w.units;
-  for (let i = 0; i < u.count; i++) {
+  // start at a different unit every tick so the shared path budget does not always go to the same people
+  const total = u.count;
+  const offset = total > 0 ? (w.tick * 37) % total : 0;
+  for (let k = 0; k < total; k++) {
+    const i = (k + offset) % total;
     if (u.alive[i] === 0) continue;
     if (u.kind[i] >= KIND.FISHBOAT) updateBoat(w, i);
     else updateUnit(w, i);

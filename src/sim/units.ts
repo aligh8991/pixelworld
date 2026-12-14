@@ -1,8 +1,13 @@
-import { DT, YEAR_SEC, ADULT_AGE, T, R, B, ST, JOB, BUB, KIND, KIND_SPEED, KIND_DMG, KIND_HUNGER, WOOD_MUL, STONE_MUL, SOLID } from '../shared/constants';
+import { DT, YEAR_SEC, ADULT_AGE, T, R, B, ST, JOB, BUB, KIND, KIND_SPEED, KIND_DMG, KIND_HUNGER, WOOD_MUL, STONE_MUL, SOLID, MAX_UNITS } from '../shared/constants';
 import { findPath, isWalkable } from './pathfind';
 import { canBuildAt, UPGRADE } from './castle';
 import { initUnit, touch, pushEvent, tileOf, queryNear } from './world';
 import type { World, Kingdom } from './world';
+
+// where each person was the last time we checked, to notice anyone who has stopped moving
+const seenX = new Float32Array(MAX_UNITS);
+const seenY = new Float32Array(MAX_UNITS);
+const seenT = new Int32Array(MAX_UNITS);
 
 export function spawnUnit(w: World, kind: number, x: number, y: number, kingdom: number, age: number): number {
   const u = w.units;
@@ -14,6 +19,7 @@ export function spawnUnit(w: World, kind: number, x: number, y: number, kingdom:
   // tx and ty are free for people: tx counts down a pregnancy, ty a cooldown after a birth
   u.tx[i] = 0;
   u.ty[i] = 0;
+  seenT[i] = 0;
   // people placed by the god alternate between men and women, so a spawned group can always start a family
   if (kingdom < 0 && kind < 4) u.sex[i] = i & 1;
   return i;
@@ -67,11 +73,11 @@ function jobDuration(job: number): number {
   return 3;
 }
 
-export function findNearest(w: World, x0: number, y0: number, mode: number, what: number, maxR: number, kd: Kingdom): number {
+export function findNearest(w: World, x0: number, y0: number, mode: number, what: number, maxR: number, kd: Kingdom, minR: number = 0): number {
   const n = w.size;
   const cx = Math.floor(x0);
   const cy = Math.floor(y0);
-  for (let r = 0; r <= maxR; r++) {
+  for (let r = minR; r <= maxR; r++) {
     for (let dy = -r; dy <= r; dy++) {
       const y = cy + dy;
       if (y < 0 || y >= n) continue;
@@ -149,7 +155,9 @@ function tryAssign(w: World, i: number, kd: Kingdom, job: number): boolean {
     if (target < 0) target = findNearest(w, x, y, 0, R.IRON, 24, kd);
     if (target < 0) kd.noStoneUntil = w.tick + 300;
   } else if (job === JOB.FARM) {
-    target = findNearest(w, x, y, 1, B.FARM, 22, kd);
+    // go to a different field than the one we are standing on, so farmers move between fields
+    target = findNearest(w, x, y, 1, B.FARM, 22, kd, 2);
+    if (target < 0) target = findNearest(w, x, y, 1, B.FARM, 22, kd, 0);
   } else if (job === JOB.BUILD) {
     let bi = -1;
     let bd = 1e9;
@@ -326,7 +334,23 @@ function moveAlong(w: World, i: number, speed: number): boolean {
   return false;
 }
 
-function wanderPerson(w: World, i: number, hx: number, hy: number, r: number): void {
+// a spot beside one of the kingdom's houses or on the village green, so idle people have somewhere to be
+function routineSpot(w: World, kd: Kingdom): number[] | null {
+  const r = w.rng.next();
+  if (r < 0.45) {
+    for (let tries = 0; tries < 6 && kd.plan.length > 0; tries++) {
+      const p = kd.plan[w.rng.int(kd.plan.length)];
+      if (p.t !== B.HOUSE || p.st !== 2 || p.v === UPGRADE || (p.v & 3) !== 0) continue;
+      const side = w.rng.int(4);
+      return [p.x + (side === 0 ? -1 : side === 1 ? 2 : w.rng.int(2)), p.y + (side === 2 ? -1 : side === 3 ? 2 : w.rng.int(2))];
+    }
+  } else if (r < 0.7) {
+    return [Math.floor(kd.cx + w.rng.range(-3, 3)), Math.floor(kd.cy + w.rng.range(-3, 3))];
+  }
+  return null;
+}
+
+function wanderPerson(w: World, i: number, hx: number, hy: number, r: number, kd: Kingdom | null = null): void {
   const u = w.units;
   const n = w.size;
   if (w.pathBudget <= 0) {
@@ -335,8 +359,15 @@ function wanderPerson(w: World, i: number, hx: number, hy: number, r: number): v
   }
   const mount = u.kind[i] === KIND.DWARF;
   for (let tries = 0; tries < 4; tries++) {
-    const x = Math.floor(hx + w.rng.range(-r, r));
-    const y = Math.floor(hy + w.rng.range(-r, r));
+    let x = Math.floor(hx + w.rng.range(-r, r));
+    let y = Math.floor(hy + w.rng.range(-r, r));
+    if (kd && tries < 2) {
+      const spot = routineSpot(w, kd);
+      if (spot) {
+        x = spot[0];
+        y = spot[1];
+      }
+    }
     if (x < 0 || y < 0 || x >= n || y >= n) continue;
     if (!isWalkable(w, y * n + x, mount)) continue;
     w.pathBudget--;
@@ -348,6 +379,37 @@ function wanderPerson(w: World, i: number, hx: number, hy: number, r: number): v
     }
   }
   u.timer[i] = w.rng.range(1, 3);
+}
+
+// someone who has not moved for a long while without working: free them from any building and send them somewhere
+function unstick(w: World, i: number): void {
+  const u = w.units;
+  const n = w.size;
+  releaseJob(w, i);
+  u.state[i] = ST.IDLE;
+  u.path[i] = null;
+  const tx = Math.floor(u.x[i]);
+  const ty = Math.floor(u.y[i]);
+  if (SOLID[w.bld[ty * n + tx]] === 1) {
+    for (let r = 1; r <= 4; r++) {
+      let moved = false;
+      for (let dy = -r; dy <= r && !moved; dy++) {
+        for (let dx = -r; dx <= r && !moved; dx++) {
+          const x = tx + dx;
+          const y = ty + dy;
+          if (x < 0 || y < 0 || x >= n || y >= n || !isWalkable(w, y * n + x, u.kind[i] === KIND.DWARF)) continue;
+          u.x[i] = x + 0.5;
+          u.y[i] = y + 0.5;
+          moved = true;
+        }
+      }
+      if (moved) break;
+    }
+  }
+  u.timer[i] = 0;
+  const k = u.kingdom[i];
+  const kd = k >= 0 && w.kingdoms[k].alive ? w.kingdoms[k] : null;
+  wanderPerson(w, i, u.x[i], u.y[i], 9, kd);
 }
 
 function decide(w: World, i: number): void {
@@ -363,7 +425,7 @@ function decide(w: World, i: number): void {
   }
   const kd = w.kingdoms[k];
   if (u.age[i] < ADULT_AGE) {
-    wanderPerson(w, i, kd.cx, kd.cy, 5);
+    wanderPerson(w, i, kd.cx, kd.cy, 5, kd);
     return;
   }
   const jobs = [JOB.BUILD, JOB.FARM, JOB.WOOD, JOB.STONE];
@@ -376,13 +438,21 @@ function decide(w: World, i: number): void {
   for (const sj of scored) {
     if (tryAssign(w, i, kd, sj[1])) return;
   }
-  wanderPerson(w, i, kd.cx, kd.cy, 6);
+  wanderPerson(w, i, kd.cx, kd.cy, 6, kd);
 }
 
 function updatePerson(w: World, i: number): void {
   const u = w.units;
   const st = u.state[i];
   u.moving[i] = 0;
+  // every 20 seconds compare with where this person was last time; anyone who is not working and has not moved is unstuck
+  if ((w.tick + i) % 200 === 0) {
+    const moved = Math.hypot(u.x[i] - seenX[i], u.y[i] - seenY[i]);
+    if (st !== ST.WORK && st !== ST.FIGHT && seenT[i] > 0 && w.tick - seenT[i] < 500 && moved < 0.4) unstick(w, i);
+    seenX[i] = u.x[i];
+    seenY[i] = u.y[i];
+    seenT[i] = w.tick;
+  }
   if (st === ST.FIGHT) {
     u.timer[i] -= DT;
     u.bubble[i] = BUB.FIGHT;
