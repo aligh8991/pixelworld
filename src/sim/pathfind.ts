@@ -14,6 +14,11 @@ let heapN = 0;
 const DX = [1, -1, 0, 0, 1, 1, -1, -1];
 const DY = [0, 0, 1, -1, 1, -1, 1, -1];
 
+// boats sail on any ocean tile
+export function isSea(w: World, idx: number): boolean {
+  return w.type[idx] <= T.OCEAN;
+}
+
 export function isWalkable(w: World, idx: number, mount: boolean): boolean {
   const t = w.type[idx];
   if (t <= T.OCEAN || t === T.LAVA) return false;
@@ -65,7 +70,7 @@ function pop(): number {
   return top;
 }
 
-export function findPath(w: World, sx: number, sy: number, gx: number, gy: number, mount: boolean, maxNodes: number): Int32Array | null {
+export function findPath(w: World, sx: number, sy: number, gx: number, gy: number, mount: boolean, maxNodes: number, sea: boolean = false): Int32Array | null {
   const n = w.size;
   const total = n * n;
   if (gBuf.length < total) {
@@ -78,7 +83,8 @@ export function findPath(w: World, sx: number, sy: number, gx: number, gy: numbe
   const start = sy * n + sx;
   const goal = gy * n + gx;
   if (start === goal) return new Int32Array(0);
-  if (!isWalkable(w, goal, mount)) return null;
+  const open = (idx: number): boolean => (sea ? isSea(w, idx) : isWalkable(w, idx, mount));
+  if (!open(goal)) return null;
   stamp++;
   heapN = 0;
   gBuf[start] = 0;
@@ -107,10 +113,10 @@ export function findPath(w: World, sx: number, sy: number, gx: number, gy: numbe
       if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
       const ni = ny * n + nx;
       if (closedBuf[ni] === stamp) continue;
-      if (!isWalkable(w, ni, mount)) continue;
-      let cost = tileCost(w.type[ni]);
+      if (!open(ni)) continue;
+      let cost = sea ? 1 : tileCost(w.type[ni]);
       if (d >= 4) {
-        if (!isWalkable(w, cy * n + nx, mount) || !isWalkable(w, ny * n + cx, mount)) continue;
+        if (!open(cy * n + nx) || !open(ny * n + cx)) continue;
         cost *= 1.414;
       }
       const ng = gBuf[cur] + cost;

@@ -199,8 +199,13 @@ export function initUnit(w: World, i: number, kind: number, x: number, y: number
   const u = w.units;
   u.alive[i] = 1;
   u.kind[i] = kind;
-  u.sex[i] = w.rng.chance(0.5) ? 1 : 0;
-  u.look[i] = w.rng.int(256);
+  // sex and look come from a hash, not from the simulation rng, so adding them does not change how a world plays out
+  let hsh = Math.imul(i + 1, 2654435761) ^ Math.imul(w.tick + 7, 40503) ^ Math.imul(w.seed | 0, 2246822519) ^ Math.imul(kind + 3, 374761393);
+  hsh = Math.imul(hsh ^ (hsh >>> 15), 2246822519);
+  hsh = Math.imul(hsh ^ (hsh >>> 13), 3266489917);
+  hsh ^= hsh >>> 16;
+  u.sex[i] = hsh & 1;
+  u.look[i] = (hsh >>> 8) & 255;
   u.x[i] = x;
   u.y[i] = y;
   u.hp[i] = KIND_HP[kind];
@@ -246,7 +251,8 @@ export function rebuildGrid(w: World): void {
   const u = w.units;
   g.head.fill(-1);
   for (let i = 0; i < u.count; i++) {
-    if (u.alive[i] === 0) continue;
+    // boats stay out of the grid so wolves and villagers never target them
+    if (u.alive[i] === 0 || u.kind[i] >= 7) continue;
     const cx = Math.min(g.cols - 1, Math.max(0, Math.floor(u.x[i] / g.cell)));
     const cy = Math.min(g.cols - 1, Math.max(0, Math.floor(u.y[i] / g.cell)));
     const c = cy * g.cols + cx;

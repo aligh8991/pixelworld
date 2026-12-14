@@ -1,6 +1,7 @@
 import { T, R, B, DT, KIND_NAMES, TERRAIN_NAMES, BUILDING_NAMES, JOB_NAMES, KIND, ST } from '../shared/constants';
 import { updateUnit, spawnUnit, killUnit, releaseJob } from './units';
 import { foundingScan, updateKingdoms } from './kingdom';
+import { updatePorts, updateBoat } from './ports';
 import { rebuildGrid, touch, yearOf, queryNear, tileOf, countKind } from './world';
 import type { World } from './world';
 import type { Brush, InspectInfo, Stats, KingdomInfo } from '../shared/protocol';
@@ -12,9 +13,14 @@ export function step(w: World): void {
   rebuildGrid(w);
   const u = w.units;
   for (let i = 0; i < u.count; i++) {
-    if (u.alive[i] === 1) updateUnit(w, i);
+    if (u.alive[i] === 0) continue;
+    if (u.kind[i] >= KIND.FISHBOAT) updateBoat(w, i);
+    else updateUnit(w, i);
   }
-  if (w.tick % 10 === 0) updateKingdoms(w);
+  if (w.tick % 10 === 0) {
+    updateKingdoms(w);
+    updatePorts(w);
+  }
   if (w.tick % 20 === 5) foundingScan(w);
   environment(w);
 }
