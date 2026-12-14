@@ -2,8 +2,7 @@ import { Application, Container, Sprite, Texture, Rectangle } from 'pixi.js';
 import { TILE, CHUNK, MAX_UNITS } from '../shared/constants';
 import type { TileArrays, UnitFrame } from '../shared/protocol';
 import { getBank, UNIT_COLORS } from './sprites';
-import { paintChunk } from './chunkPainter';
-import { UNIT_W, UNIT_H, BUBBLE_W, BUBBLE_H } from './spriteData';
+import { paintChunk, paintOverviewTile, kingdomColors, CHUNK_PX, OV } from './art/chunk';
 
 export interface RendererCallbacks {
   onTap: (tx: number, ty: number) => void;
@@ -16,20 +15,37 @@ interface Ptr {
   y: number;
 }
 
+const MAX_ZOOM = 6;
+const CHUNK_ZOOM = 0.7;
+const MAX_LIVE_CHUNKS = 110;
+
 export class GameRenderer {
   private app = new Application();
   private host: HTMLElement | null = null;
   private root = new Container();
+  private overviewLayer = new Container();
   private chunkLayer = new Container();
   private unitLayer = new Container();
   private bubbleLayer = new Container();
   private tiles: TileArrays | null = null;
   private kmeta = new Int8Array(0);
+  private kcol: number[] = [];
   private chunksN = 0;
   private chunkCanvas: (HTMLCanvasElement | null)[] = [];
   private chunkTex: (Texture | null)[] = [];
   private chunkSprite: (Sprite | null)[] = [];
   private chunkDirty: Uint8Array = new Uint8Array(0);
+  private chunkSeen: Float64Array = new Float64Array(0);
+  private liveChunks = 0;
+  private paintBuf = new Uint32Array(CHUNK_PX * CHUNK_PX);
+  private paintData: ImageData | null = null;
+  private ovBuf = new Uint32Array(0);
+  private ovCanvas: HTMLCanvasElement | null = null;
+  private ovTex: Texture | null = null;
+  private ovSprite: Sprite | null = null;
+  private ovDirty = false;
+  private ovBox = [0, 0, 0, 0];
+  private ovLast = 0;
   private unitTex: Record<string, Texture> = {};
   private unitSprites: Sprite[] = [];
   private bubbleSprites: Sprite[] = [];
@@ -43,8 +59,8 @@ export class GameRenderer {
   private frameGap = 60;
   private camX = 0;
   private camY = 0;
-  private zoom = 2;
-  private minZoom = 0.5;
+  private zoom = 1;
+  private minZoom = 0.1;
   private ptrs: Record<number, Ptr> = {};
   private downPos: Ptr | null = null;
   private downTime = 0;
@@ -52,7 +68,10 @@ export class GameRenderer {
   private strokeOn = false;
   private lastStroke = 0;
   private lastTile = -1;
-  private pinchDist = 0;
+  private lastMid: Ptr = { x: 0, y: 0 };
+  private lastDist = 0;
+  private lastGesture = 0;
+  private gestureLock = false;
   private cb: RendererCallbacks;
   private cursor: HTMLDivElement | null = null;
   private brushRadius = 1;
@@ -67,7 +86,7 @@ export class GameRenderer {
     this.host = host;
     await this.app.init({
       resizeTo: host,
-      background: '#2a5c9c',
+      background: '#25508f',
       antialias: false,
       autoDensity: true,
       resolution: Math.min(window.devicePixelRatio || 1, maxResolution),
@@ -76,6 +95,7 @@ export class GameRenderer {
     host.appendChild(this.app.canvas);
     this.app.canvas.style.touchAction = 'none';
     this.app.canvas.style.imageRendering = 'pixelated';
+    this.root.addChild(this.overviewLayer);
     this.root.addChild(this.chunkLayer);
     this.root.addChild(this.unitLayer);
     this.root.addChild(this.bubbleLayer);
@@ -88,6 +108,7 @@ export class GameRenderer {
       const r = bank.atlasRects[key];
       this.unitTex[key] = new Texture({ source: base.source, frame: new Rectangle(r.x, r.y, r.w, r.h) });
     }
+    this.paintData = new ImageData(new Uint8ClampedArray(this.paintBuf.buffer), CHUNK_PX, CHUNK_PX);
     this.cursor = document.createElement('div');
     this.cursor.style.cssText = 'position:absolute;pointer-events:none;border:2px solid rgba(255,255,255,.85);border-radius:50%;display:none;box-sizing:border-box;transform:translate(-50%,-50%);z-index:2';
     host.appendChild(this.cursor);
@@ -98,23 +119,85 @@ export class GameRenderer {
   setTiles(tiles: TileArrays, kmeta: Int8Array): void {
     this.tiles = tiles;
     this.kmeta = kmeta;
+    this.kcol = kingdomColors(kmeta);
     this.chunksN = Math.ceil(tiles.size / CHUNK);
     const total = this.chunksN * this.chunksN;
+    for (let i = 0; i < this.chunkSprite.length; i++) this.dropChunk(i);
     this.chunkCanvas = new Array(total).fill(null);
     this.chunkTex = new Array(total).fill(null);
     this.chunkSprite = new Array(total).fill(null);
     this.chunkDirty = new Uint8Array(total).fill(1);
-    this.chunkLayer.removeChildren();
+    this.chunkSeen = new Float64Array(total);
+    this.liveChunks = 0;
+    this.buildOverview();
     const w = this.app.screen.width;
     const h = this.app.screen.height;
-    this.minZoom = Math.max(0.3, Math.min(w, h) / (tiles.size * TILE) * 0.9);
-    this.zoom = Math.max(this.minZoom, 2);
+    this.minZoom = Math.max(0.05, (Math.min(w, h) / (tiles.size * TILE)) * 0.95);
+    this.zoom = this.minZoom;
     this.camX = (tiles.size * TILE) / 2;
     this.camY = (tiles.size * TILE) / 2;
   }
 
+  private buildOverview(): void {
+    const t = this.tiles as TileArrays;
+    const S = t.size * OV;
+    this.ovBuf = new Uint32Array(S * S);
+    for (let y = 0; y < t.size; y++) for (let x = 0; x < t.size; x++) paintOverviewTile(this.ovBuf, S, t, x, y, this.kcol);
+    if (this.ovSprite) {
+      this.overviewLayer.removeChildren();
+      this.ovSprite.destroy();
+      if (this.ovTex) this.ovTex.destroy(true);
+    }
+    const c = document.createElement('canvas');
+    c.width = S;
+    c.height = S;
+    const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(this.ovBuf.buffer.slice(0)), S, S), 0, 0);
+    this.ovCanvas = c;
+    this.ovTex = Texture.from(c);
+    this.ovTex.source.scaleMode = 'nearest';
+    this.ovSprite = new Sprite(this.ovTex);
+    this.ovSprite.scale.set(TILE / OV);
+    this.overviewLayer.addChild(this.ovSprite);
+    this.ovDirty = false;
+  }
+
+  private ovMark(tx: number, ty: number): void {
+    const t = this.tiles as TileArrays;
+    const S = t.size * OV;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const x = tx + dx;
+        const y = ty + dy;
+        if (x < 0 || y < 0 || x >= t.size || y >= t.size) continue;
+        paintOverviewTile(this.ovBuf, S, t, x, y, this.kcol);
+      }
+    }
+    const x0 = Math.max(0, (tx - 1) * OV);
+    const y0 = Math.max(0, (ty - 1) * OV);
+    const x1 = Math.min(S, (tx + 2) * OV);
+    const y1 = Math.min(S, (ty + 2) * OV);
+    if (!this.ovDirty) this.ovBox = [x0, y0, x1, y1];
+    else this.ovBox = [Math.min(this.ovBox[0], x0), Math.min(this.ovBox[1], y0), Math.max(this.ovBox[2], x1), Math.max(this.ovBox[3], y1)];
+    this.ovDirty = true;
+  }
+
+  private flushOverview(now: number): void {
+    if (!this.ovDirty || !this.ovCanvas || !this.ovTex || now - this.ovLast < 200) return;
+    const t = this.tiles as TileArrays;
+    const S = t.size * OV;
+    const b = this.ovBox;
+    const ctx = this.ovCanvas.getContext('2d') as CanvasRenderingContext2D;
+    const img = new ImageData(new Uint8ClampedArray(this.ovBuf.buffer), S, S);
+    ctx.putImageData(img, 0, 0, b[0], b[1], b[2] - b[0], b[3] - b[1]);
+    this.ovTex.source.update();
+    this.ovDirty = false;
+    this.ovLast = now;
+  }
+
   applyPatches(patches: Int32Array, kmeta: Int8Array): void {
     this.kmeta = kmeta;
+    this.kcol = kingdomColors(kmeta);
     const t = this.tiles;
     if (!t) return;
     const n = t.size;
@@ -127,21 +210,23 @@ export class GameRenderer {
       t.owner[idx] = patches[i + 5];
       const x = idx % n;
       const y = (idx - x) / n;
-      const cx = Math.floor(x / CHUNK);
-      const cy = Math.floor(y / CHUNK);
-      this.markChunk(cx, cy);
-      const lx = x % CHUNK;
-      const ly = y % CHUNK;
-      if (lx === 0) this.markChunk(cx - 1, cy);
-      if (lx === CHUNK - 1) this.markChunk(cx + 1, cy);
-      if (ly === 0) this.markChunk(cx, cy - 1);
-      if (ly === CHUNK - 1) this.markChunk(cx, cy + 1);
+      this.markAround(x, y);
+      this.ovMark(x, y);
     }
   }
 
-  private markChunk(cx: number, cy: number): void {
-    if (cx < 0 || cy < 0 || cx >= this.chunksN || cy >= this.chunksN) return;
-    this.chunkDirty[cy * this.chunksN + cx] = 1;
+  // Sprites overhang their tile (trees, walls, keeps), so a changed tile can dirty up to 2x2 chunks.
+  private markAround(tx: number, ty: number): void {
+    const cx0 = Math.floor((tx - 18) / CHUNK);
+    const cx1 = Math.floor((tx + 3) / CHUNK);
+    const cy0 = Math.floor((ty - 19) / CHUNK);
+    const cy1 = Math.floor((ty + 1) / CHUNK);
+    for (let cy = cy0; cy <= cy1; cy++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        if (cx < 0 || cy < 0 || cx >= this.chunksN || cy >= this.chunksN) continue;
+        this.chunkDirty[cy * this.chunksN + cx] = 1;
+      }
+    }
   }
 
   applyFrame(f: UnitFrame): void {
@@ -169,53 +254,87 @@ export class GameRenderer {
   centerOn(tx: number, ty: number, zoom?: number): void {
     this.camX = tx * TILE;
     this.camY = ty * TILE;
-    if (zoom) this.zoom = Math.max(this.minZoom, Math.min(8, zoom));
+    if (zoom) this.zoom = Math.max(this.minZoom, Math.min(MAX_ZOOM, zoom));
   }
 
   setBrush(radius: number): void {
     this.brushRadius = radius;
   }
 
+  // Screen to tile coordinates, computed from the camera itself so it is always current.
   tileAt(sx: number, sy: number): number[] {
-    const wx = (sx - this.root.x) / this.zoom;
-    const wy = (sy - this.root.y) / this.zoom;
+    const wx = this.camX + (sx - this.app.screen.width / 2) / this.zoom;
+    const wy = this.camY + (sy - this.app.screen.height / 2) / this.zoom;
     return [wx / TILE, wy / TILE];
+  }
+
+  private dropChunk(i: number): void {
+    const s = this.chunkSprite[i];
+    if (s) {
+      this.chunkLayer.removeChild(s);
+      s.destroy();
+    }
+    const t = this.chunkTex[i];
+    if (t) t.destroy(true);
+    if (s || t) this.liveChunks--;
+    this.chunkSprite[i] = null;
+    this.chunkTex[i] = null;
+    this.chunkCanvas[i] = null;
+    if (this.chunkDirty.length > i) this.chunkDirty[i] = 1;
   }
 
   private chunkTexture(i: number): void {
     const t = this.tiles as TileArrays;
     const cx = i % this.chunksN;
     const cy = Math.floor(i / this.chunksN);
+    paintChunk(this.paintBuf, t, cx, cy, this.kmeta);
     let canvas = this.chunkCanvas[i];
     if (!canvas) {
       canvas = document.createElement('canvas');
-      canvas.width = CHUNK * TILE;
-      canvas.height = CHUNK * TILE;
+      canvas.width = CHUNK_PX;
+      canvas.height = CHUNK_PX;
       this.chunkCanvas[i] = canvas;
     }
-    const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
-    ctx.imageSmoothingEnabled = false;
-    paintChunk(ctx, t, cx, cy, this.kmeta);
+    (canvas.getContext('2d') as CanvasRenderingContext2D).putImageData(this.paintData as ImageData, 0, 0);
     let tex = this.chunkTex[i];
     if (!tex) {
       tex = Texture.from(canvas);
       tex.source.scaleMode = 'nearest';
       this.chunkTex[i] = tex;
       const s = new Sprite(tex);
-      s.position.set(cx * CHUNK * TILE, cy * CHUNK * TILE);
+      s.position.set(cx * CHUNK_PX, cy * CHUNK_PX);
       this.chunkSprite[i] = s;
       this.chunkLayer.addChild(s);
+      this.liveChunks++;
     } else {
       tex.source.update();
     }
     this.chunkDirty[i] = 0;
   }
 
+  private evictChunks(visible: Set<number>): void {
+    if (this.liveChunks <= MAX_LIVE_CHUNKS) return;
+    const live: number[] = [];
+    for (let i = 0; i < this.chunkSprite.length; i++) if (this.chunkSprite[i] && !visible.has(i)) live.push(i);
+    live.sort((a, b) => this.chunkSeen[a] - this.chunkSeen[b]);
+    for (const i of live) {
+      if (this.liveChunks <= MAX_LIVE_CHUNKS - 10) break;
+      this.dropChunk(i);
+    }
+  }
+
   private update(): void {
     if (!this.tiles) return;
     const w = this.app.screen.width;
     const h = this.app.screen.height;
-    this.zoom = Math.max(this.minZoom, Math.min(8, this.zoom));
+    const now = performance.now();
+    this.zoom = Math.max(this.minZoom, Math.min(MAX_ZOOM, this.zoom));
+    // After a gesture ends, ease to a whole number of device pixels per art pixel so pixels stay even.
+    if (Object.keys(this.ptrs).length === 0 && now - this.lastGesture > 160 && this.zoom * this.app.renderer.resolution >= 1.5) {
+      const res = this.app.renderer.resolution;
+      const target = Math.max(this.minZoom, Math.min(MAX_ZOOM, Math.round(this.zoom * res) / res));
+      if (Math.abs(target - this.zoom) > 0.002) this.zoom += (target - this.zoom) * 0.3;
+    }
     const span = this.tiles.size * TILE;
     this.camX = Math.max(0, Math.min(span, this.camX));
     this.camY = Math.max(0, Math.min(span, this.camY));
@@ -226,35 +345,48 @@ export class GameRenderer {
     const vy0 = this.camY - h / 2 / this.zoom;
     const vx1 = this.camX + w / 2 / this.zoom;
     const vy1 = this.camY + h / 2 / this.zoom;
-    const cs = CHUNK * TILE;
-    const c0x = Math.max(0, Math.floor(vx0 / cs));
-    const c1x = Math.min(this.chunksN - 1, Math.floor(vx1 / cs));
-    const c0y = Math.max(0, Math.floor(vy0 / cs));
-    const c1y = Math.min(this.chunksN - 1, Math.floor(vy1 / cs));
-    let budget = 5;
+    const showChunks = this.zoom >= CHUNK_ZOOM;
+    this.chunkLayer.visible = showChunks;
+    if (showChunks) this.updateChunks(vx0, vy0, vx1, vy1, now);
+    this.flushOverview(now);
+    this.updateUnits(vx0, vy0, vx1, vy1);
+  }
+
+  private updateChunks(vx0: number, vy0: number, vx1: number, vy1: number, now: number): void {
+    const c0x = Math.max(0, Math.floor(vx0 / CHUNK_PX));
+    const c1x = Math.min(this.chunksN - 1, Math.floor(vx1 / CHUNK_PX));
+    const c0y = Math.max(0, Math.floor(vy0 / CHUNK_PX));
+    const c1y = Math.min(this.chunksN - 1, Math.floor(vy1 / CHUNK_PX));
+    const mx = this.camX / CHUNK_PX;
+    const my = this.camY / CHUNK_PX;
     const need: number[] = [];
-    for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) need.push(cy * this.chunksN + cx);
-    const mx = this.camX / cs;
-    const my = this.camY / cs;
+    const visible = new Set<number>();
+    for (let cy = c0y; cy <= c1y; cy++) {
+      for (let cx = c0x; cx <= c1x; cx++) {
+        const i = cy * this.chunksN + cx;
+        need.push(i);
+        visible.add(i);
+        this.chunkSeen[i] = now;
+      }
+    }
     need.sort((a, b) => {
       const da = Math.hypot((a % this.chunksN) + 0.5 - mx, Math.floor(a / this.chunksN) + 0.5 - my);
       const db = Math.hypot((b % this.chunksN) + 0.5 - mx, Math.floor(b / this.chunksN) + 0.5 - my);
       return da - db;
     });
+    const t0 = performance.now();
+    let painted = 0;
     for (const i of need) {
-      if (this.chunkDirty[i] && budget > 0) {
-        this.chunkTexture(i);
-        budget--;
-      }
+      if (!this.chunkDirty[i]) continue;
+      if (painted > 0 && performance.now() - t0 > 8) break;
+      this.chunkTexture(i);
+      painted++;
     }
     for (let i = 0; i < this.chunkSprite.length; i++) {
       const s = this.chunkSprite[i];
-      if (!s) continue;
-      const cx = i % this.chunksN;
-      const cy = Math.floor(i / this.chunksN);
-      s.visible = cx >= c0x && cx <= c1x && cy >= c0y && cy <= c1y;
+      if (s) s.visible = visible.has(i);
     }
-    this.updateUnits(vx0, vy0, vx1, vy1);
+    this.evictChunks(visible);
   }
 
   private updateUnits(vx0: number, vy0: number, vx1: number, vy1: number): void {
@@ -263,7 +395,7 @@ export class GameRenderer {
     const t = Math.max(0, Math.min(1, (now - this.frameTime) / this.frameGap));
     let shown = 0;
     let bshown = 0;
-    const showBubbles = this.zoom >= 2.2;
+    const showBubbles = this.zoom >= 1.6;
     if (f) {
       for (let k = 0; k < f.n; k++) {
         const id = f.id[k];
@@ -309,17 +441,29 @@ export class GameRenderer {
 
   private attachInput(canvas: HTMLCanvasElement): void {
     const rect = (): DOMRect => (this.host as HTMLElement).getBoundingClientRect();
-    const pos = (e: PointerEvent): Ptr => {
+    const pos = (e: MouseEvent): Ptr => {
       const r = rect();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
     const count = (): number => Object.keys(this.ptrs).length;
-    const zoomAt = (sx: number, sy: number, factor: number): void => {
-      const before = this.tileAt(sx, sy);
-      this.zoom = Math.max(this.minZoom, Math.min(8, this.zoom * factor));
-      this.root.scale.set(this.zoom);
-      this.camX = before[0] * TILE - (sx - this.app.screen.width / 2) / this.zoom;
-      this.camY = before[1] * TILE - (sy - this.app.screen.height / 2) / this.zoom;
+    const sw = (): number => this.app.screen.width;
+    const sh = (): number => this.app.screen.height;
+
+    // One combined step keeps the map point that was under the old pinch midpoint under the new midpoint.
+    const gestureStep = (mid: Ptr, dist: number): void => {
+      const before = [this.camX + (this.lastMid.x - sw() / 2) / this.zoom, this.camY + (this.lastMid.y - sh() / 2) / this.zoom];
+      if (this.lastDist > 0 && dist > 0) this.zoom = Math.max(this.minZoom, Math.min(MAX_ZOOM, this.zoom * (dist / this.lastDist)));
+      this.camX = before[0] - (mid.x - sw() / 2) / this.zoom;
+      this.camY = before[1] - (mid.y - sh() / 2) / this.zoom;
+      this.lastMid = mid;
+      this.lastDist = dist;
+      this.lastGesture = performance.now();
+    };
+    const twoFingers = (): { mid: Ptr; dist: number } => {
+      const k = Object.keys(this.ptrs);
+      const a = this.ptrs[Number(k[0])];
+      const b = this.ptrs[Number(k[1])];
+      return { mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, dist: Math.hypot(a.x - b.x, a.y - b.y) };
     };
     const showCursor = (p: Ptr | null): void => {
       const c = this.cursor as HTMLDivElement;
@@ -339,6 +483,7 @@ export class GameRenderer {
       canvas.setPointerCapture(e.pointerId);
       const p = pos(e);
       this.ptrs[e.pointerId] = p;
+      this.lastGesture = performance.now();
       if (count() === 1) {
         this.downPos = p;
         this.downTime = performance.now();
@@ -346,12 +491,12 @@ export class GameRenderer {
         this.strokeOn = false;
         this.lastTile = -1;
       } else if (count() === 2) {
-        const k = Object.keys(this.ptrs);
-        const a = this.ptrs[Number(k[0])];
-        const b = this.ptrs[Number(k[1])];
-        this.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+        const f = twoFingers();
+        this.lastMid = f.mid;
+        this.lastDist = f.dist;
         this.strokeOn = false;
         this.moved = true;
+        this.gestureLock = true;
       }
       showCursor(p);
     });
@@ -365,30 +510,18 @@ export class GameRenderer {
       }
       this.ptrs[e.pointerId] = p;
       if (count() >= 2) {
-        const k = Object.keys(this.ptrs);
-        const a = this.ptrs[Number(k[0])];
-        const b = this.ptrs[Number(k[1])];
-        const d = Math.hypot(a.x - b.x, a.y - b.y);
-        const mx = (a.x + b.x) / 2;
-        const my = (a.y + b.y) / 2;
-        if (this.pinchDist > 0) zoomAt(mx, my, d / this.pinchDist);
-        this.pinchDist = d;
-        if (e.pointerId === Number(k[0])) {
-          this.camX -= (p.x - prev.x) / 2 / this.zoom;
-          this.camY -= (p.y - prev.y) / 2 / this.zoom;
-        } else {
-          this.camX -= (p.x - prev.x) / 2 / this.zoom;
-          this.camY -= (p.y - prev.y) / 2 / this.zoom;
-        }
+        const f = twoFingers();
+        gestureStep(f.mid, f.dist);
         return;
       }
       const dp = this.downPos as Ptr;
       if (!this.moved && Math.hypot(p.x - dp.x, p.y - dp.y) > 6) this.moved = true;
-      const wantPan = this.mode === 'pan' || e.buttons === 2 || e.buttons === 4;
+      const wantPan = this.mode === 'pan' || this.gestureLock || e.buttons === 2 || e.buttons === 4;
       if (wantPan) {
         if (this.moved) {
           this.camX -= (p.x - prev.x) / this.zoom;
           this.camY -= (p.y - prev.y) / this.zoom;
+          this.lastGesture = performance.now();
         }
       } else if (this.moved) {
         const t = this.tileAt(p.x, p.y);
@@ -413,6 +546,12 @@ export class GameRenderer {
       const wasSingle = count() === 1;
       delete this.ptrs[e.pointerId];
       if (!p) return;
+      this.lastGesture = performance.now();
+      if (count() === 1) {
+        const f = this.ptrs[Number(Object.keys(this.ptrs)[0])];
+        this.lastMid = f;
+        this.lastDist = 0;
+      }
       if (wasSingle && !this.moved && performance.now() - this.downTime < 600 && e.type === 'pointerup') {
         const t = this.tileAt(p.x, p.y);
         if (this.mode === 'pan') this.cb.onTap(t[0], t[1]);
@@ -420,7 +559,7 @@ export class GameRenderer {
       }
       if (this.strokeOn) this.cb.onStrokeEnd();
       this.strokeOn = false;
-      if (count() === 0) this.pinchDist = 0;
+      if (count() === 0) this.gestureLock = false;
       if (e.pointerType !== 'mouse') showCursor(null);
     };
     canvas.addEventListener('pointerup', end);
@@ -431,8 +570,11 @@ export class GameRenderer {
       'wheel',
       (e: WheelEvent) => {
         e.preventDefault();
-        const p = pos(e as unknown as PointerEvent);
-        zoomAt(p.x, p.y, e.deltaY < 0 ? 1.15 : 1 / 1.15);
+        const p = pos(e);
+        this.lastMid = p;
+        this.lastDist = 1;
+        gestureStep(p, e.deltaY < 0 ? 1.15 : 1 / 1.15);
+        this.lastDist = 0;
       },
       { passive: false },
     );
@@ -448,5 +590,3 @@ export class GameRenderer {
     if (this.cursor && this.cursor.parentElement) this.cursor.parentElement.removeChild(this.cursor);
   }
 }
-
-export { UNIT_W, UNIT_H, BUBBLE_W, BUBBLE_H };

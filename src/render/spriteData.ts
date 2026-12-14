@@ -80,36 +80,6 @@ export const BEAR_ROWS = [
   '.ooo..ooo...',
 ];
 
-export const HOUSE_ROWS = [
-  '....oooo....',
-  '..ooRRrroo..',
-  '.oRRrrrrrro.',
-  'oRRrrrrrrrro',
-  'orrrrrrrrrro',
-  'oooooooooooo',
-  '.owwwwwwwwo.',
-  '.owgwwwwgwo.',
-  '.owwwwwwwwo.',
-  '.owwwddwwwo.',
-  '.owwwddwwwo.',
-  '.oooooooooo.',
-];
-
-export const CENTER_ROWS = [
-  '.ooooooo....',
-  '.occcccoo...',
-  '.occcccco...',
-  '.occcccoo...',
-  '.ooooooo....',
-  '.opo........',
-  '.opo...oo...',
-  '.opo..oyyo..',
-  '.opo..oyro..',
-  '.opo...oo...',
-  'ogggggggggo.',
-  '.oooooooooo.',
-];
-
 export const ICON_ROWS: Record<number, string[]> = {
   1: ['.......', '..ooo..', '.obbbo.', 'obnbnbo', 'obbbbbo', '.ooooo.', '.......'],
   2: ['.......', '.ooooo.', 'obbbbbo', 'obnnnbo', 'obbbbbo', '.ooooo.', '.......'],
@@ -142,7 +112,7 @@ export function bubbleRows(): string[] {
 export function allRowSets(): string[][] {
   const sets: string[][] = [];
   for (let race = 0; race < 4; race++) for (let f = 0; f < 2; f++) sets.push(humanoidRows(race, f));
-  sets.push(SHEEP_ROWS, SHEEP_ROWS_B, WOLF_ROWS, WOLF_ROWS_B, BEAR_ROWS, HOUSE_ROWS, CENTER_ROWS, bubbleRows());
+  sets.push(SHEEP_ROWS, SHEEP_ROWS_B, WOLF_ROWS, WOLF_ROWS_B, BEAR_ROWS, bubbleRows());
   for (const k of Object.keys(ICON_ROWS)) sets.push(ICON_ROWS[Number(k)]);
   return sets;
 }
