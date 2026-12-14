@@ -4,7 +4,7 @@ import type { MapSizeName, TerrainStyle } from '../shared/constants';
 import type { SaveData, SaveMeta } from '../shared/protocol';
 import { parseSeed } from '../sim/rng';
 import { generateWorld } from '../sim/worldgen';
-import { TERRAIN_COLORS } from '../render/palette';
+import { terrainBaseColor } from '../render/art/terrain';
 import { getSave, listSaves } from '../save/storage';
 import { loadSettings, saveSettings } from '../save/settings';
 import type { Settings } from '../save/settings';
@@ -25,10 +25,10 @@ function Preview({ seed, style, size }: { seed: number; style: TerrainStyle; siz
     const ctx = c.getContext('2d') as CanvasRenderingContext2D;
     const img = ctx.createImageData(size, size);
     for (let i = 0; i < size * size; i++) {
-      const col = parseInt(TERRAIN_COLORS[g.type[i]][0].slice(1), 16);
-      img.data[i * 4] = (col >> 16) & 255;
+      const col = terrainBaseColor(g.type[i]);
+      img.data[i * 4] = col & 255;
       img.data[i * 4 + 1] = (col >> 8) & 255;
-      img.data[i * 4 + 2] = col & 255;
+      img.data[i * 4 + 2] = (col >> 16) & 255;
       img.data[i * 4 + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);

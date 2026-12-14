@@ -1,37 +1,44 @@
-import { T, KIND } from '../shared/constants';
-import { getBank, unitIconUrl } from '../render/sprites';
+import { T } from '../shared/constants';
+import { unitIconUrl } from '../render/sprites';
+import { terrainSwatch } from '../render/art/terrain';
+import { treeSprite } from '../render/art/objects';
+import { getSprite } from '../render/art/chunk';
+import { imgToCanvas, spriteIcon } from '../render/art/dom';
+import { newImg } from '../render/art/img';
 
 const cache: Record<string, string> = {};
 
-function make(key: string, draw: (ctx: CanvasRenderingContext2D) => void, size: number): string {
-  if (cache[key]) return cache[key];
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-  ctx.imageSmoothingEnabled = false;
-  draw(ctx);
-  cache[key] = c.toDataURL();
+export function terrainIcon(t: number): string {
+  const key = 't' + t;
+  if (!cache[key]) {
+    const img = newImg(16, 16);
+    img.px.set(terrainSwatch(t, 16));
+    cache[key] = imgToCanvas(img).toDataURL();
+  }
   return cache[key];
 }
 
-export function terrainIcon(t: number): string {
-  return make('t' + t, (ctx) => ctx.drawImage(getBank().terrain(t, 1), 0, 0), 12);
-}
-
 export function treeIcon(): string {
-  return make('tree', (ctx) => {
-    ctx.drawImage(getBank().terrain(T.GRASS, 0), 0, 0);
-    ctx.drawImage(getBank().tree(1, false), 0, 0);
-  }, 12);
+  if (!cache.tree) cache.tree = spriteIcon(getSprite('tree1', () => treeSprite(1)), terrainSwatch(T.GRASS, 32), 32).toDataURL();
+  return cache.tree;
 }
 
 export function unitIcon(kind: number): string {
   return unitIconUrl(kind);
 }
 
+function drawIcon(key: string, draw: (ctx: CanvasRenderingContext2D) => void): string {
+  if (cache[key]) return cache[key];
+  const c = document.createElement('canvas');
+  c.width = 12;
+  c.height = 12;
+  draw(c.getContext('2d') as CanvasRenderingContext2D);
+  cache[key] = c.toDataURL();
+  return cache[key];
+}
+
 export function smiteIcon(): string {
-  return make('smite', (ctx) => {
+  return drawIcon('smite', (ctx) => {
     ctx.fillStyle = '#2a1f2d';
     ctx.fillRect(1, 1, 10, 10);
     ctx.fillStyle = '#d9473f';
@@ -39,11 +46,11 @@ export function smiteIcon(): string {
       ctx.fillRect(i, i, 1, 1);
       ctx.fillRect(11 - i, i, 1, 1);
     }
-  }, 12);
+  });
 }
 
 export function handIcon(): string {
-  return make('hand', (ctx) => {
+  return drawIcon('hand', (ctx) => {
     ctx.fillStyle = '#2a1f2d';
     ctx.fillRect(2, 5, 8, 6);
     ctx.fillRect(3, 2, 1, 4);
@@ -55,7 +62,5 @@ export function handIcon(): string {
     ctx.fillRect(4, 3, 1, 3);
     ctx.fillRect(6, 2, 1, 4);
     ctx.fillRect(8, 3, 1, 3);
-  }, 12);
+  });
 }
-
-export { KIND };
