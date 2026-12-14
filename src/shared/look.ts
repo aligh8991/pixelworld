@@ -12,7 +12,8 @@ export function stageOf(kind: number, age: number, maxAge: number): number {
     if (age > maxAge * 0.75) return STAGE.ELDER;
     return STAGE.ADULT;
   }
-  return age < 3 ? STAGE.CHILD : STAGE.ADULT;
+  // animals are always drawn as adults
+  return STAGE.ADULT;
 }
 
 export function roleOf(job: number, state: number): number {
@@ -24,7 +25,7 @@ export function roleOf(job: number, state: number): number {
   return ROLE.NONE;
 }
 
-// numeric key for caching one unit sprite
+// numeric key for caching one unit sprite (frames 0-3 walk, 4-5 work)
 export function unitKey(kind: number, sex: number, stage: number, role: number, look: number, color: number, frame: number): number {
-  return ((((((kind * 2 + sex) * 3 + stage) * 5 + role) * 256 + look) * 9 + color) * 4 + frame) >>> 0;
+  return ((((((kind * 2 + sex) * 3 + stage) * 5 + role) * 256 + look) * 9 + color) * 8 + frame) >>> 0;
 }

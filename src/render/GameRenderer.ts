@@ -19,9 +19,19 @@ interface Ptr {
 }
 
 const MAX_ZOOM = 6;
-const CHUNK_ZOOM = 0.7;
+// Three zoom stages: far (flat overview map), middle (full map art and units) and near (work bubbles).
+// Neighbouring stages fade into each other between FADE_START and FADE_END.
+const FADE_START = 0.4;
+const FADE_END = 0.58;
+const NEAR_ZOOM = 1.6;
+// art pixels walked per walking frame, so feet do not slide
+const STRIDE = 6;
 const MAX_LIVE_CHUNKS = 110;
 const PAINT_BUDGET_MS = 9;
+
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
 
 export class GameRenderer {
   private app = new Application();
@@ -58,6 +68,9 @@ export class GameRenderer {
   private bubbleTex: Record<number, Texture> = {};
   private unitSprites: Sprite[] = [];
   private bubbleSprites: Sprite[] = [];
+  private walkAcc = new Float32Array(MAX_UNITS);
+  private lastRX = new Float32Array(MAX_UNITS);
+  private lastRY = new Float32Array(MAX_UNITS);
   private frame: UnitFrame | null = null;
   private curX = new Float32Array(MAX_UNITS);
   private curY = new Float32Array(MAX_UNITS);
@@ -110,7 +123,7 @@ export class GameRenderer {
     this.root.addChild(this.bubbleLayer);
     this.app.stage.addChild(this.root);
 
-    this.atlas = new UnitAtlas(1024);
+    this.atlas = new UnitAtlas(1536);
     this.atlasTex = Texture.from(this.atlas.canvas);
     this.atlasTex.source.scaleMode = 'nearest';
     for (let code = 1; code <= 6; code++) {
@@ -335,9 +348,12 @@ export class GameRenderer {
     this.root.scale.set(this.zoom);
     this.root.position.set(w / 2 - this.camX * this.zoom, h / 2 - this.camY * this.zoom);
 
-    const showChunks = this.zoom >= CHUNK_ZOOM;
+    // far stage shows only the overview, the middle stage fades the full map art in over it
+    const fade = clamp01((this.zoom - FADE_START) / (FADE_END - FADE_START));
+    const showChunks = fade > 0;
     this.chunkLayer.visible = showChunks;
-    this.overviewLayer.visible = !showChunks;
+    this.chunkLayer.alpha = fade;
+    this.overviewLayer.visible = fade < 1;
     const vx0 = this.camX - w / 2 / this.zoom;
     const vy0 = this.camY - h / 2 / this.zoom;
     const vx1 = this.camX + w / 2 / this.zoom;
@@ -417,8 +433,13 @@ export class GameRenderer {
     const t = Math.max(0, Math.min(1, (now - this.frameTime) / this.frameGap));
     let shown = 0;
     let bshown = 0;
-    const showUnits = this.zoom >= 0.35;
-    const showBubbles = this.zoom >= 1.6;
+    // units fade in with the middle stage, work bubbles with the near stage
+    const unitAlpha = clamp01((this.zoom - 0.46) / 0.12);
+    const bubbleAlpha = clamp01((this.zoom - (NEAR_ZOOM - 0.1)) / 0.2);
+    this.unitLayer.alpha = unitAlpha;
+    this.bubbleLayer.alpha = bubbleAlpha;
+    const showUnits = unitAlpha > 0;
+    const showBubbles = bubbleAlpha > 0;
     if (f && showUnits) {
       for (let k = 0; k < f.n; k++) {
         const id = f.id[k];
@@ -436,9 +457,17 @@ export class GameRenderer {
         const kg = f.kingdom[k];
         const color = kind < 4 && kg >= 0 ? this.kmeta[kg * 2] % 8 : NEUTRAL_COLOR;
         const flags = f.flags[k];
+        // frames 0-3 walk (the cycle advances with distance walked), 4-5 are the work swing
         let frame = 0;
-        if (flags & 4) frame = 2 + (((Math.floor(now / 260) + id) & 1) as number);
-        else if (flags & 2) frame = (Math.floor(now / 140) + id) & 1;
+        if (flags & 4) {
+          frame = 4 + ((Math.floor(now / 260) + id) & 1);
+        } else if (flags & 2) {
+          const d = Math.min(12, Math.hypot(x - this.lastRX[id], y - this.lastRY[id]));
+          this.walkAcc[id] += d;
+          frame = Math.floor(this.walkAcc[id] / STRIDE) & 3;
+        }
+        this.lastRX[id] = x;
+        this.lastRY[id] = y;
         s.texture = this.unitTexture(kind, f.sex[k], f.stage[k], f.role[k], f.look[k], color, frame);
         s.visible = true;
         s.position.set(x, y + 2);

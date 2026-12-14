@@ -129,8 +129,9 @@ function humanoid(s: UnitSpec): Img {
   const female = s.sex === 1;
   const child = s.stage === STAGE.CHILD;
   const elder = s.stage === STAGE.ELDER;
-  const work = s.frame >= 2;
-  const step = s.frame === 1 ? 1 : 0;
+  // frames 0-3 are the walking cycle (apart, left foot up, together, right foot up); 4 and 5 are the work swing
+  const work = s.frame >= 4;
+  const step = s.frame === 1 || s.frame === 3 ? 1 : 0;
   const bob = step;
   const skin = tri(SKIN[kind][s.look & 3]);
   const hairHex = elder ? GREY_HAIR : HAIR[kind][(s.look >> 2) & 3];
@@ -148,9 +149,9 @@ function humanoid(s: UnitSpec): Img {
   const legLen = b.legH + bob;
 
   // legs
-  const legs = [tl, tr - legW + 1];
+  const legs = s.frame === 2 ? [tl + 1, tr - legW] : [tl, tr - legW + 1];
   for (let i = 0; i < 2; i++) {
-    const lift = step === 1 && i === 0 ? 1 : 0;
+    const lift = (s.frame === 1 && i === 0) || (s.frame === 3 && i === 1) ? 1 : 0;
     const top = YB - legLen + 1;
     const bottom = YB - lift;
     const legColor = kind === KIND.ORC ? skin : pants;
@@ -176,7 +177,8 @@ function humanoid(s: UnitSpec): Img {
   if (b.skirt) {
     const rows = child ? 1 : 2;
     for (let j = 0; j < rows; j++) {
-      for (let x = tl - 1; x <= tr + 1; x++) setPx(img, x, yt + b.torsoH + j, x === tl - 1 ? cloth[2] : x === tr + 1 ? cloth[0] : cloth[1]);
+      const hemR = s.frame === 2 ? tr : tr + 1;
+      for (let x = tl - 1; x <= hemR; x++) setPx(img, x, yt + b.torsoH + j, x === tl - 1 ? cloth[2] : x === tr + 1 ? cloth[0] : cloth[1]);
     }
     if (kind === KIND.ELF) fillRect(img, tl - 1, yt + b.torsoH + rows - 1, b.torsoW + 2, 1, hexc('#79c34f'));
   }
@@ -185,14 +187,14 @@ function humanoid(s: UnitSpec): Img {
   const sleeve = kind === KIND.ORC ? skin[1] : cloth[1];
   const lx = tl - 1;
   const rx = tr + 1;
-  const leftLen = step === 1 ? Math.max(1, b.armLen - 1) : b.armLen;
+  const leftLen = s.frame === 1 ? Math.max(1, b.armLen - 1) : b.armLen;
   setPx(img, lx, yt, sleeve);
   for (let j = 1; j < leftLen; j++) setPx(img, lx, yt + j, skin[j === leftLen - 1 ? 1 : 2]);
   let handX = rx;
   let handY = yt + b.armLen - 1;
   let pose = 0;
   if (work && s.role !== ROLE.NONE && !child) {
-    if (s.frame === 2) {
+    if (s.frame === 4) {
       setPx(img, rx, yt, sleeve);
       setPx(img, rx, yt - 1, skin[1]);
       handY = yt - 1;
@@ -206,7 +208,8 @@ function humanoid(s: UnitSpec): Img {
     }
   } else {
     setPx(img, rx, yt, sleeve);
-    for (let j = 1; j < b.armLen; j++) setPx(img, rx, yt + j, skin[j === b.armLen - 1 ? 1 : 0]);
+    const rightLen = s.frame === 3 && s.role === ROLE.NONE ? Math.max(1, b.armLen - 1) : b.armLen;
+    for (let j = 1; j < rightLen; j++) setPx(img, rx, yt + j, skin[j === rightLen - 1 ? 1 : 0]);
   }
 
   // head
@@ -391,14 +394,6 @@ function edgeShade(img: Img): void {
   }
 }
 
-function scaleImg(img: Img, f: number): Img {
-  const w = Math.max(3, Math.round(img.w * f));
-  const h = Math.max(3, Math.round(img.h * f));
-  const out = newImg(w, h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out.px[y * w + x] = img.px[Math.min(img.h - 1, Math.floor(y / f)) * img.w + Math.min(img.w - 1, Math.floor(x / f))];
-  return out;
-}
-
 function animal(s: UnitSpec): Img {
   const pal = s.look & 3;
   let rows: string[];
@@ -406,11 +401,11 @@ function animal(s: UnitSpec): Img {
   let belly: number;
   let face = hexc('#3a2a2a');
   if (s.kind === KIND.SHEEP) {
-    rows = s.frame === 1 ? SHEEP_ROWS_B : SHEEP_ROWS;
+    rows = s.frame % 2 === 1 ? SHEEP_ROWS_B : SHEEP_ROWS;
     body = hexc(WOOL[pal]);
     belly = body;
   } else if (s.kind === KIND.WOLF) {
-    rows = s.frame === 1 ? WOLF_ROWS_B : WOLF_ROWS;
+    rows = s.frame % 2 === 1 ? WOLF_ROWS_B : WOLF_ROWS;
     body = hexc(WOLFC[pal]);
     belly = mix(body, WHITE, 0.4);
     face = hexc('#2a1f2d');
@@ -420,17 +415,21 @@ function animal(s: UnitSpec): Img {
     belly = body;
     face = hexc('#2a1f2d');
   }
-  let sprite = rowsToImg(rows, body, belly, face);
-  if (s.kind === KIND.SHEEP && s.sex === 0 && s.stage !== STAGE.CHILD) {
+  const sprite = rowsToImg(rows, body, belly, face);
+  if (s.kind === KIND.SHEEP && s.sex === 0) {
     const horn = hexc('#e8dcc0');
     setPx(sprite, 9, 1, horn);
     setPx(sprite, 10, 1, horn);
     setPx(sprite, 10, 0, horn);
   }
-  if (s.stage === STAGE.CHILD) sprite = scaleImg(sprite, 0.62);
+  // four walking poses: a lifted foot on the left (2), then on the right (3), and a small hop on 1 and 3
+  let last = sprite.h - 1;
+  while (last > 0 && !sprite.px.slice(last * sprite.w, (last + 1) * sprite.w).some((c) => c !== 0)) last--;
+  if (s.frame === 2) for (let x = 0; x < Math.floor(sprite.w / 2); x++) sprite.px[last * sprite.w + x] = 0;
+  if (s.frame === 3) for (let x = Math.floor(sprite.w / 2); x < sprite.w; x++) sprite.px[last * sprite.w + x] = 0;
   edgeShade(sprite);
   const out = newImg(UNIT_CELL_W, UNIT_CELL_H);
-  const bobY = s.kind === KIND.BEAR && s.frame === 1 ? 1 : 0;
+  const bobY = s.frame === 1 || s.frame === 3 ? 1 : 0;
   const ox = Math.floor((UNIT_CELL_W - sprite.w) / 2);
   const oy = YB + 1 - sprite.h - bobY;
   for (let y = 0; y < sprite.h; y++) for (let x = 0; x < sprite.w; x++) if (sprite.px[y * sprite.w + x] !== 0) setPx(out, ox + x, oy + y, sprite.px[y * sprite.w + x]);
