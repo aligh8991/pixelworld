@@ -1,10 +1,12 @@
 import { T, R, B, TILE, CHUNK, KINGDOM_COLORS } from '../../shared/constants';
 import type { TileArrays } from '../../shared/protocol';
+import { BUILDING_KEYS, isKitBuilding } from '../../shared/buildings';
 import { newImg, blit } from './img';
 import type { Img, Sprite } from './img';
 import { hash2, hexc, mix, dark, rgb } from './color';
 import { paintTerrain, PX, terrainBaseColor } from './terrain';
-import { treeSprite, pineSprite, boulderSprite, moundSprite, peakSprite, wheatSprite, hopsSprite, houseSprite, centerSprite, stockpileSprite, wallSprite, gateSprite, keepSprite, rubbleSprite } from './objects';
+import { treeSprite, pineSprite, boulderSprite, moundSprite, peakSprite, wheatSprite, hopsSprite, stockpileSprite, wallSprite, gateSprite, keepSprite, rubbleSprite } from './objects';
+import { buildingSprite, HOUSE_TIER_COUNT } from './buildings';
 
 const cache: Record<string, Sprite> = {};
 function lib(key: string, make: () => Sprite): Sprite {
@@ -49,7 +51,7 @@ export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: 
 
   for (let ty = y0 - 1; ty < y0 + CHUNK + 4; ty++) {
     if (ty < 0 || ty >= n) continue;
-    for (let tx = x0 - 2; tx < x0 + CHUNK + 2; tx++) {
+    for (let tx = x0 - 3; tx < x0 + CHUNK + 3; tx++) {
       if (tx < 0 || tx >= n) continue;
       const idx = ty * n + tx;
       const t = type[idx];
@@ -102,11 +104,15 @@ export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: 
       const race = raceOf(ow);
       const colHex = KINGDOM_COLORS[color];
       if (b === B.HOUSE) {
-        add(lib('house' + race + color, () => houseSprite(race, colHex)), bx, ty * TILE + 15, ty * TILE + 15);
+        const tier = Math.max(0, Math.min(HOUSE_TIER_COUNT - 1, bvar[idx]));
+        add(lib('house' + race + '_' + color + '_' + tier, () => buildingSprite('house', race, colHex, tier)), bx, ty * TILE + 15, ty * TILE + 15);
       } else if (b === B.CENTER) {
-        add(lib('center' + color, () => centerSprite(colHex)), bx, by + 1, by + 1);
+        add(lib('townhall' + race + '_' + color, () => buildingSprite('townhall', race, colHex, 0)), bx, by + 1, by + 1);
       } else if (b === B.STOCKPILE) {
         add(lib('stock', stockpileSprite), bx, by, by);
+      } else if (isKitBuilding(b)) {
+        const key = BUILDING_KEYS[b];
+        add(lib(key + race + '_' + color + '_' + bvar[idx], () => buildingSprite(key, race, colHex, bvar[idx])), bx, by + 1, by + 1);
       } else if (b === B.PALISADE || b === B.WALL || b === B.GATE) {
         const nb = (dx: number, dy: number): number => {
           const xx = tx + dx;
