@@ -1,4 +1,4 @@
-export const TILE = 12;
+export const TILE = 16;
 export const CHUNK = 16;
 export const DT = 0.1;
 export const TICK_MS = 100;
