@@ -4,7 +4,8 @@ import type { TileArrays, UnitFrame } from '../shared/protocol';
 import { unitKey } from '../shared/look';
 import { getBubbleCanvas } from './sprites';
 import { UnitAtlas } from './unitAtlas';
-import { UNIT_CELL_W, UNIT_CELL_H, NEUTRAL_COLOR } from './art/units';
+import { unitImage, UNIT_CELL_W, UNIT_CELL_H, NEUTRAL_COLOR } from './art/units';
+import { shipImg, kingdomHex, SHIP_W, SHIP_H, SHIP_AX, SHIP_AY } from './art/ships';
 import { paintChunk, paintOverviewTile, kingdomColors, CHUNK_PX, OV } from './art/chunk';
 
 export interface RendererCallbacks {
@@ -26,6 +27,8 @@ const FADE_END = 0.58;
 const NEAR_ZOOM = 1.6;
 // art pixels walked per walking frame, so feet do not slide
 const STRIDE = 6;
+// unit kinds from this number up are ships
+const FIRST_SHIP = 7;
 const MAX_LIVE_CHUNKS = 110;
 const PAINT_BUDGET_MS = 9;
 
@@ -65,6 +68,10 @@ export class GameRenderer {
   private atlasTex: Texture | null = null;
   private unitTex = new Map<number, Texture>();
   private atlasResets = 0;
+  private shipAtlas: UnitAtlas | null = null;
+  private shipAtlasTex: Texture | null = null;
+  private shipTex = new Map<number, Texture>();
+  private shipResets = 0;
   private bubbleTex: Record<number, Texture> = {};
   private unitSprites: Sprite[] = [];
   private bubbleSprites: Sprite[] = [];
@@ -123,9 +130,12 @@ export class GameRenderer {
     this.root.addChild(this.bubbleLayer);
     this.app.stage.addChild(this.root);
 
-    this.atlas = new UnitAtlas(1536);
+    this.atlas = new UnitAtlas(1536, UNIT_CELL_W, UNIT_CELL_H);
     this.atlasTex = Texture.from(this.atlas.canvas);
     this.atlasTex.source.scaleMode = 'nearest';
+    this.shipAtlas = new UnitAtlas(1024, SHIP_W, SHIP_H);
+    this.shipAtlasTex = Texture.from(this.shipAtlas.canvas);
+    this.shipAtlasTex.source.scaleMode = 'nearest';
     for (let code = 1; code <= 6; code++) {
       const t = Texture.from(getBubbleCanvas(code));
       t.source.scaleMode = 'nearest';
@@ -417,13 +427,33 @@ export class GameRenderer {
     const key = unitKey(kind, sex, stage, role, look, color, frame);
     let tex = this.unitTex.get(key);
     if (!tex) {
-      const cell = atlas.get(key, { kind, sex, stage, role, look, color, frame });
+      const cell = atlas.get(key, () => unitImage({ kind, sex, stage, role, look, color, frame }));
       if (atlas.resets !== this.atlasResets) {
         this.atlasResets = atlas.resets;
         this.unitTex.clear();
       }
       tex = new Texture({ source: (this.atlasTex as Texture).source, frame: new Rectangle(cell.x, cell.y, UNIT_CELL_W, UNIT_CELL_H) });
       this.unitTex.set(key, tex);
+    }
+    return tex;
+  }
+
+  private shipTexture(kind: number, race: number, color: number, heading: number, frame: number): Texture {
+    const atlas = this.shipAtlas as UnitAtlas;
+    if (atlas.resets !== this.shipResets) {
+      this.shipResets = atlas.resets;
+      this.shipTex.clear();
+    }
+    const key = ((((kind * 4 + race) * 9 + color) * 3 + heading) * 2 + frame) >>> 0;
+    let tex = this.shipTex.get(key);
+    if (!tex) {
+      const cell = atlas.get(key, () => shipImg(kind, race, heading, frame, kingdomHex(color)));
+      if (atlas.resets !== this.shipResets) {
+        this.shipResets = atlas.resets;
+        this.shipTex.clear();
+      }
+      tex = new Texture({ source: (this.shipAtlasTex as Texture).source, frame: new Rectangle(cell.x, cell.y, SHIP_W, SHIP_H) });
+      this.shipTex.set(key, tex);
     }
     return tex;
   }
@@ -445,18 +475,34 @@ export class GameRenderer {
         const id = f.id[k];
         const x = (this.prevX[id] + (this.curX[id] - this.prevX[id]) * t) * TILE;
         const y = (this.prevY[id] + (this.curY[id] - this.prevY[id]) * t) * TILE;
-        if (x < vx0 - 24 || x > vx1 + 24 || y < vy0 - 24 || y > vy1 + 40) continue;
+        if (x < vx0 - 30 || x > vx1 + 30 || y < vy0 - 30 || y > vy1 + 40) continue;
         let s = this.unitSprites[shown];
         if (!s) {
           s = new Sprite();
-          s.anchor.set(0.5, 1);
           this.unitLayer.addChild(s);
           this.unitSprites[shown] = s;
         }
         const kind = f.kind[k];
         const kg = f.kingdom[k];
-        const color = kind < 4 && kg >= 0 ? this.kmeta[kg * 2] % 8 : NEUTRAL_COLOR;
         const flags = f.flags[k];
+        if (kind >= FIRST_SHIP) {
+          // ships: kingdom color on the sail, race style from the kingdom, heading from the way they are moving
+          const meta = kg >= 0 ? kg * 2 : -1;
+          const shipColor = meta >= 0 ? this.kmeta[meta] % 8 : NEUTRAL_COLOR;
+          const race = meta >= 0 ? this.kmeta[meta + 1] & 3 : 0;
+          const dx = this.curX[id] - this.prevX[id];
+          const dy = this.curY[id] - this.prevY[id];
+          const heading = Math.abs(dy) > Math.abs(dx) * 1.4 && Math.abs(dy) > 0.01 ? (dy < 0 ? 1 : 2) : 0;
+          s.texture = this.shipTexture(kind, race, shipColor, heading, (Math.floor(now / 320) + id) & 1);
+          s.anchor.set(SHIP_AX / SHIP_W, SHIP_AY / SHIP_H);
+          s.scale.x = heading === 0 && flags & 1 ? -1 : 1;
+          s.position.set(x, y);
+          s.visible = true;
+          shown++;
+          continue;
+        }
+        s.anchor.set(0.5, 1);
+        const color = kind < 4 && kg >= 0 ? this.kmeta[kg * 2] % 8 : NEUTRAL_COLOR;
         // frames 0-3 walk (the cycle advances with distance walked), 4-5 are the work swing
         let frame = 0;
         if (flags & 4) {
@@ -495,6 +541,11 @@ export class GameRenderer {
     if (atlas.added) {
       atlas.added = false;
       (this.atlasTex as Texture).source.update();
+    }
+    const ships = this.shipAtlas as UnitAtlas;
+    if (ships.added) {
+      ships.added = false;
+      (this.shipAtlasTex as Texture).source.update();
     }
   }
 

@@ -133,6 +133,13 @@ export function buildStats(w: World): Stats {
 
 export function inspectAt(w: World, x: number, y: number): InspectInfo | null {
   const u = w.units;
+  for (let j = 0; j < u.count; j++) {
+    if (u.alive[j] === 0 || u.kind[j] < KIND.FISHBOAT || Math.hypot(u.x[j] - x, u.y[j] - y) > 1.8) continue;
+    const owner = u.kingdom[j] >= 0 ? w.kingdoms[u.kingdom[j]].name : 'none';
+    const lines = ['Kingdom: ' + owner];
+    if (u.kind[j] === KIND.TRANSPORT) lines.push(u.look[j] > 0 ? 'Carrying ' + u.look[j] + ' settlers' : 'Waiting in port');
+    return { title: KIND_NAMES[u.kind[j]], lines, x: u.x[j], y: u.y[j], kingdom: u.kingdom[j] };
+  }
   let best = -1;
   let bd = 1.6 * 1.6;
   queryNear(w, x, y, 1.6, (j: number) => {

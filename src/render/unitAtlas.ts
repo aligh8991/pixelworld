@@ -1,32 +1,35 @@
-import { UNIT_CELL_W, UNIT_CELL_H, unitImage } from './art/units';
-import type { UnitSpec } from './art/units';
+import type { Img } from './art/img';
 
 export interface AtlasCell {
   x: number;
   y: number;
 }
 
-// Packs unit sprites into one canvas the first time each variant is seen.
+// Packs sprites into one canvas the first time each variant is seen.
 export class UnitAtlas {
   canvas: HTMLCanvasElement;
   resets = 0;
   private ctx: CanvasRenderingContext2D;
   private cols: number;
   private cells: number;
+  private cellW: number;
+  private cellH: number;
   private next = 0;
   private map = new Map<number, AtlasCell>();
   added = false;
 
-  constructor(size: number) {
+  constructor(size: number, cellW: number, cellH: number) {
     this.canvas = document.createElement('canvas');
     this.canvas.width = size;
     this.canvas.height = size;
     this.ctx = this.canvas.getContext('2d') as CanvasRenderingContext2D;
-    this.cols = Math.floor(size / UNIT_CELL_W);
-    this.cells = this.cols * Math.floor(size / UNIT_CELL_H);
+    this.cellW = cellW;
+    this.cellH = cellH;
+    this.cols = Math.floor(size / cellW);
+    this.cells = this.cols * Math.floor(size / cellH);
   }
 
-  get(key: number, spec: UnitSpec): AtlasCell {
+  get(key: number, make: () => Img): AtlasCell {
     const hit = this.map.get(key);
     if (hit) return hit;
     if (this.next >= this.cells) {
@@ -35,10 +38,10 @@ export class UnitAtlas {
       this.next = 0;
       this.resets++;
     }
-    const x = (this.next % this.cols) * UNIT_CELL_W;
-    const y = Math.floor(this.next / this.cols) * UNIT_CELL_H;
+    const x = (this.next % this.cols) * this.cellW;
+    const y = Math.floor(this.next / this.cols) * this.cellH;
     this.next++;
-    const img = unitImage(spec);
+    const img = make();
     const data = new ImageData(new Uint8ClampedArray(img.px.slice().buffer), img.w, img.h);
     this.ctx.putImageData(data, x, y);
     const cell = { x, y };
