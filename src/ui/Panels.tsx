@@ -1,0 +1,66 @@
+import { KIND_NAMES, KINGDOM_COLORS } from '../shared/constants';
+import type { GameEvent, KingdomInfo } from '../shared/protocol';
+import type { Settings } from '../save/settings';
+import { unitIcon } from './icons';
+
+export function SettingsPanel({ settings, onChange }: { settings: Settings; onChange: (s: Settings) => void }) {
+  return (
+    <div className="panel-body">
+      <label>Graphics quality</label>
+      <div className="seg">
+        {(['low', 'medium', 'high'] as const).map((q) => (
+          <button key={q} className={'px-btn' + (settings.quality === q ? ' on' : '')} onClick={() => onChange({ ...settings, quality: q })}>{q}</button>
+        ))}
+      </div>
+      <p className="hint">Applies the next time a world starts.</p>
+      <label>Autosave</label>
+      <div className="seg">
+        {[0, 1, 3, 5].map((m) => (
+          <button key={m} className={'px-btn' + (settings.autosave === m ? ' on' : '')} onClick={() => onChange({ ...settings, autosave: m })}>{m === 0 ? 'off' : m + ' min'}</button>
+        ))}
+      </div>
+      <label>Sound</label>
+      <div className="seg">
+        <button className={'px-btn' + (settings.sound ? ' on' : '')} onClick={() => onChange({ ...settings, sound: !settings.sound })}>{settings.sound ? 'on' : 'off'}</button>
+      </div>
+      <p className="hint">Sound effects arrive in a later milestone.</p>
+    </div>
+  );
+}
+
+export function KingdomList({ list, onJump }: { list: KingdomInfo[]; onJump: (x: number, y: number) => void }) {
+  const rows = list.slice().sort((a, b) => Number(b.alive) - Number(a.alive) || b.pop - a.pop);
+  if (rows.length === 0) return <p className="hint">No kingdoms yet. Spawn a few people of one race close together and they will found one.</p>;
+  return (
+    <div className="panel-body">
+      {rows.map((k) => (
+        <button key={k.id} className={'px-btn row-k' + (k.alive ? '' : ' dead')} onClick={() => onJump(k.x, k.y)}>
+          <span className="chip" style={{ background: KINGDOM_COLORS[k.color % KINGDOM_COLORS.length] }} />
+          <img src={unitIcon(k.race)} className="mini" alt="" />
+          <b>{k.name}</b>
+          <span>{k.alive ? 'Pop ' + k.pop : 'Fallen'}</span>
+          <span>Wealth {k.wealth}</span>
+          <span>Popularity {k.popularity}</span>
+          <span>Castle {k.stageDone}/{k.stage}</span>
+          <span>War: none</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function HistoryLog({ events, onJump }: { events: GameEvent[]; onJump: (x: number, y: number) => void }) {
+  if (events.length === 0) return <p className="hint">Nothing has happened yet.</p>;
+  return (
+    <div className="panel-body">
+      {events.slice().reverse().map((e, i) => (
+        <button key={i} className="px-btn row-e" onClick={() => onJump(e.x, e.y)}>
+          <span className="yr">Y{e.year}</span>
+          <span>{e.text}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export { KIND_NAMES };
