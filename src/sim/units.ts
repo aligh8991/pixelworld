@@ -1,6 +1,6 @@
 import { DT, YEAR_SEC, ADULT_AGE, T, R, B, ST, JOB, BUB, KIND, KIND_SPEED, KIND_DMG, KIND_HUNGER, WOOD_MUL, STONE_MUL, SOLID } from '../shared/constants';
 import { findPath, isWalkable } from './pathfind';
-import { canBuildAt } from './castle';
+import { canBuildAt, UPGRADE } from './castle';
 import { initUnit, touch, pushEvent, tileOf, queryNear } from './world';
 import type { World, Kingdom } from './world';
 
@@ -11,6 +11,11 @@ export function spawnUnit(w: World, kind: number, x: number, y: number, kingdom:
   else if (u.count < u.cap) i = u.count++;
   if (i < 0) return -1;
   initUnit(w, i, kind, x, y, kingdom, age);
+  // tx and ty are free for people: tx counts down a pregnancy, ty a cooldown after a birth
+  u.tx[i] = 0;
+  u.ty[i] = 0;
+  // people placed by the god alternate between men and women, so a spawned group can always start a family
+  if (kingdom < 0 && kind < 4) u.sex[i] = i & 1;
   return i;
 }
 
@@ -155,7 +160,8 @@ function tryAssign(w: World, i: number, kd: Kingdom, job: number): boolean {
         it.st = 3;
         continue;
       }
-      const d = (it.x - x) * (it.x - x) + (it.y - y) * (it.y - y);
+      // houses, fields and upgrades go before wall segments, so a village keeps growing while it builds its wall
+      const d = (it.x - x) * (it.x - x) + (it.y - y) * (it.y - y) + (it.gen ? 0 : 5000);
       if (d < bd) {
         bd = d;
         bi = p;
@@ -260,6 +266,20 @@ function completeBuild(w: World, kd: Kingdom, planIdx: number): void {
     kd.stone += it.s;
     return;
   }
+  if (it.t === B.HOUSE && it.v === UPGRADE) {
+    // one tier up for the whole 2x2 house (the tier lives above the two piece bits of bvar)
+    for (let j = 0; j < 2; j++) {
+      for (let i = 0; i < 2; i++) {
+        const ti = (it.y + j) * w.size + it.x + i;
+        if (w.bld[ti] === B.HOUSE && w.bvar[ti] >> 2 < 4) {
+          w.bvar[ti] += 4;
+          touch(w, ti);
+        }
+      }
+    }
+    it.st = 2;
+    return;
+  }
   const idx = it.y * w.size + it.x;
   w.bld[idx] = it.t;
   w.bvar[idx] = it.t === B.FARM ? (w.res[idx] === R.FERTILE ? 1 : 0) : it.v;
@@ -268,7 +288,6 @@ function completeBuild(w: World, kd: Kingdom, planIdx: number): void {
   touch(w, idx);
   it.st = 2;
   if (it.t === B.FARM) kd.farms++;
-  if (it.t === B.HOUSE) kd.houses++;
   if (it.t === B.STOCKPILE) kd.hasStockpile = true;
   claimArea(w, kd, it.x, it.y, 3);
   if (it.stage > 0 && it.stage > kd.stageDone) {
@@ -553,7 +572,8 @@ export function updateUnit(w: World, i: number): void {
   const u = w.units;
   const kind = u.kind[i];
   u.age[i] += DT / YEAR_SEC;
-  if (u.age[i] > u.maxAge[i]) {
+  // animals never die of old age
+  if (kind < 4 && u.age[i] > u.maxAge[i]) {
     killUnit(w, i, 'old age');
     return;
   }

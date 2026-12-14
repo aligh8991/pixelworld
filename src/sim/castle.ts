@@ -151,16 +151,71 @@ export function planHas(kd: Kingdom, x: number, y: number): boolean {
   return false;
 }
 
+// house plan items carry the footprint piece (0-3) in the low bits and the tier above it; 255 means upgrade
+export const UPGRADE = 255;
+
 export function canBuildAt(w: World, x: number, y: number, t: number, v: number): boolean {
   if (!inBounds(w, x, y)) return false;
   const idx = y * w.size + x;
   const tt = w.type[idx];
   const b = w.bld[idx];
+  if (t === B.HOUSE && v === UPGRADE) return b === B.HOUSE;
   if (t === B.FARM) return tt === T.GRASS && b === B.NONE;
   if (t === B.WALL) return wallable(w, x, y) && (b === B.NONE || b === B.PALISADE);
   if (t === B.GATE) return wallable(w, x, y) && (b === B.NONE || (v === 1 && b === B.GATE));
   if (!wallable(w, x, y)) return false;
   return b === B.NONE && SOLID[b] === 0;
+}
+
+// tiles that are reserved by queued (not yet built) plan items, by tile index
+export function planMap(w: World, kd: Kingdom): Record<number, number> {
+  const m: Record<number, number> = {};
+  for (const p of kd.plan) if (p.st < 2 && p.v !== UPGRADE) m[p.y * w.size + p.x] = p.t;
+  return m;
+}
+
+// A 2x2 house needs free ground under it and an empty one-tile ring around it, so houses never touch each other or fields.
+export function houseFits(w: World, kd: Kingdom, x: number, y: number, pm: Record<number, number>): boolean {
+  const n = w.size;
+  for (let dy = -1; dy <= 2; dy++) {
+    for (let dx = -1; dx <= 2; dx++) {
+      const xx = x + dx;
+      const yy = y + dy;
+      if (!inBounds(w, xx, yy)) return false;
+      const idx = yy * n + xx;
+      const under = dx >= 0 && dx <= 1 && dy >= 0 && dy <= 1;
+      if (under) {
+        if (!canBuildAt(w, xx, yy, B.HOUSE, 0) || pm[idx] !== undefined) return false;
+        const ow = w.owner[idx];
+        if (ow >= 0 && ow !== kd.id) return false;
+      } else if (w.bld[idx] !== B.NONE || pm[idx] !== undefined) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+// A field may touch other fields but keeps clear of houses, the village center, stockpiles and walls.
+export function farmFits(w: World, kd: Kingdom, x: number, y: number, pm: Record<number, number>): boolean {
+  if (!canBuildAt(w, x, y, B.FARM, 0)) return false;
+  const n = w.size;
+  const here = y * n + x;
+  if (pm[here] !== undefined) return false;
+  const ow = w.owner[here];
+  if (ow >= 0 && ow !== kd.id) return false;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      if (!inBounds(w, x + dx, y + dy)) continue;
+      const idx = (y + dy) * n + (x + dx);
+      const b = w.bld[idx];
+      if (b !== B.NONE && b !== B.FARM) return false;
+      const pt = pm[idx];
+      if (pt !== undefined && pt !== B.FARM) return false;
+    }
+  }
+  return true;
 }
 
 function item(t: number, v: number, x: number, y: number, wood: number, stone: number, work: number, stage: number, gen: boolean): PlanItem {
@@ -169,8 +224,8 @@ function item(t: number, v: number, x: number, y: number, wood: number, stone: n
 
 export function planPalisade(w: World, kd: Kingdom): void {
   let maxD = 0;
-  for (const p of kd.plan) maxD = Math.max(maxD, Math.hypot(p.x - kd.cx, p.y - kd.cy));
-  const baseR = Math.min(13, Math.max(9, Math.ceil(maxD) + 2));
+  for (const p of kd.plan) maxD = Math.max(maxD, Math.hypot(p.x + 1 - kd.cx, p.y + 1 - kd.cy));
+  const baseR = Math.min(14, Math.max(9, Math.ceil(maxD) + 3));
   const radii = computeRingRadii(w, kd.cx, kd.cy, baseR, w.rng);
   const tiles = ringTiles(w, radii, kd.cx, kd.cy);
   const gate = pickGate(w, radii, kd.cx, kd.cy, tiles, w.rng);
@@ -190,6 +245,7 @@ export function planPalisade(w: World, kd: Kingdom): void {
 }
 
 export function planStone(w: World, kd: Kingdom): void {
+  const pm = planMap(w, kd);
   let bestX = -1;
   let bestY = -1;
   let bestD = 1e9;
@@ -200,7 +256,7 @@ export function planStone(w: World, kd: Kingdom): void {
       const d = Math.hypot(dx + 0.5, dy + 0.5);
       if (d < 2.5 || d > 6.5) continue;
       let ok = true;
-      for (let oy = 0; oy < 2 && ok; oy++) for (let ox = 0; ox < 2 && ok; ox++) ok = canBuildAt(w, x + ox, y + oy, B.KEEP, 0) && !planHas(kd, x + ox, y + oy);
+      for (let oy = 0; oy < 2 && ok; oy++) for (let ox = 0; ox < 2 && ok; ox++) ok = canBuildAt(w, x + ox, y + oy, B.KEEP, 0) && pm[(y + oy) * w.size + x + ox] === undefined;
       const score = d + w.rng.next() * 1.5;
       if (ok && score < bestD) {
         bestD = score;

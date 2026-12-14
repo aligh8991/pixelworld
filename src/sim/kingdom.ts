@@ -1,10 +1,20 @@
-import { B, T, R, JOB, KIND, KINGDOM_COLORS, HOUSE_CAP, POP_BONUS, KIND_PLURAL, SOLID } from '../shared/constants';
-import { calcPopularity, birthInterval } from './economy';
-import { canBuildAt, insideRing, planHas, planPalisade, planStone, stageTrigger } from './castle';
+import { B, T, R, JOB, KIND, KINGDOM_COLORS, POP_BONUS, KIND_PLURAL, ADULT_AGE } from '../shared/constants';
+import { calcPopularity } from './economy';
+import { farmFits, houseFits, insideRing, planMap, planPalisade, planStone, stageTrigger, UPGRADE } from './castle';
 import { kingdomName } from './names';
 import { claimArea, spawnUnit, killUnit } from './units';
 import { queryNear, touch, pushEvent, tileOf } from './world';
 import type { World, Kingdom, PlanItem } from './world';
+
+// people a house holds per tier: tent, hut, house, stone house, manor
+export const TIER_CAP = [2, 3, 4, 6, 8];
+const UP_WOOD = [4, 8, 4, 6];
+const UP_STONE = [0, 0, 12, 20];
+
+// pregnancy and birth pacing, in seconds of game time at 1x (one game year is 12 seconds)
+export const PREGNANCY_SEC = [7, 10];
+export const BIRTH_COOLDOWN_SEC = [55, 80];
+export const CONCEIVE_CHANCE = 0.03;
 
 export function createKingdom(w: World, race: number, cx: number, cy: number): Kingdom {
   const used: Record<number, boolean> = {};
@@ -151,35 +161,71 @@ export function foundingScan(w: World): void {
   }
 }
 
-function pickSpot(w: World, kd: Kingdom, t: number): number {
+function gateXY(w: World, kd: Kingdom): number[] {
+  if (kd.gate < 0) return [kd.cx, kd.cy];
+  const gx = kd.gate % w.size;
+  return [gx, (kd.gate - gx) / w.size];
+}
+
+// Top-left tile of the best free 2x2 lot, or -1. Lots inside the wall come first; when the wall is full the
+// village spills into a suburb just outside, closest to the gate first.
+function pickHouseSpot(w: World, kd: Kingdom, pm: Record<number, number>): number {
   const n = w.size;
-  const maxR = kd.radii ? 14 : 8;
+  const radii = kd.radii;
+  let maxR = 8;
+  if (radii) for (const r of radii) maxR = Math.max(maxR, r);
+  const R2 = radii ? Math.ceil(maxR) + 10 : 9;
+  const g = gateXY(w, kd);
   let best = -1;
   let bestScore = 1e9;
-  for (let dy = -maxR; dy <= maxR; dy++) {
-    for (let dx = -maxR; dx <= maxR; dx++) {
+  for (let dy = -R2; dy <= R2; dy++) {
+    for (let dx = -R2; dx <= R2; dx++) {
+      const x = kd.cx + dx;
+      const y = kd.cy + dy;
+      const d = Math.hypot(dx + 0.5, dy + 0.5);
+      if (d < 2.5 || d > R2) continue;
+      if (!houseFits(w, kd, x, y, pm)) continue;
+      let score = d + w.rng.next() * 2;
+      if (radii) {
+        const inside = insideRing(radii, kd.cx, kd.cy, x, y, 1.5) && insideRing(radii, kd.cx, kd.cy, x + 1, y, 1.5) && insideRing(radii, kd.cx, kd.cy, x, y + 1, 1.5) && insideRing(radii, kd.cx, kd.cy, x + 1, y + 1, 1.5);
+        if (!inside) score = 100 + Math.hypot(x - g[0], y - g[1]) + w.rng.next() * 2;
+      }
+      if (score < bestScore) {
+        bestScore = score;
+        best = y * n + x;
+      }
+    }
+  }
+  return best;
+}
+
+function pickFarmSpot(w: World, kd: Kingdom, pm: Record<number, number>): number {
+  const n = w.size;
+  const radii = kd.radii;
+  const R2 = radii ? 22 : 10;
+  const g = gateXY(w, kd);
+  let best = -1;
+  let bestScore = 1e9;
+  for (let dy = -R2; dy <= R2; dy++) {
+    for (let dx = -R2; dx <= R2; dx++) {
       const x = kd.cx + dx;
       const y = kd.cy + dy;
       const d = Math.hypot(dx, dy);
-      if (d < 2 || d > maxR) continue;
-      if (!canBuildAt(w, x, y, t, 0) || planHas(kd, x, y)) continue;
-      if (kd.radii && !insideRing(kd.radii, kd.cx, kd.cy, x, y, 1.5) && t === B.HOUSE) continue;
-      if (kd.radii && t === B.FARM && d > 11) continue;
+      if (d < 3 || d > R2) continue;
+      if (!farmFits(w, kd, x, y, pm)) continue;
       const idx = y * n + x;
-      let score = d + w.rng.next() * 2;
-      if (t === B.HOUSE) {
-        if (dx % 2 !== 0 || dy % 2 !== 0) continue;
-      } else if (t === B.FARM) {
-        score = d * 0.5 + w.rng.next();
-        if (w.res[idx] === R.FERTILE) score -= 2;
-        for (let oy = -1; oy <= 1; oy++) {
-          for (let ox = -1; ox <= 1; ox++) {
-            const nb = w.bld[(y + oy) * n + (x + ox)];
-            if (nb === B.FARM) score -= 1.2;
-            if (nb === B.HOUSE) score -= 0.3;
-          }
+      let score = d * 0.5 + w.rng.next();
+      if (w.res[idx] === R.FERTILE) score -= 2;
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          if (ox === 0 && oy === 0) continue;
+          const nidx = (y + oy) * n + (x + ox);
+          if (w.bld[nidx] === B.FARM || pm[nidx] === B.FARM) score -= 1.2;
         }
-        if (d < 3) score += 3;
+      }
+      if (radii) {
+        const outside = !insideRing(radii, kd.cx, kd.cy, x, y, 0);
+        score += outside ? Math.hypot(x - g[0], y - g[1]) * 0.3 - 2 : 5;
       }
       if (score < bestScore) {
         bestScore = score;
@@ -190,13 +236,66 @@ function pickSpot(w: World, kd: Kingdom, t: number): number {
   return best;
 }
 
-function addGeneral(w: World, kd: Kingdom, t: number, wood: number, work: number): boolean {
-  const spot = pickSpot(w, kd, t);
+function addHouse(w: World, kd: Kingdom): boolean {
+  const pm = planMap(w, kd);
+  const spot = pickHouseSpot(w, kd, pm);
   if (spot < 0) return false;
   const x = spot % w.size;
   const y = (spot - x) / w.size;
-  const it: PlanItem = { t, v: 0, x, y, w: wood, s: 0, work, st: 0, stage: 0, gen: true };
+  const tier = kd.stageDone >= 1 ? 1 : 0;
+  const wood = [2, 2, 1, 1];
+  for (let p = 0; p < 4; p++) {
+    kd.plan.push({ t: B.HOUSE, v: p + 4 * tier, x: x + (p & 1), y: y + (p >> 1), w: wood[p], s: 0, work: 2.5, st: 0, stage: 0, gen: p === 0 });
+  }
+  return true;
+}
+
+function addFarm(w: World, kd: Kingdom): boolean {
+  const pm = planMap(w, kd);
+  const spot = pickFarmSpot(w, kd, pm);
+  if (spot < 0) return false;
+  const x = spot % w.size;
+  const y = (spot - x) / w.size;
+  const it: PlanItem = { t: B.FARM, v: 0, x, y, w: 1, s: 0, work: 3, st: 0, stage: 0, gen: true };
   kd.plan.push(it);
+  return true;
+}
+
+function addStockpile(w: World, kd: Kingdom): boolean {
+  const pm = planMap(w, kd);
+  const spot = pickHouseSpot(w, kd, pm);
+  if (spot < 0) return false;
+  const x = spot % w.size;
+  const y = (spot - x) / w.size;
+  kd.plan.push({ t: B.STOCKPILE, v: 0, x: x + 1, y: y + 1, w: 5, s: 0, work: 3, st: 0, stage: 0, gen: true });
+  return true;
+}
+
+export function houseTierAt(w: World, p: PlanItem): number {
+  return w.bvar[p.y * w.size + p.x] >> 2;
+}
+
+function maxTierFor(kd: Kingdom): number {
+  return Math.min(4, 1 + kd.stageDone + (kd.pop >= 60 ? 1 : 0));
+}
+
+function addUpgrade(w: World, kd: Kingdom): boolean {
+  const limit = maxTierFor(kd);
+  let best: PlanItem | null = null;
+  let bestTier = 9;
+  for (const p of kd.plan) {
+    if (p.t !== B.HOUSE || p.v === UPGRADE || (p.v & 3) !== 0 || p.st !== 2) continue;
+    if (w.bld[p.y * w.size + p.x] !== B.HOUSE) continue;
+    const tier = houseTierAt(w, p);
+    if (tier >= limit || tier >= 4 || tier >= bestTier) continue;
+    let queued = false;
+    for (const q of kd.plan) if (q.st < 2 && q.v === UPGRADE && q.x === p.x && q.y === p.y) queued = true;
+    if (queued) continue;
+    bestTier = tier;
+    best = p;
+  }
+  if (!best) return false;
+  kd.plan.push({ t: B.HOUSE, v: UPGRADE, x: best.x, y: best.y, w: UP_WOOD[bestTier], s: UP_STONE[bestTier], work: 6, st: 0, stage: 0, gen: true });
   return true;
 }
 
@@ -214,18 +313,16 @@ function govern(w: World, kd: Kingdom): void {
     }
   }
   if (pending < 2) {
-    const options: number[][] = [];
-    const houseNeed = (kd.pop + 3 - kd.housing) / 4;
-    if (houseNeed > 0) options.push([2 + houseNeed, B.HOUSE]);
-    const farmTarget = Math.ceil(kd.pop / 5) + 1;
-    if (kd.farms < farmTarget) options.push([1.5 + (farmTarget - kd.farms) * 0.3 + (kd.food < kd.pop * 4 ? 1 : 0), B.FARM]);
-    if (!kd.hasStockpile && kd.houses >= 2 && kd.wood >= 10) options.push([0.6, B.STOCKPILE]);
-    options.sort((a, b) => b[0] - a[0]);
-    if (options.length > 0) {
-      const t = options[0][1];
-      if (t === B.HOUSE) addGeneral(w, kd, B.HOUSE, 6, 5);
-      else if (t === B.FARM) addGeneral(w, kd, B.FARM, 1, 3);
-      else if (addGeneral(w, kd, B.STOCKPILE, 5, 3)) kd.hasStockpile = true;
+    const pressure = kd.pop + 3 - kd.housing;
+    const farmTarget = Math.ceil(kd.pop / 4) + 1;
+    if (pressure > 0) {
+      if (!addHouse(w, kd)) addUpgrade(w, kd);
+    } else if (kd.farms < farmTarget && (kd.food < kd.pop * 4 || pressure < -2)) {
+      addFarm(w, kd);
+    } else if (!kd.hasStockpile && kd.houses >= 2 && kd.wood >= 10) {
+      if (addStockpile(w, kd)) kd.hasStockpile = true;
+    } else if (kd.houses >= 3 && kd.wood >= 30 && pressure > -4) {
+      addUpgrade(w, kd);
     }
   }
   const next = stageTrigger(kd.stage, kd.stageDone, kd.pop, kd.houses, kd.wood, kd.stone, w.tick < kd.attackedUntil);
@@ -268,12 +365,17 @@ function fall(w: World, kd: Kingdom): void {
 
 export function updateKingdoms(w: World): void {
   const u = w.units;
-  const pops = new Array(w.kingdoms.length).fill(0);
+  const pops: number[] = new Array(w.kingdoms.length).fill(0);
+  const men: number[] = new Array(w.kingdoms.length).fill(0);
   let totalPersons = 0;
   for (let i = 0; i < u.count; i++) {
     if (u.alive[i] === 1 && u.kind[i] < 4) {
       totalPersons++;
-      if (u.kingdom[i] >= 0) pops[u.kingdom[i]]++;
+      const k = u.kingdom[i];
+      if (k >= 0) {
+        pops[k]++;
+        if (u.sex[i] === 0 && u.age[i] >= ADULT_AGE) men[k]++;
+      }
     }
   }
   for (const kd of w.kingdoms) {
@@ -286,32 +388,68 @@ export function updateKingdoms(w: World): void {
     kd.econTicks++;
     let houses = 0;
     let farms = 0;
+    let cap = 4;
     for (const p of kd.plan) {
       if (p.st !== 2) continue;
-      const b = w.bld[p.y * w.size + p.x];
-      if (p.t === B.HOUSE && b === B.HOUSE) houses++;
+      const idx = p.y * w.size + p.x;
+      const b = w.bld[idx];
+      if (p.t === B.HOUSE && p.v !== UPGRADE && (p.v & 3) === 0 && b === B.HOUSE) {
+        houses++;
+        cap += TIER_CAP[Math.min(4, w.bvar[idx] >> 2)] + (kd.race === KIND.ORC ? 1 : 0);
+      }
       if (p.t === B.FARM && b === B.FARM) farms++;
     }
     kd.houses = houses;
     kd.farms = farms;
-    kd.housing = 4 + houses * HOUSE_CAP[kd.race];
+    kd.housing = cap;
     const starving = kd.food < 1;
     kd.popularity = calcPopularity({ foodPerPop: kd.food / kd.pop, housed: kd.pop <= kd.housing, racialBonus: POP_BONUS[kd.race], starving });
     if (starving && kd.pop > 3 && w.tick - kd.lastWarn > 600) {
       kd.lastWarn = w.tick;
       pushEvent(w, 'starve', kd.name + ' is starving', kd.cx, kd.cy, kd.id);
     }
-    kd.birthTimer -= 1;
-    if (kd.birthTimer <= 0 && totalPersons < 1500 && kd.pop < kd.housing && kd.food >= kd.pop * 1.5 && kd.popularity >= 35) {
-      const a = w.rng.next() * Math.PI * 2;
-      spawnUnit(w, kd.race, kd.cx + 0.5 + Math.cos(a) * 1.5, kd.cy + 0.5 + Math.sin(a) * 1.5, kd.id, 0);
-      kd.birthTimer = birthInterval(kd.pop, kd.popularity);
-    }
     govern(w, kd);
     if (kd.econTicks % 5 === 0) {
       const want = Math.min(16, 7 + kd.stage * 3 + Math.floor(kd.houses / 4));
       if (want > kd.claimR) kd.claimR = want;
       claimArea(w, kd, kd.cx, kd.cy, kd.claimR);
+    }
+  }
+
+  // births: an adult woman and at least one adult man in the same kingdom, room in the houses, food and good spirits
+  for (let i = 0; i < u.count; i++) {
+    if (u.alive[i] === 0 || u.kind[i] > KIND.DWARF || u.sex[i] !== 1) continue;
+    const k = u.kingdom[i];
+    if (k < 0) continue;
+    const kd = w.kingdoms[k];
+    if (!kd.alive) continue;
+    if (u.age[i] < ADULT_AGE || u.age[i] > u.maxAge[i] * 0.6) continue;
+    if (u.tx[i] > 0) {
+      u.tx[i] -= 1;
+      if (u.tx[i] <= 0) {
+        if (kd.pop < kd.housing + 2 && totalPersons < 1500) {
+          spawnUnit(w, kd.race, u.x[i], u.y[i], kd.id, 0);
+          kd.pop++;
+          totalPersons++;
+          if (w.rng.chance(0.05) && kd.pop < kd.housing + 2) {
+            spawnUnit(w, kd.race, u.x[i], u.y[i], kd.id, 0);
+            kd.pop++;
+            totalPersons++;
+          }
+          u.tx[i] = 0;
+          u.ty[i] = w.rng.range(BIRTH_COOLDOWN_SEC[0], BIRTH_COOLDOWN_SEC[1]);
+        } else {
+          u.tx[i] = 0.5;
+        }
+      }
+      continue;
+    }
+    if (u.ty[i] > 0) {
+      u.ty[i] -= 1;
+      continue;
+    }
+    if (men[k] > 0 && kd.pop < kd.housing && kd.food >= kd.pop * 1.2 && kd.popularity >= 35 && w.rng.chance(CONCEIVE_CHANCE * (kd.popularity >= 70 ? 1.3 : 1))) {
+      u.tx[i] = w.rng.range(PREGNANCY_SEC[0], PREGNANCY_SEC[1]);
     }
   }
 }
@@ -322,8 +460,4 @@ export function killAllIn(w: World, x: number, y: number, r: number): void {
     if (u.alive[i] === 0) continue;
     if (Math.hypot(u.x[i] - x, u.y[i] - y) <= r) killUnit(w, i, 'smitten');
   }
-}
-
-export function isSolidAt(w: World, idx: number): boolean {
-  return SOLID[w.bld[idx]] === 1;
 }

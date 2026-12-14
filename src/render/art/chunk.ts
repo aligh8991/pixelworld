@@ -104,8 +104,19 @@ export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: 
       const race = raceOf(ow);
       const colHex = KINGDOM_COLORS[color];
       if (b === B.HOUSE) {
-        const tier = Math.max(0, Math.min(HOUSE_TIER_COUNT - 1, bvar[idx]));
-        add(lib('house' + race + '_' + color + '_' + tier, () => buildingSprite('house', race, colHex, tier)), bx, ty * TILE + 15, ty * TILE + 15);
+        // a house is a 2x2 block; bvar holds the piece (bits 0-1) and the tier (above them)
+        const piece = bvar[idx] & 3;
+        const tier = Math.max(0, Math.min(HOUSE_TIER_COUNT - 1, bvar[idx] >> 2));
+        const east = tx + 1 < n && bld[idx + 1] === B.HOUSE;
+        const south = ty + 1 < n && bld[idx + n] === B.HOUSE;
+        if (piece === 3 && tx > 0 && ty > 0 && bld[idx - 1] === B.HOUSE && bld[idx - n] === B.HOUSE && bld[idx - n - 1] === B.HOUSE) {
+          add(lib('house' + race + '_' + color + '_' + tier, () => buildingSprite('house', race, colHex, tier)), tx * TILE, ty * TILE + TILE - 3, ty * TILE + TILE);
+        } else if (piece === 0 && !east && !south) {
+          // a single-tile house from an older save
+          add(lib('house' + race + '_' + color + '_' + tier, () => buildingSprite('house', race, colHex, tier)), bx, ty * TILE + 15, ty * TILE + 15);
+        } else {
+          add(lib('rubble', rubbleSprite), tx * TILE, ty * TILE, ty * TILE + 8);
+        }
       } else if (b === B.CENTER) {
         add(lib('townhall' + race + '_' + color, () => buildingSprite('townhall', race, colHex, 0)), bx, by + 1, by + 1);
       } else if (b === B.STOCKPILE) {
