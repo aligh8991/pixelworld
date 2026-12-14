@@ -1,0 +1,160 @@
+import { createNoise, fbm } from './noise';
+import { createRng } from './rng';
+import { T, R, KIND } from '../shared/constants';
+import type { TerrainStyle } from '../shared/constants';
+import type { TileArrays } from '../shared/protocol';
+
+export interface AnimalSpawn {
+  kind: number;
+  x: number;
+  y: number;
+}
+
+export interface GenResult {
+  tiles: TileArrays;
+  animals: AnimalSpawn[];
+}
+
+const LAND_FRAC = { continents: 0.42, islands: 0.3, pangaea: 0.45 };
+
+function clamp(v: number, a: number, b: number): number {
+  return v < a ? a : v > b ? b : v;
+}
+
+function smooth(t: number): number {
+  const c = clamp(t, 0, 1);
+  return c * c * (3 - 2 * c);
+}
+
+export function generateWorld(seed: number, size: number, style: TerrainStyle): GenResult {
+  const n = size;
+  const N = n * n;
+  const nE = createNoise(seed * 7 + 1);
+  const nW = createNoise(seed * 7 + 2);
+  const nM = createNoise(seed * 7 + 3);
+  const nT = createNoise(seed * 7 + 4);
+  const nF = createNoise(seed * 7 + 5);
+  const nL = createNoise(seed * 7 + 6);
+  const rng = createRng((seed ^ 0x5bd1e995) >>> 0);
+  const scale = style === 'islands' ? 6.5 : style === 'pangaea' ? 3.2 : 3.0;
+
+  const val = new Float32Array(N);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const nx = (x + 0.5) / n;
+      const ny = (y + 0.5) / n;
+      const e = (fbm(nE, nx * scale + 10, ny * scale + 10, 5) + 1) / 2;
+      const edge = Math.min(nx, ny, 1 - nx, 1 - ny);
+      const mask = smooth(edge / 0.16);
+      let v: number;
+      if (style === 'pangaea') {
+        const d = Math.hypot(nx - 0.5, ny - 0.5) * 2 + fbm(nW, nx * 3, ny * 3, 3) * 0.25;
+        v = e * 0.5 + (1 - clamp(d, 0, 1.3)) * 0.7;
+      } else if (style === 'islands') {
+        v = e - (1 - mask) * 0.3;
+      } else {
+        v = e - (1 - mask) * 0.3;
+      }
+      val[y * n + x] = v;
+    }
+  }
+
+  const sorted = Float32Array.from(val).sort();
+  const q = (p: number): number => sorted[Math.floor(clamp(p, 0, 1) * (N - 1))];
+  const landFrac = LAND_FRAC[style];
+  const sea = q(1 - landFrac);
+  const deepLine = q((1 - landFrac) * 0.55);
+  const top = q(0.99);
+
+  const type = new Uint8Array(N);
+  const res = new Uint8Array(N);
+  const bld = new Uint8Array(N);
+  const bvar = new Uint8Array(N);
+  const owner = new Int16Array(N).fill(-1);
+
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const i = y * n + x;
+      const v = val[i];
+      const nx = (x + 0.5) / n;
+      const ny = (y + 0.5) / n;
+      if (v < sea) {
+        type[i] = v < deepLine ? T.DEEP : T.OCEAN;
+        continue;
+      }
+      const hn = clamp((v - sea) / (top - sea), 0, 1);
+      if (hn < 0.05) {
+        type[i] = T.SAND;
+        continue;
+      }
+      const m = (fbm(nM, nx * 4 + 3, ny * 4 + 3, 4) + 1) / 2;
+      const temp = 1 - Math.abs(ny - 0.5) * 1.5 - hn * 0.45 + fbm(nT, nx * 3, ny * 3, 3) * 0.15;
+      let t: number = T.GRASS;
+      if (hn > 0.7) {
+        t = T.MOUNTAIN;
+        if (hn > 0.88 && fbm(nL, nx * 9, ny * 9, 3) > 0.35) t = T.LAVA;
+        else if (temp < 0.3) t = T.SNOW;
+      } else if (hn > 0.5) {
+        t = T.HILLS;
+      } else if (temp < 0.25) {
+        t = T.SNOW;
+      } else if (hn < 0.2 && m > 0.62) {
+        t = T.SWAMP;
+      } else if (m > 0.5) {
+        t = T.FOREST;
+      }
+      type[i] = t;
+    }
+  }
+
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const i = y * n + x;
+      const t = type[i];
+      const r = rng.next();
+      if (t === T.FOREST) {
+        if (r < 0.92) res[i] = R.TREE;
+      } else if (t === T.GRASS) {
+        const clump = fbm(nF, x * 0.2, y * 0.2, 2);
+        const fert = fbm(nF, x * 0.12 + 50, y * 0.12 + 50, 2);
+        if (clump > 0.2 && r < 0.4) res[i] = R.TREE;
+        else if (r < 0.012) res[i] = R.TREE;
+        else if (fert > 0.12 && r < 0.6) res[i] = rng.chance(0.06) ? R.HOPS : R.FERTILE;
+      } else if (t === T.HILLS) {
+        if (r < 0.14) res[i] = R.ROCK;
+        else if (r < 0.2) res[i] = R.TREE;
+      } else if (t === T.MOUNTAIN) {
+        if (r < 0.3) res[i] = R.ROCK;
+        else if (r < 0.4) res[i] = R.IRON;
+      } else if (t === T.SNOW) {
+        if (r < 0.06) res[i] = R.TREE;
+        else if (r < 0.1) res[i] = R.ROCK;
+      } else if (t === T.SWAMP) {
+        if (r < 0.1) res[i] = R.TREE;
+      }
+    }
+  }
+
+  const animals: AnimalSpawn[] = [];
+  const tryPlace = (kind: number, count: number, flock: number): void => {
+    let placed = 0;
+    let guard = 0;
+    while (placed < count && guard < count * 60) {
+      guard++;
+      const x = rng.int(n);
+      const y = rng.int(n);
+      const t = type[y * n + x];
+      if (t !== T.GRASS && t !== T.FOREST) continue;
+      const k = 1 + rng.int(flock);
+      for (let j = 0; j < k; j++) {
+        animals.push({ kind, x: x + rng.range(-2, 2), y: y + rng.range(-2, 2) });
+      }
+      placed++;
+    }
+  };
+  tryPlace(KIND.SHEEP, Math.round(N / 4000), 4);
+  tryPlace(KIND.WOLF, Math.round(N / 9000), 2);
+  tryPlace(KIND.BEAR, Math.round(N / 14000), 1);
+
+  return { tiles: { size: n, type, res, bld, bvar, owner }, animals };
+}

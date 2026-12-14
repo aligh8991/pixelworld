@@ -1,0 +1,282 @@
+import { createRng } from './rng';
+import type { Rng } from './rng';
+import { generateWorld } from './worldgen';
+import { MAX_UNITS, DT, YEAR_SEC, KIND, T, KIND_HP } from '../shared/constants';
+import type { TerrainStyle } from '../shared/constants';
+import type { GameEvent } from '../shared/protocol';
+
+export interface PlanItem {
+  t: number;
+  v: number;
+  x: number;
+  y: number;
+  w: number;
+  s: number;
+  work: number;
+  st: number;
+  stage: number;
+  gen: boolean;
+}
+
+export interface Kingdom {
+  id: number;
+  name: string;
+  race: number;
+  color: number;
+  alive: boolean;
+  cx: number;
+  cy: number;
+  food: number;
+  wood: number;
+  stone: number;
+  iron: number;
+  stage: number;
+  stageDone: number;
+  popularity: number;
+  birthTimer: number;
+  plan: PlanItem[];
+  radii: number[] | null;
+  ring: number[];
+  gate: number;
+  workers: number[];
+  score: number[];
+  pop: number;
+  housing: number;
+  houses: number;
+  farms: number;
+  claimR: number;
+  noStoneUntil: number;
+  noWoodUntil: number;
+  attackedUntil: number;
+  lastWarn: number;
+  lastPred: number;
+  hasStockpile: boolean;
+  founded: number;
+  econTicks: number;
+}
+
+export interface Units {
+  cap: number;
+  count: number;
+  free: number[];
+  alive: Uint8Array;
+  kind: Uint8Array;
+  x: Float32Array;
+  y: Float32Array;
+  hp: Float32Array;
+  hunger: Float32Array;
+  age: Float32Array;
+  maxAge: Float32Array;
+  state: Uint8Array;
+  job: Uint8Array;
+  kingdom: Int16Array;
+  timer: Float32Array;
+  target: Int32Array;
+  tx: Float32Array;
+  ty: Float32Array;
+  bubble: Uint8Array;
+  face: Uint8Array;
+  moving: Uint8Array;
+  pathI: Int32Array;
+  path: (Int32Array | null)[];
+}
+
+export interface Grid {
+  cell: number;
+  cols: number;
+  head: Int32Array;
+  next: Int32Array;
+}
+
+export interface World {
+  size: number;
+  seed: number;
+  style: TerrainStyle;
+  tick: number;
+  type: Uint8Array;
+  res: Uint8Array;
+  bld: Uint8Array;
+  bvar: Uint8Array;
+  owner: Int16Array;
+  reserved: Uint8Array;
+  units: Units;
+  kingdoms: Kingdom[];
+  rng: Rng;
+  events: GameEvent[];
+  dirty: number[];
+  dirtyMark: Uint8Array;
+  grid: Grid;
+  pathBudget: number;
+}
+
+export function createUnits(cap: number): Units {
+  return {
+    cap,
+    count: 0,
+    free: [],
+    alive: new Uint8Array(cap),
+    kind: new Uint8Array(cap),
+    x: new Float32Array(cap),
+    y: new Float32Array(cap),
+    hp: new Float32Array(cap),
+    hunger: new Float32Array(cap),
+    age: new Float32Array(cap),
+    maxAge: new Float32Array(cap),
+    state: new Uint8Array(cap),
+    job: new Uint8Array(cap),
+    kingdom: new Int16Array(cap).fill(-1),
+    timer: new Float32Array(cap),
+    target: new Int32Array(cap).fill(-1),
+    tx: new Float32Array(cap),
+    ty: new Float32Array(cap),
+    bubble: new Uint8Array(cap),
+    face: new Uint8Array(cap),
+    moving: new Uint8Array(cap),
+    pathI: new Int32Array(cap),
+    path: new Array(cap).fill(null),
+  };
+}
+
+export function createGrid(size: number, cap: number): Grid {
+  const cell = 8;
+  const cols = Math.ceil(size / cell);
+  return { cell, cols, head: new Int32Array(cols * cols).fill(-1), next: new Int32Array(cap).fill(-1) };
+}
+
+export function emptyWorld(seed: number, size: number, style: TerrainStyle, type: Uint8Array, res: Uint8Array, bld: Uint8Array, bvar: Uint8Array, owner: Int16Array): World {
+  return {
+    size,
+    seed,
+    style,
+    tick: 0,
+    type,
+    res,
+    bld,
+    bvar,
+    owner,
+    reserved: new Uint8Array(size * size),
+    units: createUnits(MAX_UNITS),
+    kingdoms: [],
+    rng: createRng((seed ^ 0x9e3779b9) >>> 0),
+    events: [],
+    dirty: [],
+    dirtyMark: new Uint8Array(size * size),
+    grid: createGrid(size, MAX_UNITS),
+    pathBudget: 0,
+  };
+}
+
+export function createWorld(seed: number, size: number, style: TerrainStyle): World {
+  const gen = generateWorld(seed, size, style);
+  const t = gen.tiles;
+  const w = emptyWorld(seed, size, style, t.type, t.res, t.bld, t.bvar, t.owner);
+  for (const a of gen.animals) {
+    spawnRaw(w, a.kind, a.x, a.y);
+  }
+  w.dirty = [];
+  w.dirtyMark.fill(0);
+  return w;
+}
+
+function spawnRaw(w: World, kind: number, x: number, y: number): void {
+  const n = w.size;
+  const tx = Math.floor(x);
+  const ty = Math.floor(y);
+  if (tx < 0 || ty < 0 || tx >= n || ty >= n) return;
+  const t = w.type[ty * n + tx];
+  if (t <= T.OCEAN || t === T.LAVA || t === T.MOUNTAIN) return;
+  const u = w.units;
+  if (u.count >= u.cap) return;
+  const i = u.count++;
+  initUnit(w, i, kind, x, y, -1, w.rng.range(6, 40));
+}
+
+export function initUnit(w: World, i: number, kind: number, x: number, y: number, kingdom: number, age: number): void {
+  const u = w.units;
+  u.alive[i] = 1;
+  u.kind[i] = kind;
+  u.x[i] = x;
+  u.y[i] = y;
+  u.hp[i] = KIND_HP[kind];
+  u.hunger[i] = w.rng.range(0, 30);
+  u.age[i] = age;
+  u.maxAge[i] = kind < 4 ? w.rng.range(60, 90) : w.rng.range(40, 70);
+  u.state[i] = 0;
+  u.job[i] = 0;
+  u.kingdom[i] = kingdom;
+  u.timer[i] = w.rng.range(0, 2);
+  u.target[i] = -1;
+  u.bubble[i] = 0;
+  u.face[i] = 0;
+  u.moving[i] = 0;
+  u.pathI[i] = 0;
+  u.path[i] = null;
+}
+
+export function touch(w: World, idx: number): void {
+  if (w.dirtyMark[idx] === 0) {
+    w.dirtyMark[idx] = 1;
+    w.dirty.push(idx);
+  }
+}
+
+export function yearOf(w: World): number {
+  return Math.floor((w.tick * DT) / YEAR_SEC);
+}
+
+export function pushEvent(w: World, kind: string, text: string, x: number, y: number, kingdom: number): void {
+  w.events.push({ tick: w.tick, year: yearOf(w), kind, text, x, y, kingdom });
+}
+
+export function tileOf(w: World, x: number, y: number): number {
+  const n = w.size;
+  const tx = Math.min(n - 1, Math.max(0, Math.floor(x)));
+  const ty = Math.min(n - 1, Math.max(0, Math.floor(y)));
+  return ty * n + tx;
+}
+
+export function rebuildGrid(w: World): void {
+  const g = w.grid;
+  const u = w.units;
+  g.head.fill(-1);
+  for (let i = 0; i < u.count; i++) {
+    if (u.alive[i] === 0) continue;
+    const cx = Math.min(g.cols - 1, Math.max(0, Math.floor(u.x[i] / g.cell)));
+    const cy = Math.min(g.cols - 1, Math.max(0, Math.floor(u.y[i] / g.cell)));
+    const c = cy * g.cols + cx;
+    g.next[i] = g.head[c];
+    g.head[c] = i;
+  }
+}
+
+export function queryNear(w: World, x: number, y: number, r: number, cb: (j: number) => void): void {
+  const g = w.grid;
+  const x0 = Math.max(0, Math.floor((x - r) / g.cell));
+  const x1 = Math.min(g.cols - 1, Math.floor((x + r) / g.cell));
+  const y0 = Math.max(0, Math.floor((y - r) / g.cell));
+  const y1 = Math.min(g.cols - 1, Math.floor((y + r) / g.cell));
+  const u = w.units;
+  const r2 = r * r;
+  for (let cy = y0; cy <= y1; cy++) {
+    for (let cx = x0; cx <= x1; cx++) {
+      let j = g.head[cy * g.cols + cx];
+      while (j !== -1) {
+        const dx = u.x[j] - x;
+        const dy = u.y[j] - y;
+        if (dx * dx + dy * dy <= r2) cb(j);
+        j = g.next[j];
+      }
+    }
+  }
+}
+
+export function countKind(w: World): number[] {
+  const out = [0, 0, 0, 0, 0, 0, 0];
+  const u = w.units;
+  for (let i = 0; i < u.count; i++) if (u.alive[i] === 1) out[u.kind[i]]++;
+  return out;
+}
+
+export function isRace(kind: number): boolean {
+  return kind <= KIND.DWARF;
+}

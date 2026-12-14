@@ -1,0 +1,136 @@
+import { createWorld } from './world';
+import type { World } from './world';
+import { step, applyBrush, buildStats, inspectAt } from './step';
+import { serializeWorld, deserializeWorld } from './serialize';
+import { yearOf } from './world';
+import { TICK_MS } from '../shared/constants';
+import type { ToWorker, FromWorker, UnitFrame, TileArrays, SaveMeta } from '../shared/protocol';
+
+const ctx: any = self;
+let world: World | null = null;
+let speed = 1;
+let acc = 0;
+let last = performance.now();
+let lastFrame = 0;
+let forceFrame = false;
+let metaCount = 0;
+
+function post(msg: FromWorker, transfer: any[]): void {
+  ctx.postMessage(msg, transfer);
+}
+
+function kmeta(w: World): Int8Array {
+  const m = new Int8Array(w.kingdoms.length * 2);
+  for (let i = 0; i < w.kingdoms.length; i++) {
+    m[i * 2] = w.kingdoms[i].color;
+    m[i * 2 + 1] = w.kingdoms[i].race;
+  }
+  return m;
+}
+
+function sendReady(w: World): void {
+  const tiles: TileArrays = { size: w.size, type: w.type.slice(), res: w.res.slice(), bld: w.bld.slice(), bvar: w.bvar.slice(), owner: w.owner.slice() };
+  post({ type: 'ready', tiles, kmeta: kmeta(w), seed: w.seed, style: w.style }, [tiles.type.buffer, tiles.res.buffer, tiles.bld.buffer, tiles.bvar.buffer, tiles.owner.buffer]);
+  w.dirty = [];
+  w.dirtyMark.fill(0);
+  forceFrame = true;
+}
+
+function buildUnitFrame(w: World): UnitFrame {
+  const u = w.units;
+  let n = 0;
+  for (let i = 0; i < u.count; i++) if (u.alive[i] === 1) n++;
+  const f: UnitFrame = {
+    n,
+    id: new Int32Array(n),
+    x: new Float32Array(n),
+    y: new Float32Array(n),
+    kind: new Uint8Array(n),
+    kingdom: new Int16Array(n),
+    bubble: new Uint8Array(n),
+    flags: new Uint8Array(n),
+  };
+  let k = 0;
+  for (let i = 0; i < u.count; i++) {
+    if (u.alive[i] === 0) continue;
+    f.id[k] = i;
+    f.x[k] = u.x[i];
+    f.y[k] = u.y[i];
+    f.kind[k] = u.kind[i];
+    f.kingdom[k] = u.kingdom[i];
+    f.bubble[k] = u.bubble[i];
+    f.flags[k] = u.face[i] | (u.moving[i] << 1);
+    k++;
+  }
+  return f;
+}
+
+function sendFrame(w: World): void {
+  const uf = buildUnitFrame(w);
+  const d = w.dirty;
+  const patches = new Int32Array(d.length * 6);
+  for (let i = 0; i < d.length; i++) {
+    const idx = d[i];
+    patches[i * 6] = idx;
+    patches[i * 6 + 1] = w.type[idx];
+    patches[i * 6 + 2] = w.res[idx];
+    patches[i * 6 + 3] = w.bld[idx];
+    patches[i * 6 + 4] = w.bvar[idx];
+    patches[i * 6 + 5] = w.owner[idx];
+    w.dirtyMark[idx] = 0;
+  }
+  w.dirty = [];
+  const events = w.events;
+  w.events = [];
+  metaCount++;
+  const stats = metaCount % 10 === 1 || forceFrame ? buildStats(w) : null;
+  forceFrame = false;
+  const km = kmeta(w);
+  post({ type: 'frame', tick: w.tick, year: yearOf(w), units: uf, patches, kmeta: km, events, stats }, [uf.id.buffer, uf.x.buffer, uf.y.buffer, uf.kind.buffer, uf.kingdom.buffer, uf.bubble.buffer, uf.flags.buffer, patches.buffer, km.buffer]);
+}
+
+function loop(): void {
+  const now = performance.now();
+  const dt = now - last;
+  last = now;
+  const w = world;
+  if (!w) return;
+  if (speed > 0) {
+    acc += Math.min(dt, 250) * speed;
+    const deadline = performance.now() + 14;
+    while (acc >= TICK_MS && performance.now() < deadline) {
+      step(w);
+      acc -= TICK_MS;
+    }
+    if (acc > TICK_MS * 4) acc = 0;
+  }
+  if (now - lastFrame >= 50 && (speed > 0 || forceFrame || w.dirty.length > 0)) {
+    lastFrame = now;
+    sendFrame(w);
+  }
+}
+
+ctx.onmessage = (e: MessageEvent) => {
+  const m = e.data as ToWorker;
+  if (m.type === 'init') {
+    world = createWorld(m.seed, m.size, m.style);
+    sendReady(world);
+  } else if (m.type === 'load') {
+    world = deserializeWorld(m.data);
+    sendReady(world);
+  } else if (m.type === 'speed') {
+    speed = m.value;
+  } else if (world && m.type === 'apply') {
+    applyBrush(world, m.brush, m.x, m.y, m.radius);
+    forceFrame = true;
+  } else if (world && m.type === 'inspect') {
+    post({ type: 'inspect', req: m.req, info: inspectAt(world, m.x, m.y) }, []);
+  } else if (world && m.type === 'save') {
+    const data = serializeWorld(world);
+    const st = buildStats(world);
+    const meta: SaveMeta = { slot: m.slot, savedAt: Date.now(), seed: world.seed, size: world.size, year: st.year, pop: st.persons, kingdoms: st.kingdoms };
+    post({ type: 'saved', slot: m.slot, data, meta }, []);
+  }
+};
+
+setInterval(loop, 16);

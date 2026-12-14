@@ -1,0 +1,596 @@
+import { DT, YEAR_SEC, ADULT_AGE, T, R, B, ST, JOB, BUB, KIND, KIND_SPEED, KIND_DMG, KIND_HUNGER, WOOD_MUL, STONE_MUL, SOLID } from '../shared/constants';
+import { findPath, isWalkable } from './pathfind';
+import { canBuildAt } from './castle';
+import { initUnit, touch, pushEvent, tileOf, queryNear } from './world';
+import type { World, Kingdom } from './world';
+
+export function spawnUnit(w: World, kind: number, x: number, y: number, kingdom: number, age: number): number {
+  const u = w.units;
+  let i = -1;
+  if (u.free.length > 0) i = u.free.pop() as number;
+  else if (u.count < u.cap) i = u.count++;
+  if (i < 0) return -1;
+  initUnit(w, i, kind, x, y, kingdom, age);
+  return i;
+}
+
+export function releaseJob(w: World, i: number): void {
+  const u = w.units;
+  const job = u.job[i];
+  if (job === JOB.NONE) return;
+  const k = u.kingdom[i];
+  if (job <= JOB.BUILD && k >= 0) {
+    const kd = w.kingdoms[k];
+    kd.workers[job] = Math.max(0, kd.workers[job] - 1);
+    if (job === JOB.BUILD) {
+      const it = kd.plan[u.target[i]];
+      if (it && it.st === 1) {
+        it.st = 0;
+        kd.wood += it.w;
+        kd.stone += it.s;
+      }
+    } else if (u.target[i] >= 0) {
+      w.reserved[u.target[i]] = 0;
+    }
+  }
+  u.job[i] = JOB.NONE;
+  u.target[i] = -1;
+  u.path[i] = null;
+}
+
+export function killUnit(w: World, i: number, cause: string): void {
+  const u = w.units;
+  if (u.alive[i] === 0) return;
+  releaseJob(w, i);
+  u.alive[i] = 0;
+  u.path[i] = null;
+  u.free.push(i);
+  const k = u.kingdom[i];
+  if (k >= 0 && cause !== 'old age' && u.kind[i] < 4) {
+    const kd = w.kingdoms[k];
+    if (w.tick - kd.lastPred > 150 && (cause === 'wolf' || cause === 'bear')) {
+      kd.lastPred = w.tick;
+      pushEvent(w, 'predator', 'A ' + cause + ' killed a villager of ' + kd.name, u.x[i], u.y[i], k);
+    }
+  }
+}
+
+function jobDuration(job: number): number {
+  if (job === JOB.WOOD) return 4.5;
+  if (job === JOB.STONE) return 6;
+  if (job === JOB.FARM) return 6;
+  return 3;
+}
+
+export function findNearest(w: World, x0: number, y0: number, mode: number, what: number, maxR: number, kd: Kingdom): number {
+  const n = w.size;
+  const cx = Math.floor(x0);
+  const cy = Math.floor(y0);
+  for (let r = 0; r <= maxR; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      const y = cy + dy;
+      if (y < 0 || y >= n) continue;
+      const edge = Math.abs(dy) === r;
+      const step = edge ? 1 : 2 * r;
+      for (let dx = -r; dx <= r; dx += step === 0 ? 1 : step) {
+        const x = cx + dx;
+        if (x < 0 || x >= n) continue;
+        const idx = y * n + x;
+        const hit = mode === 0 ? w.res[idx] === what : w.bld[idx] === what;
+        if (!hit || w.reserved[idx] === 1) continue;
+        const ow = w.owner[idx];
+        if (ow >= 0 && ow !== kd.id) continue;
+        return idx;
+      }
+    }
+  }
+  return -1;
+}
+
+function setPath(w: World, i: number, path: Int32Array): void {
+  const u = w.units;
+  u.path[i] = path;
+  u.pathI[i] = 0;
+  u.state[i] = ST.WALK;
+}
+
+function approach(w: World, i: number, idx: number, adjacentOnly: boolean): Int32Array | null {
+  const u = w.units;
+  const n = w.size;
+  const sx = Math.floor(u.x[i]);
+  const sy = Math.floor(u.y[i]);
+  const gx = idx % n;
+  const gy = (idx - gx) / n;
+  const mount = u.kind[i] === KIND.DWARF;
+  w.pathBudget--;
+  if (adjacentOnly && Math.abs(sx - gx) <= 1 && Math.abs(sy - gy) <= 1) return new Int32Array(0);
+  if (!adjacentOnly && isWalkable(w, idx, mount)) return findPath(w, sx, sy, gx, gy, mount, 3000);
+  let best = -1;
+  let bd = 1e9;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      const nx = gx + dx;
+      const ny = gy + dy;
+      if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+      if (!isWalkable(w, ny * n + nx, mount)) continue;
+      const d = (nx - sx) * (nx - sx) + (ny - sy) * (ny - sy);
+      if (d < bd) {
+        bd = d;
+        best = ny * n + nx;
+      }
+    }
+  }
+  if (best < 0) return null;
+  const bx = best % n;
+  return findPath(w, sx, sy, bx, (best - bx) / n, mount, 3000);
+}
+
+function tryAssign(w: World, i: number, kd: Kingdom, job: number): boolean {
+  const u = w.units;
+  if (w.pathBudget <= 0) {
+    u.timer[i] = 0.2;
+    return true;
+  }
+  const x = u.x[i];
+  const y = u.y[i];
+  let target = -1;
+  let adjacent = false;
+  if (job === JOB.WOOD) {
+    target = findNearest(w, x, y, 0, R.TREE, 16, kd);
+    if (target < 0) kd.noWoodUntil = w.tick + 200;
+  } else if (job === JOB.STONE) {
+    target = findNearest(w, x, y, 0, R.ROCK, 24, kd);
+    if (target < 0) target = findNearest(w, x, y, 0, R.IRON, 24, kd);
+    if (target < 0) kd.noStoneUntil = w.tick + 300;
+  } else if (job === JOB.FARM) {
+    target = findNearest(w, x, y, 1, B.FARM, 22, kd);
+  } else if (job === JOB.BUILD) {
+    let bi = -1;
+    let bd = 1e9;
+    for (let p = 0; p < kd.plan.length; p++) {
+      const it = kd.plan[p];
+      if (it.st !== 0 || kd.wood < it.w || kd.stone < it.s) continue;
+      if (!canBuildAt(w, it.x, it.y, it.t, it.v)) {
+        it.st = 3;
+        continue;
+      }
+      const d = (it.x - x) * (it.x - x) + (it.y - y) * (it.y - y);
+      if (d < bd) {
+        bd = d;
+        bi = p;
+      }
+    }
+    if (bi < 0) return false;
+    const it = kd.plan[bi];
+    const path = approach(w, i, it.y * w.size + it.x, true);
+    if (!path) return false;
+    it.st = 1;
+    kd.wood -= it.w;
+    kd.stone -= it.s;
+    u.target[i] = bi;
+    u.job[i] = JOB.BUILD;
+    kd.workers[JOB.BUILD]++;
+    setPath(w, i, path);
+    if (path.length === 0) startWork(w, i);
+    return true;
+  }
+  if (target < 0) return false;
+  const path = approach(w, i, target, adjacent);
+  if (!path) {
+    u.timer[i] = 1;
+    return false;
+  }
+  w.reserved[target] = 1;
+  u.target[i] = target;
+  u.job[i] = job;
+  kd.workers[job]++;
+  setPath(w, i, path);
+  if (path.length === 0) startWork(w, i);
+  return true;
+}
+
+function startWork(w: World, i: number): void {
+  const u = w.units;
+  const job = u.job[i];
+  u.state[i] = ST.WORK;
+  u.path[i] = null;
+  u.moving[i] = 0;
+  if (job === JOB.BUILD) {
+    const kd = w.kingdoms[u.kingdom[i]];
+    const it = kd.plan[u.target[i]];
+    u.timer[i] = it ? it.work : 3;
+  } else {
+    u.timer[i] = jobDuration(job);
+  }
+}
+
+function finishWork(w: World, i: number): void {
+  const u = w.units;
+  const job = u.job[i];
+  const k = u.kingdom[i];
+  const kd = w.kingdoms[k];
+  const idx = u.target[i];
+  const race = kd.race;
+  if (job === JOB.WOOD) {
+    if (w.res[idx] === R.TREE) {
+      w.res[idx] = R.NONE;
+      touch(w, idx);
+      kd.wood += Math.round(3 * WOOD_MUL[race]);
+    }
+    w.reserved[idx] = 0;
+  } else if (job === JOB.STONE) {
+    if (w.res[idx] === R.ROCK) kd.stone += Math.round(2 * STONE_MUL[race]);
+    else if (w.res[idx] === R.IRON) kd.iron += 1;
+    w.res[idx] = R.NONE;
+    touch(w, idx);
+    w.reserved[idx] = 0;
+  } else if (job === JOB.FARM) {
+    kd.food += w.bvar[idx] === 1 ? 5 : 3;
+    w.reserved[idx] = 0;
+  } else if (job === JOB.BUILD) {
+    completeBuild(w, kd, idx);
+  }
+  if (job >= JOB.WOOD && job <= JOB.BUILD) kd.workers[job] = Math.max(0, kd.workers[job] - 1);
+  u.job[i] = JOB.NONE;
+  u.target[i] = -1;
+  u.state[i] = ST.IDLE;
+  u.timer[i] = 0.2;
+}
+
+export function claimArea(w: World, kd: Kingdom, cx: number, cy: number, r: number): void {
+  const n = w.size;
+  for (let y = Math.max(0, cy - r); y <= Math.min(n - 1, cy + r); y++) {
+    for (let x = Math.max(0, cx - r); x <= Math.min(n - 1, cx + r); x++) {
+      if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r) continue;
+      const idx = y * n + x;
+      if (w.owner[idx] !== -1 || w.type[idx] <= T.OCEAN) continue;
+      w.owner[idx] = kd.id;
+      touch(w, idx);
+    }
+  }
+}
+
+function completeBuild(w: World, kd: Kingdom, planIdx: number): void {
+  const it = kd.plan[planIdx];
+  if (!it || it.st !== 1) return;
+  if (!canBuildAt(w, it.x, it.y, it.t, it.v)) {
+    it.st = 3;
+    kd.wood += it.w;
+    kd.stone += it.s;
+    return;
+  }
+  const idx = it.y * w.size + it.x;
+  w.bld[idx] = it.t;
+  w.bvar[idx] = it.t === B.FARM ? (w.res[idx] === R.FERTILE ? 1 : 0) : it.v;
+  w.res[idx] = R.NONE;
+  w.owner[idx] = kd.id;
+  touch(w, idx);
+  it.st = 2;
+  if (it.t === B.FARM) kd.farms++;
+  if (it.t === B.HOUSE) kd.houses++;
+  if (it.t === B.STOCKPILE) kd.hasStockpile = true;
+  claimArea(w, kd, it.x, it.y, 3);
+  if (it.stage > 0 && it.stage > kd.stageDone) {
+    let left = 0;
+    for (const p of kd.plan) if (p.stage === it.stage && p.st < 2) left++;
+    if (left === 0) {
+      kd.stageDone = it.stage;
+      const text = it.stage === 1 ? kd.name + ' finished its wooden palisade' : kd.name + ' completed its stone castle';
+      pushEvent(w, 'stage', text, kd.cx, kd.cy, kd.id);
+    }
+  }
+}
+
+function moveAlong(w: World, i: number, speed: number): boolean {
+  const u = w.units;
+  const path = u.path[i];
+  if (!path || u.pathI[i] >= path.length) return true;
+  const n = w.size;
+  const wp = path[u.pathI[i]];
+  const wx = (wp % n) + 0.5;
+  const wy = Math.floor(wp / n) + 0.5;
+  const dx = wx - u.x[i];
+  const dy = wy - u.y[i];
+  const dist = Math.hypot(dx, dy);
+  const step = speed * DT;
+  u.moving[i] = 1;
+  if (Math.abs(dx) > 0.02) u.face[i] = dx < 0 ? 1 : 0;
+  if (dist <= step) {
+    u.x[i] = wx;
+    u.y[i] = wy;
+    u.pathI[i]++;
+    return u.pathI[i] >= path.length;
+  }
+  u.x[i] += (dx / dist) * step;
+  u.y[i] += (dy / dist) * step;
+  return false;
+}
+
+function wanderPerson(w: World, i: number, hx: number, hy: number, r: number): void {
+  const u = w.units;
+  const n = w.size;
+  if (w.pathBudget <= 0) {
+    u.timer[i] = 0.3;
+    return;
+  }
+  const mount = u.kind[i] === KIND.DWARF;
+  for (let tries = 0; tries < 4; tries++) {
+    const x = Math.floor(hx + w.rng.range(-r, r));
+    const y = Math.floor(hy + w.rng.range(-r, r));
+    if (x < 0 || y < 0 || x >= n || y >= n) continue;
+    if (!isWalkable(w, y * n + x, mount)) continue;
+    w.pathBudget--;
+    const path = findPath(w, Math.floor(u.x[i]), Math.floor(u.y[i]), x, y, mount, 500);
+    if (path && path.length > 0) {
+      u.job[i] = JOB.WANDER;
+      setPath(w, i, path);
+      return;
+    }
+  }
+  u.timer[i] = w.rng.range(1, 3);
+}
+
+function decide(w: World, i: number): void {
+  const u = w.units;
+  if (u.timer[i] > 0) {
+    u.timer[i] -= DT;
+    return;
+  }
+  const k = u.kingdom[i];
+  if (k < 0 || !w.kingdoms[k].alive) {
+    wanderPerson(w, i, u.x[i], u.y[i], 7);
+    return;
+  }
+  const kd = w.kingdoms[k];
+  if (u.age[i] < ADULT_AGE) {
+    wanderPerson(w, i, kd.cx, kd.cy, 5);
+    return;
+  }
+  const jobs = [JOB.BUILD, JOB.FARM, JOB.WOOD, JOB.STONE];
+  const scored: number[][] = [];
+  for (const j of jobs) {
+    const s = kd.score[j] / (1 + kd.workers[j] * 0.6);
+    if (s > 0.15) scored.push([s, j]);
+  }
+  scored.sort((a, b) => b[0] - a[0]);
+  for (const sj of scored) {
+    if (tryAssign(w, i, kd, sj[1])) return;
+  }
+  wanderPerson(w, i, kd.cx, kd.cy, 6);
+}
+
+function updatePerson(w: World, i: number): void {
+  const u = w.units;
+  const st = u.state[i];
+  u.moving[i] = 0;
+  if (st === ST.FIGHT) {
+    u.timer[i] -= DT;
+    u.bubble[i] = BUB.FIGHT;
+    if (u.timer[i] <= 0) u.state[i] = ST.IDLE;
+    return;
+  }
+  if (st === ST.IDLE) {
+    decide(w, i);
+  } else if (st === ST.WALK) {
+    const path = u.path[i];
+    if (path && u.pathI[i] < path.length && SOLID[w.bld[path[u.pathI[i]]]] === 1) {
+      releaseJob(w, i);
+      u.state[i] = ST.IDLE;
+      u.timer[i] = 0.2;
+      return;
+    }
+    if (moveAlong(w, i, KIND_SPEED[u.kind[i]])) {
+      const job = u.job[i];
+      if (job >= JOB.WOOD && job <= JOB.BUILD) startWork(w, i);
+      else {
+        u.job[i] = JOB.NONE;
+        u.state[i] = ST.IDLE;
+        u.timer[i] = w.rng.range(1, 4);
+      }
+    }
+  } else if (st === ST.WORK) {
+    u.timer[i] -= DT;
+    if (u.timer[i] <= 0) finishWork(w, i);
+  }
+  const job = u.job[i];
+  if (u.state[i] !== ST.IDLE) {
+    if (job === JOB.WOOD) u.bubble[i] = BUB.WOOD;
+    else if (job === JOB.STONE) u.bubble[i] = BUB.STONE;
+    else if (job === JOB.FARM) u.bubble[i] = BUB.FARM;
+    else if (job === JOB.BUILD) u.bubble[i] = BUB.BUILD;
+  }
+  if (u.hunger[i] > 75) u.bubble[i] = BUB.HUNGRY;
+}
+
+function animalWalkable(w: World, x: number, y: number): boolean {
+  const n = w.size;
+  if (x < 0 || y < 0 || x >= n || y >= n) return false;
+  const idx = Math.floor(y) * n + Math.floor(x);
+  const t = w.type[idx];
+  if (t <= T.OCEAN || t === T.LAVA || t === T.MOUNTAIN) return false;
+  return SOLID[w.bld[idx]] === 0;
+}
+
+function moveDirect(w: World, i: number, tx: number, ty: number, speed: number): boolean {
+  const u = w.units;
+  const dx = tx - u.x[i];
+  const dy = ty - u.y[i];
+  const dist = Math.hypot(dx, dy);
+  const step = speed * DT;
+  u.moving[i] = 1;
+  if (Math.abs(dx) > 0.02) u.face[i] = dx < 0 ? 1 : 0;
+  if (dist <= step) {
+    u.x[i] = tx;
+    u.y[i] = ty;
+    return true;
+  }
+  const nx = u.x[i] + (dx / dist) * step;
+  const ny = u.y[i] + (dy / dist) * step;
+  if (animalWalkable(w, nx, ny)) {
+    u.x[i] = nx;
+    u.y[i] = ny;
+    return false;
+  }
+  if (animalWalkable(w, nx, u.y[i])) {
+    u.x[i] = nx;
+    return false;
+  }
+  if (animalWalkable(w, u.x[i], ny)) {
+    u.y[i] = ny;
+    return false;
+  }
+  return true;
+}
+
+function hit(w: World, a: number, b: number): void {
+  const u = w.units;
+  u.hp[b] -= KIND_DMG[u.kind[a]] * DT;
+  u.hp[a] -= KIND_DMG[u.kind[b]] * DT * 0.8;
+  u.bubble[a] = BUB.FIGHT;
+  u.bubble[b] = BUB.FIGHT;
+  if (u.kind[b] < 4) {
+    if (u.state[b] !== ST.FIGHT) releaseJob(w, b);
+    u.state[b] = ST.FIGHT;
+    u.timer[b] = 0.6;
+  } else if (u.state[b] !== ST.FLEE) {
+    u.state[b] = ST.FLEE;
+    u.timer[b] = 2.5;
+    const dx = u.x[b] - u.x[a];
+    const dy = u.y[b] - u.y[a];
+    const d = Math.max(0.1, Math.hypot(dx, dy));
+    u.tx[b] = u.x[b] + (dx / d) * 6;
+    u.ty[b] = u.y[b] + (dy / d) * 6;
+  }
+  if (u.hp[b] <= 0) {
+    const cause = KIND_DMG[u.kind[a]] > 0 ? (u.kind[a] === KIND.WOLF ? 'wolf' : 'bear') : 'wounds';
+    killUnit(w, b, cause);
+    u.hunger[a] = Math.max(0, u.hunger[a] - 60);
+    u.state[a] = ST.IDLE;
+    u.target[a] = -1;
+    u.timer[a] = 3;
+  }
+}
+
+function updateAnimal(w: World, i: number): void {
+  const u = w.units;
+  const kind = u.kind[i];
+  const st = u.state[i];
+  u.moving[i] = 0;
+  const speed = KIND_SPEED[kind];
+  if (st === ST.FLEE) {
+    u.timer[i] -= DT;
+    moveDirect(w, i, u.tx[i], u.ty[i], speed * 1.3);
+    if (u.timer[i] <= 0) u.state[i] = ST.IDLE;
+    return;
+  }
+  if (u.timer[i] <= 0 && st === ST.IDLE && w.tick % 5 === 0 && w.rng.chance(kind === KIND.SHEEP ? 0.02 : 0.01) && (kind === KIND.SHEEP || u.hunger[i] < 30)) {
+    let near = 0;
+    queryNear(w, u.x[i], u.y[i], 6, (j: number) => {
+      if (u.kind[j] === kind) near++;
+    });
+    if (near < (kind === KIND.SHEEP ? 8 : 3) && w.units.count - w.units.free.length < 1800) {
+      spawnUnit(w, kind, u.x[i] + w.rng.range(-1, 1), u.y[i] + w.rng.range(-1, 1), -1, 0);
+    }
+  }
+  if (kind !== KIND.SHEEP) {
+    u.hunger[i] += KIND_HUNGER[kind] * DT;
+    if (u.hunger[i] > 120) u.hp[i] -= 0.5 * DT;
+    if (st === ST.FIGHT) {
+      const t = u.target[i];
+      if (t < 0 || u.alive[t] === 0) {
+        u.state[i] = ST.IDLE;
+        return;
+      }
+      const dx = u.x[t] - u.x[i];
+      const dy = u.y[t] - u.y[i];
+      const d = Math.hypot(dx, dy);
+      if (d > 14) {
+        u.state[i] = ST.IDLE;
+        u.target[i] = -1;
+        return;
+      }
+      if (d < 0.9) hit(w, i, t);
+      else moveDirect(w, i, u.x[t], u.y[t], speed * 1.1);
+      return;
+    }
+    if (u.hunger[i] > 35 && st === ST.IDLE && u.timer[i] <= 0) {
+      let best = -1;
+      let bd = 1e9;
+      queryNear(w, u.x[i], u.y[i], 9, (j: number) => {
+        const kj = u.kind[j];
+        if (u.alive[j] === 0 || kj === KIND.WOLF || kj === KIND.BEAR) return;
+        const d = (u.x[j] - u.x[i]) * (u.x[j] - u.x[i]) + (u.y[j] - u.y[i]) * (u.y[j] - u.y[i]);
+        if (d < bd) {
+          bd = d;
+          best = j;
+        }
+      });
+      if (best >= 0) {
+        u.target[i] = best;
+        u.state[i] = ST.FIGHT;
+        return;
+      }
+      u.timer[i] = 2;
+    }
+  }
+  if (st === ST.IDLE) {
+    u.timer[i] -= DT;
+    if (u.timer[i] <= 0) {
+      u.tx[i] = u.x[i] + w.rng.range(-5, 5);
+      u.ty[i] = u.y[i] + w.rng.range(-5, 5);
+      u.state[i] = ST.WALK;
+    }
+  } else if (st === ST.WALK) {
+    if (moveDirect(w, i, u.tx[i], u.ty[i], speed * 0.6)) {
+      u.state[i] = ST.IDLE;
+      u.timer[i] = w.rng.range(1, 5);
+    }
+  }
+}
+
+export function updateUnit(w: World, i: number): void {
+  const u = w.units;
+  const kind = u.kind[i];
+  u.age[i] += DT / YEAR_SEC;
+  if (u.age[i] > u.maxAge[i]) {
+    killUnit(w, i, 'old age');
+    return;
+  }
+  const idx = tileOf(w, u.x[i], u.y[i]);
+  const tt = w.type[idx];
+  let cause = 'wounds';
+  if (tt <= T.OCEAN) {
+    u.hp[i] -= 8 * DT;
+    cause = 'drowned';
+  } else if (tt === T.LAVA) {
+    u.hp[i] -= 20 * DT;
+    cause = 'lava';
+  }
+  u.bubble[i] = 0;
+  if (kind < 4) {
+    const k = u.kingdom[i];
+    u.hunger[i] += KIND_HUNGER[kind] * DT;
+    if (u.hunger[i] > 60) {
+      if (k >= 0 && w.kingdoms[k].alive) {
+        const kd = w.kingdoms[k];
+        if (kd.food >= 1) {
+          kd.food -= 1;
+          u.hunger[i] = 0;
+        }
+      } else if (k < 0) {
+        u.hunger[i] = 50;
+      }
+    }
+    if (u.hunger[i] > 100) {
+      u.hp[i] -= 1.2 * DT;
+      cause = 'starvation';
+    }
+  }
+  if (u.hp[i] <= 0) {
+    killUnit(w, i, cause);
+    return;
+  }
+  if (kind < 4) updatePerson(w, i);
+  else updateAnimal(w, i);
+}
