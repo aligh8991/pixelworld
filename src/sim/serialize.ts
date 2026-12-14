@@ -4,7 +4,7 @@ import type { SaveData } from '../shared/protocol';
 import { createRng } from './rng';
 import { MAX_UNITS } from '../shared/constants';
 
-const FIELDS = ['alive', 'kind', 'x', 'y', 'hp', 'hunger', 'age', 'maxAge', 'state', 'job', 'kingdom', 'timer', 'target', 'tx', 'ty', 'bubble', 'face', 'moving', 'pathI'];
+const FIELDS = ['alive', 'kind', 'sex', 'look', 'x', 'y', 'hp', 'hunger', 'age', 'maxAge', 'state', 'job', 'kingdom', 'timer', 'target', 'tx', 'ty', 'bubble', 'face', 'moving', 'pathI'];
 
 export function serializeWorld(w: World): SaveData {
   const u = w.units;
@@ -36,7 +36,16 @@ export function deserializeWorld(d: SaveData): World {
   const u = w.units;
   u.count = d.units.count;
   u.free = d.units.free.slice();
-  for (const f of FIELDS) (u as any)[f].set(d.units[f]);
+  for (const f of FIELDS) {
+    // saves from before sex and look existed do not have these arrays
+    if (d.units[f]) (u as any)[f].set(d.units[f]);
+  }
+  if (!d.units.sex) {
+    for (let i = 0; i < u.count; i++) {
+      u.sex[i] = (i * 7 + 3) % 2;
+      u.look[i] = (i * 37 + 11) & 255;
+    }
+  }
   w.kingdoms = JSON.parse(JSON.stringify(d.kingdoms));
   for (const kd of w.kingdoms) {
     kd.workers = [0, 0, 0, 0, 0, 0, 0, 0];

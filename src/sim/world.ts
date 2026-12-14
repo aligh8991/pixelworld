@@ -61,6 +61,8 @@ export interface Units {
   free: number[];
   alive: Uint8Array;
   kind: Uint8Array;
+  sex: Uint8Array;
+  look: Uint8Array;
   x: Float32Array;
   y: Float32Array;
   hp: Float32Array;
@@ -116,6 +118,8 @@ export function createUnits(cap: number): Units {
     free: [],
     alive: new Uint8Array(cap),
     kind: new Uint8Array(cap),
+    sex: new Uint8Array(cap),
+    look: new Uint8Array(cap),
     x: new Float32Array(cap),
     y: new Float32Array(cap),
     hp: new Float32Array(cap),
@@ -195,6 +199,8 @@ export function initUnit(w: World, i: number, kind: number, x: number, y: number
   const u = w.units;
   u.alive[i] = 1;
   u.kind[i] = kind;
+  u.sex[i] = w.rng.chance(0.5) ? 1 : 0;
+  u.look[i] = w.rng.int(256);
   u.x[i] = x;
   u.y[i] = y;
   u.hp[i] = KIND_HP[kind];

@@ -3,7 +3,8 @@ import type { World } from './world';
 import { step, applyBrush, buildStats, inspectAt } from './step';
 import { serializeWorld, deserializeWorld } from './serialize';
 import { yearOf } from './world';
-import { TICK_MS } from '../shared/constants';
+import { TICK_MS, ST } from '../shared/constants';
+import { stageOf, roleOf } from '../shared/look';
 import type { ToWorker, FromWorker, UnitFrame, TileArrays, SaveMeta } from '../shared/protocol';
 
 const ctx: any = self;
@@ -49,6 +50,10 @@ function buildUnitFrame(w: World): UnitFrame {
     kingdom: new Int16Array(n),
     bubble: new Uint8Array(n),
     flags: new Uint8Array(n),
+    sex: new Uint8Array(n),
+    look: new Uint8Array(n),
+    stage: new Uint8Array(n),
+    role: new Uint8Array(n),
   };
   let k = 0;
   for (let i = 0; i < u.count; i++) {
@@ -59,7 +64,11 @@ function buildUnitFrame(w: World): UnitFrame {
     f.kind[k] = u.kind[i];
     f.kingdom[k] = u.kingdom[i];
     f.bubble[k] = u.bubble[i];
-    f.flags[k] = u.face[i] | (u.moving[i] << 1);
+    f.flags[k] = u.face[i] | (u.moving[i] << 1) | (u.state[i] === ST.WORK ? 4 : 0);
+    f.sex[k] = u.sex[i];
+    f.look[k] = u.look[i];
+    f.stage[k] = stageOf(u.kind[i], u.age[i], u.maxAge[i]);
+    f.role[k] = u.kind[i] < 4 ? roleOf(u.job[i], u.state[i]) : 0;
     k++;
   }
   return f;
@@ -86,7 +95,10 @@ function sendFrame(w: World): void {
   const stats = metaCount % 10 === 1 || forceFrame ? buildStats(w) : null;
   forceFrame = false;
   const km = kmeta(w);
-  post({ type: 'frame', tick: w.tick, year: yearOf(w), units: uf, patches, kmeta: km, events, stats }, [uf.id.buffer, uf.x.buffer, uf.y.buffer, uf.kind.buffer, uf.kingdom.buffer, uf.bubble.buffer, uf.flags.buffer, patches.buffer, km.buffer]);
+  post(
+    { type: 'frame', tick: w.tick, year: yearOf(w), units: uf, patches, kmeta: km, events, stats },
+    [uf.id.buffer, uf.x.buffer, uf.y.buffer, uf.kind.buffer, uf.kingdom.buffer, uf.bubble.buffer, uf.flags.buffer, uf.sex.buffer, uf.look.buffer, uf.stage.buffer, uf.role.buffer, patches.buffer, km.buffer],
+  );
 }
 
 function loop(): void {
