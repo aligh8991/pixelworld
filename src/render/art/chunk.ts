@@ -1,0 +1,191 @@
+import { T, R, B, TILE, CHUNK, KINGDOM_COLORS } from '../../shared/constants';
+import type { TileArrays } from '../../shared/protocol';
+import { newImg, blit } from './img';
+import type { Img, Sprite } from './img';
+import { hash2, hexc, mix, dark, rgb } from './color';
+import { paintTerrain, PX, terrainBaseColor } from './terrain';
+import { treeSprite, pineSprite, boulderSprite, moundSprite, peakSprite, wheatSprite, hopsSprite, houseSprite, centerSprite, stockpileSprite, wallSprite, gateSprite, keepSprite, rubbleSprite } from './objects';
+
+const cache: Record<string, Sprite> = {};
+function lib(key: string, make: () => Sprite): Sprite {
+  let s = cache[key];
+  if (!s) {
+    s = make();
+    cache[key] = s;
+  }
+  return s;
+}
+
+export function getSprite(key: string, make: () => Sprite): Sprite {
+  return lib(key, make);
+}
+
+interface Obj {
+  sprite: Sprite;
+  x: number;
+  y: number;
+  sort: number;
+}
+
+function wallLike(b: number): boolean {
+  return b === B.PALISADE || b === B.WALL || b === B.GATE || b === B.KEEP;
+}
+
+export const CHUNK_PX = PX;
+export const OV = 4;
+
+export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: number, kmeta: Int8Array): void {
+  paintTerrain(tiles, cx, cy, kmeta, out);
+  const n = tiles.size;
+  const { type, res, bld, bvar, owner } = tiles;
+  const x0 = cx * CHUNK;
+  const y0 = cy * CHUNK;
+  const objs: Obj[] = [];
+  const colorOf = (ow: number): number => (ow >= 0 ? (kmeta[ow * 2] || 0) % KINGDOM_COLORS.length : 0);
+  const raceOf = (ow: number): number => (ow >= 0 ? kmeta[ow * 2 + 1] || 0 : 0);
+  const add = (sprite: Sprite, x: number, y: number, sort: number): void => {
+    objs.push({ sprite, x, y, sort });
+  };
+
+  for (let ty = y0 - 1; ty < y0 + CHUNK + 4; ty++) {
+    if (ty < 0 || ty >= n) continue;
+    for (let tx = x0 - 2; tx < x0 + CHUNK + 2; tx++) {
+      if (tx < 0 || tx >= n) continue;
+      const idx = ty * n + tx;
+      const t = type[idx];
+      const h = hash2(tx, ty);
+      const bx = tx * TILE + 8;
+      const by = ty * TILE + 14;
+      const b = bld[idx];
+      const ow = owner[idx];
+      if (b === B.NONE) {
+        const r = res[idx];
+        const jx = (h % 9) - 4;
+        const jy = ((h >> 4) % 7) - 3;
+        if (r === R.TREE) {
+          const pine = t === T.SNOW || t === T.HILLS;
+          const snowy = t === T.SNOW;
+          const s = pine ? lib('pine' + (h % 3) + snowy, () => pineSprite(h % 3, snowy)) : lib('tree' + (h % 6), () => treeSprite(h % 6));
+          add(s, bx + jx, by + jy, by + jy);
+        } else if (r === R.ROCK) {
+          add(lib('rock' + (h % 3), () => boulderSprite(h % 3, false)), bx + jx, by + jy, by + jy);
+        } else if (r === R.IRON) {
+          add(lib('iron' + (h % 3), () => boulderSprite(h % 3, true)), bx + jx, by + jy, by + jy);
+        } else if (r === R.FERTILE) {
+          add(lib('wheat' + (h % 3), () => wheatSprite(h % 3)), bx - 3 + (h % 5), by - 3, by - 3);
+          if (h % 3 === 0) add(lib('wheat' + ((h >> 3) % 3), () => wheatSprite((h >> 3) % 3)), bx + 3, by + 1, by + 1);
+        } else if (r === R.HOPS) {
+          add(lib('hops', hopsSprite), bx, by, by);
+        }
+        if (t === T.MOUNTAIN && h % 100 < 42) {
+          let snowNear = false;
+          for (let dy = -2; dy <= 2 && !snowNear; dy++) {
+            for (let dx = -2; dx <= 2; dx++) {
+              const nx = tx + dx;
+              const ny = ty + dy;
+              if (nx >= 0 && ny >= 0 && nx < n && ny < n && type[ny * n + nx] === T.SNOW) {
+                snowNear = true;
+                break;
+              }
+            }
+          }
+          const snowy = snowNear || h % 7 === 0;
+          const v = (h >> 6) % 4;
+          add(lib('peak' + v + snowy, () => peakSprite(v, snowy)), bx + ((h >> 9) % 7) - 3, by + 4, by + 4);
+        } else if (t === T.HILLS && h % 100 < 22) {
+          const v = (h >> 6) % 3;
+          add(lib('mound' + v, () => moundSprite(v)), bx + ((h >> 9) % 9) - 4, by + 1, by - 2);
+        }
+        continue;
+      }
+      const color = colorOf(ow);
+      const race = raceOf(ow);
+      const colHex = KINGDOM_COLORS[color];
+      if (b === B.HOUSE) {
+        add(lib('house' + race + color, () => houseSprite(race, colHex)), bx, ty * TILE + 15, ty * TILE + 15);
+      } else if (b === B.CENTER) {
+        add(lib('center' + color, () => centerSprite(colHex)), bx, by + 1, by + 1);
+      } else if (b === B.STOCKPILE) {
+        add(lib('stock', stockpileSprite), bx, by, by);
+      } else if (b === B.PALISADE || b === B.WALL || b === B.GATE) {
+        const nb = (dx: number, dy: number): number => {
+          const xx = tx + dx;
+          const yy = ty + dy;
+          return xx < 0 || yy < 0 || xx >= n || yy >= n ? 0 : bld[yy * n + xx];
+        };
+        const mask = (wallLike(nb(0, -1)) ? 1 : 0) | (wallLike(nb(1, 0)) ? 2 : 0) | (wallLike(nb(0, 1)) ? 4 : 0) | (wallLike(nb(-1, 0)) ? 8 : 0);
+        let s: Sprite;
+        if (b === B.GATE) {
+          const stone = bvar[idx] === 1;
+          s = lib('gate' + stone + mask + color, () => gateSprite(stone, mask, colHex));
+        } else {
+          const stone = b === B.WALL;
+          s = lib('wall' + stone + mask, () => wallSprite(stone, mask));
+        }
+        add(s, tx * TILE, ty * TILE, ty * TILE + 16);
+      } else if (b === B.KEEP) {
+        const v = bvar[idx];
+        const complete = v === 3 && tx > 0 && ty > 0 && bld[idx - 1] === B.KEEP && bld[idx - n] === B.KEEP && bld[idx - n - 1] === B.KEEP;
+        if (complete) {
+          add(lib('keep' + color, () => keepSprite(colHex)), (tx - 1) * TILE, (ty - 1) * TILE, ty * TILE + 16);
+        } else {
+          add(lib('rubble', rubbleSprite), tx * TILE, ty * TILE, ty * TILE + 8);
+        }
+      }
+    }
+  }
+  objs.sort((a, b) => a.sort - b.sort || a.x - b.x);
+  const view: Img = { w: PX, h: PX, px: out };
+  const ox = cx * PX;
+  const oy = cy * PX;
+  for (const o of objs) blit(view, o.sprite.img, o.x - o.sprite.ax - ox, o.y - o.sprite.ay - oy);
+}
+
+export function renderSpriteSheet(sprites: Sprite[], cols: number, cell: number, bg: number): Img {
+  const rows = Math.ceil(sprites.length / cols);
+  const sheet = newImg(cols * cell, rows * cell);
+  sheet.px.fill(bg);
+  sprites.forEach((s, i) => {
+    const x = (i % cols) * cell + Math.floor((cell - s.img.w) / 2);
+    const y = Math.floor(i / cols) * cell + Math.floor((cell - s.img.h) / 2);
+    blit(sheet, s.img, x, y);
+  });
+  return sheet;
+}
+
+// ---- far-zoom overview: OV x OV pixels per tile ----
+
+export function kingdomColors(kmeta: Int8Array): number[] {
+  const out: number[] = [];
+  for (let i = 0; i + 1 < kmeta.length; i += 2) out.push(hexc(KINGDOM_COLORS[(kmeta[i] || 0) % KINGDOM_COLORS.length]));
+  return out;
+}
+
+const TREE_DOT = hexc('#2f6a3a');
+const PEAK_DOT = hexc('#c9c5d6');
+
+export function paintOverviewTile(buf: Uint32Array, size: number, tiles: TileArrays, tx: number, ty: number, kcol: number[]): void {
+  const n = tiles.size;
+  const idx = ty * n + tx;
+  const t = tiles.type[idx];
+  let base = terrainBaseColor(t);
+  const r = tiles.res[idx];
+  const b = tiles.bld[idx];
+  if (r === R.TREE && t > T.OCEAN) base = mix(base, TREE_DOT, 0.6);
+  if (t === T.MOUNTAIN) base = mix(base, PEAK_DOT, 0.25);
+  const ow = tiles.owner[idx];
+  const kc = ow >= 0 && ow < kcol.length ? kcol[ow] : 0;
+  if (kc && t > T.OCEAN) base = mix(base, kc, 0.3);
+  for (let j = 0; j < OV; j++) {
+    for (let i = 0; i < OV; i++) {
+      let c = base;
+      if (kc && t > T.OCEAN) {
+        const edgeX = (i === 0 && (tx === 0 || tiles.owner[idx - 1] !== ow)) || (i === OV - 1 && (tx === n - 1 || tiles.owner[idx + 1] !== ow));
+        const edgeY = (j === 0 && (ty === 0 || tiles.owner[idx - n] !== ow)) || (j === OV - 1 && (ty === n - 1 || tiles.owner[idx + n] !== ow));
+        if (edgeX || edgeY) c = mix(base, kc, 0.8);
+      }
+      if (b !== B.NONE && i > 0 && i < OV - 1 && j > 0 && j < OV - 1) c = b === B.PALISADE || b === B.WALL || b === B.GATE || b === B.KEEP ? dark(kc || rgb(120, 110, 130), 0.8) : kc || rgb(230, 210, 170);
+      buf[(ty * OV + j) * size + tx * OV + i] = c;
+    }
+  }
+}
