@@ -1,10 +1,10 @@
 import { T } from '../shared/constants';
-import { unitIconUrl } from '../render/sprites';
 import { terrainSwatch } from '../render/art/terrain';
 import { treeSprite } from '../render/art/objects';
 import { getSprite } from '../render/art/chunk';
 import { imgToCanvas, spriteIcon } from '../render/art/dom';
 import { newImg } from '../render/art/img';
+import { unitImage, NEUTRAL_COLOR } from '../render/art/units';
 
 const cache: Record<string, string> = {};
 
@@ -24,7 +24,9 @@ export function treeIcon(): string {
 }
 
 export function unitIcon(kind: number): string {
-  return unitIconUrl(kind);
+  const key = 'u' + kind;
+  if (!cache[key]) cache[key] = imgToCanvas(unitImage({ kind, sex: 0, stage: 1, role: 0, look: 0, color: NEUTRAL_COLOR, frame: 0 })).toDataURL();
+  return cache[key];
 }
 
 function drawIcon(key: string, draw: (ctx: CanvasRenderingContext2D) => void): string {
