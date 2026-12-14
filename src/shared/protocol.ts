@@ -1,0 +1,112 @@
+import type { TerrainStyle } from './constants';
+
+export interface TileArrays {
+  size: number;
+  type: Uint8Array;
+  res: Uint8Array;
+  bld: Uint8Array;
+  bvar: Uint8Array;
+  owner: Int16Array;
+}
+
+export interface GameEvent {
+  tick: number;
+  year: number;
+  kind: string;
+  text: string;
+  x: number;
+  y: number;
+  kingdom: number;
+}
+
+export interface KingdomInfo {
+  id: number;
+  name: string;
+  race: number;
+  color: number;
+  alive: boolean;
+  pop: number;
+  housing: number;
+  wealth: number;
+  popularity: number;
+  stage: number;
+  stageDone: number;
+  food: number;
+  wood: number;
+  stone: number;
+  x: number;
+  y: number;
+}
+
+export interface Stats {
+  year: number;
+  persons: number;
+  animals: number;
+  kingdoms: number;
+  list: KingdomInfo[];
+}
+
+export interface UnitFrame {
+  n: number;
+  id: Int32Array;
+  x: Float32Array;
+  y: Float32Array;
+  kind: Uint8Array;
+  kingdom: Int16Array;
+  bubble: Uint8Array;
+  flags: Uint8Array;
+}
+
+export interface InspectInfo {
+  title: string;
+  lines: string[];
+  x: number;
+  y: number;
+  kingdom: number;
+}
+
+export interface SaveData {
+  version: number;
+  seed: number;
+  size: number;
+  style: TerrainStyle;
+  tick: number;
+  rngState: number;
+  type: Uint8Array;
+  res: Uint8Array;
+  bld: Uint8Array;
+  bvar: Uint8Array;
+  owner: Int16Array;
+  units: Record<string, any>;
+  kingdoms: any[];
+}
+
+export interface SaveMeta {
+  slot: string;
+  savedAt: number;
+  seed: number;
+  size: number;
+  year: number;
+  pop: number;
+  kingdoms: number;
+}
+
+export type Brush =
+  | { kind: 'terrain'; terrain: number }
+  | { kind: 'tree' }
+  | { kind: 'spawn'; unit: number }
+  | { kind: 'erase' };
+
+export type ToWorker =
+  | { type: 'init'; seed: number; size: number; style: TerrainStyle }
+  | { type: 'load'; data: SaveData }
+  | { type: 'speed'; value: number }
+  | { type: 'apply'; brush: Brush; x: number; y: number; radius: number }
+  | { type: 'inspect'; x: number; y: number; req: number }
+  | { type: 'save'; slot: string };
+
+export type FromWorker =
+  | { type: 'ready'; tiles: TileArrays; kmeta: Int8Array; seed: number; style: TerrainStyle }
+  | { type: 'frame'; tick: number; year: number; units: UnitFrame; patches: Int32Array; kmeta: Int8Array; events: GameEvent[]; stats: Stats | null }
+  | { type: 'inspect'; req: number; info: InspectInfo | null }
+  | { type: 'saved'; slot: string; data: SaveData; meta: SaveMeta };
