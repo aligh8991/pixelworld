@@ -46,6 +46,7 @@ export interface Stats {
   list: KingdomInfo[];
 }
 
+// flags: bit 0 faces left, bit 1 is moving, bit 2 is working
 export interface UnitFrame {
   n: number;
   id: Int32Array;
@@ -55,6 +56,10 @@ export interface UnitFrame {
   kingdom: Int16Array;
   bubble: Uint8Array;
   flags: Uint8Array;
+  sex: Uint8Array;
+  look: Uint8Array;
+  stage: Uint8Array;
+  role: Uint8Array;
 }
 
 export interface InspectInfo {
