@@ -17,7 +17,7 @@ import { flagImg, FLAG_KINDS, FLAG_PAD, FLAG_LEVELS, FLAG_PHASES } from './art/f
 import { windAt } from './wind';
 import { windTuning } from './windTuning';
 import { SwayAtlas } from './swayAtlas';
-import { WaterFx } from './waterFx';
+import { WaterFx, SHIP_FX_STRIDE } from './waterFx';
 import type { Img, Sprite as ArtSprite } from './art/img';
 
 export interface RendererCallbacks {
@@ -139,7 +139,7 @@ export class GameRenderer {
   private swayFrames = new Map<ArtSprite, Texture[]>();
   private flagTex = new Map<number, Texture>();
   private waterFx: WaterFx | null = null;
-  // x, y, dx, dy of every ship in view this frame, for the rings and wakes around them
+  // what the water effects need to know about every ship in view this frame (see SHIP_FX_STRIDE in waterFx.ts)
   private shipFx: number[] = [];
   private shipFxN = 0;
   // the wind's own clock: it runs at the wind speed setting, so changing the slider never makes the gusts jump
@@ -628,7 +628,7 @@ export class GameRenderer {
     }
     this.flushOverview(now);
     this.updateUnits(vx0, vy0, vx1, vy1, now);
-    if (showChunks) (this.waterFx as WaterFx).update(tiles, vx0, vy0, vx1, vy1, this.windClock, clamp01((this.zoom - 0.8) / 0.3), this.shipFx, this.shipFxN);
+    if (showChunks) (this.waterFx as WaterFx).update(tiles, this.kmeta, vx0, vy0, vx1, vy1, this.windClock, now, clamp01((this.zoom - 0.8) / 0.3), this.shipFx, this.shipFxN);
     this.updatePlants(vx0, vy0, vx1, vy1, this.windClock);
     this.updateFlags(vx0, vy0, vx1, vy1, this.windClock);
     this.updateTrees(vx0, vy0, vx1, vy1, this.windClock);
@@ -927,17 +927,25 @@ export class GameRenderer {
           const dx = this.curX[id] - this.prevX[id];
           const dy = this.curY[id] - this.prevY[id];
           const heading = Math.abs(dy) > Math.abs(dx) * 1.4 && Math.abs(dy) > 0.01 ? (dy < 0 ? 1 : 2) : 0;
-          s.texture = this.shipTexture(kind, race, shipColor, heading, (Math.floor(now / 320) + id) & 1);
+          const shipFrame = (Math.floor(now / 320) + id) & 1;
+          const flip = heading === 0 && flags & 1 ? 1 : 0;
+          s.texture = this.shipTexture(kind, race, shipColor, heading, shipFrame);
           s.anchor.set(SHIP_AX / SHIP_W, SHIP_AY / SHIP_H);
-          s.scale.x = heading === 0 && flags & 1 ? -1 : 1;
+          s.scale.x = flip ? -1 : 1;
           s.position.set(x, y);
           s.visible = true;
           shown++;
-          const o = this.shipFxN * 4;
+          const o = this.shipFxN * SHIP_FX_STRIDE;
           this.shipFx[o] = x;
           this.shipFx[o + 1] = y;
           this.shipFx[o + 2] = dx;
           this.shipFx[o + 3] = dy;
+          this.shipFx[o + 4] = flip;
+          this.shipFx[o + 5] = kind;
+          this.shipFx[o + 6] = race;
+          this.shipFx[o + 7] = shipColor;
+          this.shipFx[o + 8] = heading;
+          this.shipFx[o + 9] = shipFrame;
           this.shipFxN++;
           continue;
         }
