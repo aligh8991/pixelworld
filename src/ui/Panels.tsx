@@ -1,27 +1,41 @@
 import { KIND_NAMES, KINGDOM_COLORS } from '../shared/constants';
 import type { GameEvent, KingdomInfo } from '../shared/protocol';
 import type { Settings } from '../save/settings';
+import { setWindTuning } from '../render/windTuning';
 import { unitIcon } from './icons';
 
 export function SettingsPanel({ settings, onChange }: { settings: Settings; onChange: (s: Settings) => void }) {
+  // wind changes reach the renderer straight away
+  const change = (s: Settings): void => {
+    setWindTuning(s.windStrength, s.windSpeed);
+    onChange(s);
+  };
   return (
     <div className="panel-body">
       <label>Graphics quality</label>
       <div className="seg">
         {(['low', 'medium', 'high'] as const).map((q) => (
-          <button key={q} className={'px-btn' + (settings.quality === q ? ' on' : '')} onClick={() => onChange({ ...settings, quality: q })}>{q}</button>
+          <button key={q} className={'px-btn' + (settings.quality === q ? ' on' : '')} onClick={() => change({ ...settings, quality: q })}>{q}</button>
         ))}
       </div>
       <p className="hint">Applies the next time a world starts.</p>
+      <label>Wind strength: {settings.windStrength.toFixed(1)}</label>
+      <input type="range" min={0} max={2} step={0.1} value={settings.windStrength} style={{ width: '100%' }} onChange={(e) => change({ ...settings, windStrength: Number(e.target.value) })} />
+      <label>Wind speed: {settings.windSpeed.toFixed(1)}</label>
+      <input type="range" min={0} max={3} step={0.1} value={settings.windSpeed} style={{ width: '100%' }} onChange={(e) => change({ ...settings, windSpeed: Number(e.target.value) })} />
+      <div className="seg">
+        <button className="px-btn" onClick={() => change({ ...settings, windStrength: 1, windSpeed: 1 })}>reset wind</button>
+      </div>
+      <p className="hint">Applies at once. Strength 0 keeps the plants still, speed 0 freezes the gusts.</p>
       <label>Autosave</label>
       <div className="seg">
         {[0, 1, 3, 5].map((m) => (
-          <button key={m} className={'px-btn' + (settings.autosave === m ? ' on' : '')} onClick={() => onChange({ ...settings, autosave: m })}>{m === 0 ? 'off' : m + ' min'}</button>
+          <button key={m} className={'px-btn' + (settings.autosave === m ? ' on' : '')} onClick={() => change({ ...settings, autosave: m })}>{m === 0 ? 'off' : m + ' min'}</button>
         ))}
       </div>
       <label>Sound</label>
       <div className="seg">
-        <button className={'px-btn' + (settings.sound ? ' on' : '')} onClick={() => onChange({ ...settings, sound: !settings.sound })}>{settings.sound ? 'on' : 'off'}</button>
+        <button className={'px-btn' + (settings.sound ? ' on' : '')} onClick={() => change({ ...settings, sound: !settings.sound })}>{settings.sound ? 'on' : 'off'}</button>
       </div>
       <p className="hint">Sound effects arrive in a later milestone.</p>
     </div>

@@ -2,10 +2,13 @@ export interface Settings {
   quality: 'low' | 'medium' | 'high';
   autosave: number;
   sound: boolean;
+  // how far plants lean in the wind (0 = still, 1 = normal, 2 = strong) and how fast the gusts roll by (0 = frozen)
+  windStrength: number;
+  windSpeed: number;
 }
 
 const KEY = 'pixelworld.settings';
-export const DEFAULT_SETTINGS: Settings = { quality: 'medium', autosave: 3, sound: true };
+export const DEFAULT_SETTINGS: Settings = { quality: 'medium', autosave: 3, sound: true, windStrength: 1, windSpeed: 1 };
 
 export function loadSettings(): Settings {
   try {
