@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { T, KIND_NAMES, TERRAIN_NAMES, TILE, KINGDOM_COLORS } from '../shared/constants';
 import type { TerrainStyle } from '../shared/constants';
 import type { Brush, FromWorker, GameEvent, InspectInfo, SaveData, Stats } from '../shared/protocol';
+import { seasonOf, SEASON_NAMES } from '../shared/calendar';
 import { GameRenderer } from '../render/GameRenderer';
 import { setWindTuning } from '../render/windTuning';
 import { periodOf } from '../render/sky';
@@ -75,6 +76,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   const [paused, setPaused] = useState(false);
   const [stats, setStats] = useState<Stats | null>(null);
   const [year, setYear] = useState(0);
+  const [season, setSeason] = useState(0);
   const [period, setPeriod] = useState('');
   const [fps, setFps] = useState(0);
   const [hudNote, setHudNote] = useState('');
@@ -125,6 +127,9 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
       } else if (m.type === 'frame') {
         r.applyPatches(m.patches, m.kmeta);
         r.applyFrame(m.units);
+        // the season follows the simulation clock
+        r.setTick(m.tick);
+        setSeason(seasonOf(m.tick));
         setYear(m.year);
         if (m.stats) {
           statsRef.current = m.stats;
@@ -314,7 +319,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
         <div className="hud-info">
           <div className="hud-year">
             Year {year}
-            {period && <span className="period">{period}</span>}
+            <span className="period">{SEASON_NAMES[season] + (period ? ' · ' + period : '')}</span>
           </div>
           <div className="hud-sub">{hudNote || (stats ? stats.persons + ' people, ' + stats.kingdoms + ' realms' : '...')}</div>
         </div>

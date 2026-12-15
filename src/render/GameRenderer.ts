@@ -1,6 +1,7 @@
 import { Application, Container, Sprite, Texture, Rectangle } from 'pixi.js';
 import { TILE, CHUNK, MAX_UNITS, R, B, T, KINGDOM_COLORS } from '../shared/constants';
 import { BX } from '../shared/buildings';
+import { seasonTint, seasonValue, BLOOM } from '../shared/calendar';
 import type { TileArrays, UnitFrame } from '../shared/protocol';
 import { unitKey } from '../shared/look';
 import { getBubbleCanvas } from './sprites';
@@ -18,8 +19,9 @@ import { windAt } from './wind';
 import { windTuning } from './windTuning';
 import { qualityOf } from './quality';
 import type { QualityProfile } from './quality';
-import { newSky, skyAtDay, layerTint, easeDay, SKY_START } from './sky';
+import { newSky, skyAtDay, layerTint, mulRgb, easeDay, SKY_START } from './sky';
 import { SwayAtlas } from './swayAtlas';
+import { SeasonFx } from './seasonFx';
 import { WaterFx, SHIP_FX_STRIDE } from './waterFx';
 import type { Img, Sprite as ArtSprite } from './art/img';
 
@@ -63,6 +65,8 @@ const KEEP_WATER_FX = 0.45;
 const KEEP_FLAGS = 0.25;
 const KEEP_UNITS = 0.3;
 const KEEP_SMOKE = 0.2;
+// snow, leaves and petals stay fairly bright at night
+const KEEP_SEASON_FX = 0.45;
 
 // the glow of each kind of light: color, and how bright it gets at night (see LIGHT in art/chunk.ts)
 const LIGHT_COLORS = [[255, 200, 110], [255, 120, 45], [255, 170, 70], [225, 235, 255]];
@@ -112,6 +116,11 @@ export class GameRenderer {
   private smokeLayer = new Container();
   private lightLayer = new Container();
   private bubbleLayer = new Container();
+  // snow, leaves and petals: drawn over the whole screen, not on the map
+  private seasonLayer = new Container();
+  private seasonFx: SeasonFx | null = null;
+  // the simulation clock the seasons follow
+  private tick = 0;
   private tiles: TileArrays | null = null;
   private kmeta = new Int8Array(0);
   private kcol: number[] = [];
@@ -240,6 +249,8 @@ export class GameRenderer {
     this.root.addChild(this.lightLayer);
     this.root.addChild(this.bubbleLayer);
     this.app.stage.addChild(this.root);
+    this.app.stage.addChild(this.seasonLayer);
+    this.seasonFx = new SeasonFx(this.seasonLayer);
 
     this.atlas = new UnitAtlas(1536, UNIT_CELL_W, UNIT_CELL_H);
     this.atlasTex = Texture.from(this.atlas.canvas);
@@ -289,6 +300,11 @@ export class GameRenderer {
   // frames per second the map is drawing right now
   getFps(): number {
     return this.app.ticker.FPS;
+  }
+
+  // the simulation clock, which sets the season; the game screen passes it on with every frame
+  setTick(tick: number): void {
+    this.tick = tick;
   }
 
   // switches the drawing resolution while the game runs, when the quality preset changes
@@ -640,17 +656,20 @@ export class GameRenderer {
     this.root.scale.set(this.zoom);
     this.root.position.set(w / 2 - this.camX * this.zoom, h / 2 - this.camY * this.zoom);
 
-    // every layer is lit by the sky on its own: the ground and the sea fully, people, flags and glints keep part of their color
+    // every layer is lit by the sky on its own: the ground and the sea fully, people, flags and glints keep part of their color;
+    // the land, the sea and the plants are also tinted by the season (the ground and the sea always get the same tint, so no seam shows)
     const amb = sky.ambient;
-    this.overviewLayer.tint = layerTint(amb, KEEP_OVERVIEW);
-    this.liquidLayer.tint = amb;
-    this.chunkLayer.tint = amb;
-    this.waterLayer.tint = layerTint(amb, KEEP_WATER_FX);
-    this.flowerLayer.tint = amb;
+    const land = mulRgb(amb, seasonTint(this.tick));
+    this.overviewLayer.tint = layerTint(land, KEEP_OVERVIEW);
+    this.liquidLayer.tint = land;
+    this.chunkLayer.tint = land;
+    this.waterLayer.tint = layerTint(land, KEEP_WATER_FX);
+    this.flowerLayer.tint = land;
     this.flagLayer.tint = layerTint(amb, KEEP_FLAGS);
-    this.treeLayer.tint = amb;
+    this.treeLayer.tint = land;
     this.unitLayer.tint = layerTint(amb, KEEP_UNITS);
     this.smokeLayer.tint = layerTint(amb, KEEP_SMOKE);
+    this.seasonLayer.tint = layerTint(amb, KEEP_SEASON_FX);
 
     // far stage shows only the overview, the middle stage fades the full map art in over it
     const fade = clamp01((this.zoom - FADE_START) / (FADE_END - FADE_START));
@@ -667,9 +686,9 @@ export class GameRenderer {
     this.flagLayer.alpha = fade;
     this.lightLayer.visible = showChunks && sky.night > 0.1;
     this.lightLayer.alpha = fade;
-    // small plants only show once you are close enough to see them
-    const plantFade = fade * clamp01((this.zoom - 0.8) / 0.3);
-    this.flowerLayer.visible = plantFade > 0;
+    // small plants only show once you are close enough to see them, and fade away in autumn and winter
+    const plantFade = fade * clamp01((this.zoom - 0.8) / 0.3) * seasonValue(this.tick, BLOOM);
+    this.flowerLayer.visible = plantFade > 0.01;
     this.flowerLayer.alpha = plantFade;
     this.overviewLayer.visible = fade < 1;
     const vx0 = this.camX - w / 2 / this.zoom;
@@ -731,6 +750,7 @@ export class GameRenderer {
     this.updateTrees(vx0, vy0, vx1, vy1, this.windClock);
     this.updateSmoke(vx0, vy0, vx1, vy1, now);
     this.updateLights(vx0, vy0, vx1, vy1, now, sky.night);
+    (this.seasonFx as SeasonFx).update(w, h, dt, this.tick, q.particles, windAt(this.camX, this.camY, this.windClock) * windTuning.strength);
     this.flushSway();
   }
 
