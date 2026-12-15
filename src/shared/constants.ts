@@ -10,8 +10,20 @@ export const MAP_SIZES = { small: 128, medium: 192, large: 256 };
 export type MapSizeName = 'small' | 'medium' | 'large';
 export type TerrainStyle = 'continents' | 'islands' | 'pangaea';
 
-export const T = { DEEP: 0, OCEAN: 1, SAND: 2, GRASS: 3, FOREST: 4, HILLS: 5, MOUNTAIN: 6, SNOW: 7, SWAMP: 8, LAVA: 9 };
-export const TERRAIN_NAMES = ['Deep ocean', 'Ocean', 'Sand', 'Grass', 'Forest', 'Hills', 'Mountain', 'Snow', 'Swamp', 'Lava'];
+export const T = { DEEP: 0, OCEAN: 1, SAND: 2, GRASS: 3, FOREST: 4, HILLS: 5, MOUNTAIN: 6, SNOW: 7, SWAMP: 8, LAVA: 9, DESERT: 10, SAVANNA: 11, JUNGLE: 12, TAIGA: 13, TUNDRA: 14, AUTUMN: 15 };
+export const TERRAIN_NAMES = ['Deep ocean', 'Ocean', 'Sand', 'Grass', 'Forest', 'Hills', 'Mountain', 'Snow', 'Swamp', 'Lava', 'Desert', 'Savanna', 'Jungle', 'Taiga', 'Tundra', 'Autumn forest'];
+// ground that grows thick woods (and where felled trees grow back)
+export function isForestLike(t: number): boolean {
+  return t === T.FOREST || t === T.JUNGLE || t === T.TAIGA || t === T.AUTUMN;
+}
+// ground where fields can be planted
+export function isFarmable(t: number): boolean {
+  return t === T.GRASS || t === T.SAVANNA || t === T.AUTUMN;
+}
+// open ground where animals graze and roam
+export function isWildland(t: number): boolean {
+  return t === T.GRASS || t === T.SAVANNA || isForestLike(t);
+}
 export const R = { NONE: 0, TREE: 1, ROCK: 2, IRON: 3, FERTILE: 4, HOPS: 5 };
 export const B = { NONE: 0, CENTER: 1, HOUSE: 2, FARM: 3, PALISADE: 4, WALL: 5, GATE: 6, KEEP: 7, STOCKPILE: 8, FISHDOCK: 23, HARBOR: 24 };
 export const BUILDING_NAMES = ['', 'Village center', 'House', 'Farm', 'Palisade', 'Stone wall', 'Gate', 'Keep', 'Stockpile', 'Windmill', 'Granary', 'Sawmill', 'Mine', 'Quarry', 'Well', 'Market', 'Brewery', 'Smithy', 'Temple', 'Tavern', 'Barracks', 'Watch tower', 'Archer tower', 'Fishing dock', 'Harbor'];

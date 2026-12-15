@@ -1,4 +1,4 @@
-import { T, R, B, DT, KIND_NAMES, TERRAIN_NAMES, BUILDING_NAMES, JOB_NAMES, KIND, ST } from '../shared/constants';
+import { T, R, B, DT, KIND_NAMES, TERRAIN_NAMES, BUILDING_NAMES, JOB_NAMES, KIND, ST, isForestLike } from '../shared/constants';
 import { updateUnit, spawnUnit, killUnit, releaseJob } from './units';
 import { foundingScan, updateKingdoms } from './kingdom';
 import { updatePorts, updateBoat } from './ports';
@@ -40,7 +40,7 @@ function environment(w: World): void {
   for (let s = 0; s < samples; s++) {
     const idx = w.rng.int(n * n);
     const t = w.type[idx];
-    if (t === T.FOREST && w.res[idx] === R.NONE && w.bld[idx] === B.NONE && w.reserved[idx] === 0 && w.rng.chance(0.03)) {
+    if (isForestLike(t) && w.res[idx] === R.NONE && w.bld[idx] === B.NONE && w.reserved[idx] === 0 && w.rng.chance(0.03)) {
       w.res[idx] = R.TREE;
       touch(w, idx);
     } else if (t === T.LAVA && w.rng.chance(0.02)) {
@@ -54,8 +54,9 @@ function environment(w: World): void {
 function decorate(w: World, idx: number, t: number): void {
   w.res[idx] = R.NONE;
   const r = w.rng.next();
-  if (t === T.FOREST && r < 0.9) w.res[idx] = R.TREE;
-  else if (t === T.GRASS && r < 0.15) w.res[idx] = R.FERTILE;
+  if (isForestLike(t) && r < (t === T.FOREST ? 0.9 : 0.8)) w.res[idx] = R.TREE;
+  else if ((t === T.GRASS || t === T.SAVANNA) && r < 0.15) w.res[idx] = R.FERTILE;
+  else if (t === T.TUNDRA && r < 0.06) w.res[idx] = R.ROCK;
   else if (t === T.MOUNTAIN && r < 0.3) w.res[idx] = R.ROCK;
   else if (t === T.HILLS && r < 0.12) w.res[idx] = R.ROCK;
 }

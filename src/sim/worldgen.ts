@@ -1,6 +1,6 @@
 import { createNoise, fbm } from './noise';
 import { createRng } from './rng';
-import { T, R, KIND } from '../shared/constants';
+import { T, R, KIND, isWildland } from '../shared/constants';
 import type { TerrainStyle } from '../shared/constants';
 import type { TileArrays } from '../shared/protocol';
 
@@ -35,6 +35,7 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle): 
   const nT = createNoise(seed * 7 + 4);
   const nF = createNoise(seed * 7 + 5);
   const nL = createNoise(seed * 7 + 6);
+  const nS = createNoise(seed * 7 + 7);
   const rng = createRng((seed ^ 0x5bd1e995) >>> 0);
   const scale = style === 'islands' ? 6.5 : style === 'pangaea' ? 3.2 : 3.0;
 
@@ -98,10 +99,16 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle): 
         t = T.HILLS;
       } else if (temp < 0.25) {
         t = T.SNOW;
+      } else if (temp < 0.4) {
+        // cold lands: dry tundra, wet taiga
+        t = m < 0.45 ? T.TUNDRA : T.TAIGA;
+      } else if (temp > 0.66) {
+        // hot lands: desert, savanna and jungle follow the moisture
+        t = m < 0.46 ? T.DESERT : m < 0.58 ? T.SAVANNA : T.JUNGLE;
       } else if (hn < 0.2 && m > 0.62) {
         t = T.SWAMP;
       } else if (m > 0.5) {
-        t = T.FOREST;
+        t = fbm(nS, nx * 3.5 + 20, ny * 3.5 + 20, 3) > 0.0 ? T.AUTUMN : T.FOREST;
       }
       type[i] = t;
     }
@@ -131,6 +138,23 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle): 
         else if (r < 0.1) res[i] = R.ROCK;
       } else if (t === T.SWAMP) {
         if (r < 0.1) res[i] = R.TREE;
+      } else if (t === T.DESERT) {
+        if (r < 0.014) res[i] = R.TREE;
+        else if (r < 0.03) res[i] = R.ROCK;
+      } else if (t === T.SAVANNA) {
+        const fert = fbm(nF, x * 0.12 + 50, y * 0.12 + 50, 2);
+        if (r < 0.045) res[i] = R.TREE;
+        else if (fert > 0.05 && r < 0.35) res[i] = R.FERTILE;
+      } else if (t === T.JUNGLE) {
+        if (r < 0.94) res[i] = R.TREE;
+      } else if (t === T.TAIGA) {
+        if (r < 0.86) res[i] = R.TREE;
+        else if (r < 0.88) res[i] = R.ROCK;
+      } else if (t === T.TUNDRA) {
+        if (r < 0.035) res[i] = R.TREE;
+        else if (r < 0.09) res[i] = R.ROCK;
+      } else if (t === T.AUTUMN) {
+        if (r < 0.8) res[i] = R.TREE;
       }
     }
   }
@@ -144,7 +168,7 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle): 
       const x = rng.int(n);
       const y = rng.int(n);
       const t = type[y * n + x];
-      if (t !== T.GRASS && t !== T.FOREST) continue;
+      if (!isWildland(t)) continue;
       const k = 1 + rng.int(flock);
       for (let j = 0; j < k; j++) {
         animals.push({ kind, x: x + rng.range(-2, 2), y: y + rng.range(-2, 2) });

@@ -1,4 +1,4 @@
-import { T, B, SOLID } from '../shared/constants';
+import { T, B, SOLID, isFarmable } from '../shared/constants';
 import { touch } from './world';
 import type { Rng } from './rng';
 import type { World, Kingdom, PlanItem } from './world';
@@ -12,7 +12,7 @@ export function inBounds(w: World, x: number, y: number): boolean {
 export function wallable(w: World, x: number, y: number): boolean {
   if (!inBounds(w, x, y)) return false;
   const t = w.type[y * w.size + x];
-  return t === T.SAND || t === T.GRASS || t === T.FOREST || t === T.HILLS || t === T.SNOW || t === T.SWAMP;
+  return t === T.SAND || t === T.GRASS || t === T.FOREST || t === T.HILLS || t === T.SNOW || t === T.SWAMP || t >= T.DESERT;
 }
 
 export function line4(x0: number, y0: number, x1: number, y1: number): number[][] {
@@ -238,7 +238,7 @@ export function canBuildAt(w: World, x: number, y: number, t: number, v: number)
   const tt = w.type[idx];
   const b = w.bld[idx];
   if (t === B.HOUSE && v === UPGRADE) return b === B.HOUSE;
-  if (t === B.FARM) return tt === T.GRASS && b === B.NONE;
+  if (t === B.FARM) return isFarmable(tt) && b === B.NONE;
   if (t === B.WALL) return wallable(w, x, y) && (b === B.NONE || b === B.PALISADE);
   if (t === B.GATE) return wallable(w, x, y) && (b === B.NONE || (v === 1 && b === B.GATE));
   if (!wallable(w, x, y)) return false;
