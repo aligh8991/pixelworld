@@ -1,13 +1,17 @@
 import { Application, Container, Sprite, Texture, Rectangle } from 'pixi.js';
-import { TILE, CHUNK, MAX_UNITS } from '../shared/constants';
+import { TILE, CHUNK, MAX_UNITS, R, B } from '../shared/constants';
+import { BX } from '../shared/buildings';
 import type { TileArrays, UnitFrame } from '../shared/protocol';
 import { unitKey } from '../shared/look';
 import { getBubbleCanvas } from './sprites';
 import { UnitAtlas } from './unitAtlas';
-import { LivingLayer } from './living';
 import { unitImage, UNIT_CELL_W, UNIT_CELL_H, NEUTRAL_COLOR } from './art/units';
 import { shipImg, kingdomHex, SHIP_W, SHIP_H, SHIP_AX, SHIP_AY } from './art/ships';
-import { paintChunk, paintOverviewTile, kingdomColors, CHUNK_PX, OV } from './art/chunk';
+import { paintChunk, paintOverviewTile, kingdomColors, treeSpriteFor, CHUNK_PX, OV } from './art/chunk';
+import { paintLiquid, LIQ_FRAMES } from './art/terrain';
+import { imgToCanvas } from './art/dom';
+import { hash2 } from './art/color';
+import type { Sprite as ArtSprite } from './art/img';
 
 export interface RendererCallbacks {
   onTap: (tx: number, ty: number) => void;
@@ -32,6 +36,12 @@ const STRIDE = 6;
 const FIRST_SHIP = 7;
 const MAX_LIVE_CHUNKS = 110;
 const PAINT_BUDGET_MS = 9;
+// the sea and lava are drawn at half size, with a few animation frames played in this order
+const LQ = CHUNK_PX / 2;
+const LIQ_ORDER = [0, 1, 2, 1];
+const LIQ_FRAME_MS = 420;
+const MAX_TREES = 6000;
+const MAX_PUFFS = 400;
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -42,10 +52,12 @@ export class GameRenderer {
   private host: HTMLElement | null = null;
   private root = new Container();
   private overviewLayer = new Container();
+  private liquidLayer = new Container();
   private chunkLayer = new Container();
+  private treeLayer = new Container();
   private unitLayer = new Container();
+  private smokeLayer = new Container();
   private bubbleLayer = new Container();
-  private living = new LivingLayer();
   private tiles: TileArrays | null = null;
   private kmeta = new Int8Array(0);
   private kcol: number[] = [];
@@ -55,6 +67,13 @@ export class GameRenderer {
   private chunkSprite: (Sprite | null)[] = [];
   private chunkDirty: Uint8Array = new Uint8Array(0);
   private chunkSeen: Float64Array = new Float64Array(0);
+  private chunkLive: Uint8Array = new Uint8Array(0);
+  private liqTex: (Texture[] | null)[] = [];
+  private liqCanvas: (HTMLCanvasElement[] | null)[] = [];
+  private liqSprite: (Sprite | null)[] = [];
+  private liqDirty: Uint8Array = new Uint8Array(0);
+  private liqBufs: Uint32Array[] = [];
+  private liqData: ImageData[] = [];
   private liveChunks = 0;
   private paintBuf = new Uint32Array(CHUNK_PX * CHUNK_PX);
   private paintData: ImageData | null = null;
@@ -75,6 +94,10 @@ export class GameRenderer {
   private shipTex = new Map<number, Texture>();
   private shipResets = 0;
   private bubbleTex: Record<number, Texture> = {};
+  private artTex = new Map<ArtSprite, Texture>();
+  private smokeTex: Texture | null = null;
+  private treeSprites: Sprite[] = [];
+  private smokeSprites: Sprite[] = [];
   private unitSprites: Sprite[] = [];
   private bubbleSprites: Sprite[] = [];
   private walkAcc = new Float32Array(MAX_UNITS);
@@ -127,11 +150,12 @@ export class GameRenderer {
     this.app.canvas.style.touchAction = 'none';
     this.app.canvas.style.imageRendering = 'pixelated';
     this.root.addChild(this.overviewLayer);
+    this.root.addChild(this.liquidLayer);
     this.root.addChild(this.chunkLayer);
-    this.root.addChild(this.living.ground);
+    this.root.addChild(this.treeLayer);
     this.root.addChild(this.unitLayer);
+    this.root.addChild(this.smokeLayer);
     this.root.addChild(this.bubbleLayer);
-    this.root.addChild(this.living.sky);
     this.app.stage.addChild(this.root);
 
     this.atlas = new UnitAtlas(1536, UNIT_CELL_W, UNIT_CELL_H);
@@ -145,8 +169,23 @@ export class GameRenderer {
       t.source.scaleMode = 'nearest';
       this.bubbleTex[code] = t;
     }
-    this.living.init();
     this.paintData = new ImageData(new Uint8ClampedArray(this.paintBuf.buffer), CHUNK_PX, CHUNK_PX);
+    for (let k = 0; k < LIQ_FRAMES; k++) {
+      const buf = new Uint32Array(LQ * LQ);
+      this.liqBufs.push(buf);
+      this.liqData.push(new ImageData(new Uint8ClampedArray(buf.buffer), LQ, LQ));
+    }
+    // a small round puff for chimney smoke
+    const puff = document.createElement('canvas');
+    puff.width = 8;
+    puff.height = 8;
+    const pctx = puff.getContext('2d') as CanvasRenderingContext2D;
+    pctx.fillStyle = 'rgba(232,228,238,0.95)';
+    pctx.beginPath();
+    pctx.arc(4, 4, 3, 0, Math.PI * 2);
+    pctx.fill();
+    this.smokeTex = Texture.from(puff);
+    this.smokeTex.source.scaleMode = 'nearest';
     this.cursor = document.createElement('div');
     this.cursor.style.cssText = 'position:absolute;pointer-events:none;border:2px solid rgba(255,255,255,.85);border-radius:50%;display:none;box-sizing:border-box;transform:translate(-50%,-50%);z-index:2';
     host.appendChild(this.cursor);
@@ -156,7 +195,6 @@ export class GameRenderer {
 
   setTiles(tiles: TileArrays, kmeta: Int8Array): void {
     this.tiles = tiles;
-    this.living.setTiles(tiles);
     this.kmeta = kmeta;
     this.kcol = kingdomColors(kmeta);
     this.chunksN = Math.ceil(tiles.size / CHUNK);
@@ -167,6 +205,11 @@ export class GameRenderer {
     this.chunkSprite = new Array(total).fill(null);
     this.chunkDirty = new Uint8Array(total).fill(1);
     this.chunkSeen = new Float64Array(total);
+    this.chunkLive = new Uint8Array(total);
+    this.liqTex = new Array(total).fill(null);
+    this.liqCanvas = new Array(total).fill(null);
+    this.liqSprite = new Array(total).fill(null);
+    this.liqDirty = new Uint8Array(total).fill(1);
     this.liveChunks = 0;
     this.buildOverview();
     const w = this.app.screen.width;
@@ -209,6 +252,7 @@ export class GameRenderer {
     const n = t.size;
     for (let i = 0; i < patches.length; i += 6) {
       const idx = patches[i];
+      const oldType = t.type[idx];
       t.type[idx] = patches[i + 1];
       t.res[idx] = patches[i + 2];
       t.bld[idx] = patches[i + 3];
@@ -221,6 +265,14 @@ export class GameRenderer {
       const r0 = Math.max(0, Math.floor((y - 19) / CHUNK));
       const r1 = Math.min(this.chunksN - 1, Math.floor((y + 1) / CHUNK));
       for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) this.chunkDirty[cy * this.chunksN + cx] = 1;
+      if (oldType !== patches[i + 1]) {
+        // the sea and lava layer only depends on the ground, so it is repainted only when the ground changes
+        const l0 = Math.max(0, Math.floor((x - 6) / CHUNK));
+        const l1 = Math.min(this.chunksN - 1, Math.floor((x + 6) / CHUNK));
+        const m0 = Math.max(0, Math.floor((y - 6) / CHUNK));
+        const m1 = Math.min(this.chunksN - 1, Math.floor((y + 6) / CHUNK));
+        for (let cy = m0; cy <= m1; cy++) for (let cx = l0; cx <= l1; cx++) this.liqDirty[cy * this.chunksN + cx] = 1;
+      }
       paintOverviewTile(this.ovBuf, this.ovSize, t, x, y, this.kcol);
       this.touchOverview(x, y);
     }
@@ -296,19 +348,44 @@ export class GameRenderer {
     return [wx / TILE, wy / TILE];
   }
 
+  private markLive(i: number): void {
+    if (this.chunkLive[i] === 0) {
+      this.chunkLive[i] = 1;
+      this.liveChunks++;
+    }
+  }
+
+  private dropLiquid(i: number): void {
+    const ls = this.liqSprite[i];
+    const lt = this.liqTex[i];
+    if (ls) {
+      this.liquidLayer.removeChild(ls);
+      ls.destroy();
+    }
+    if (lt) for (const t of lt) t.destroy(true);
+    this.liqSprite[i] = null;
+    this.liqTex[i] = null;
+    this.liqCanvas[i] = null;
+    this.liqDirty[i] = 1;
+  }
+
   private dropChunk(i: number): void {
     const s = this.chunkSprite[i];
     const t = this.chunkTex[i];
     if (s) {
       this.chunkLayer.removeChild(s);
       s.destroy();
-      this.liveChunks--;
     }
     if (t) t.destroy(true);
     this.chunkSprite[i] = null;
     this.chunkTex[i] = null;
     this.chunkCanvas[i] = null;
     this.chunkDirty[i] = 1;
+    this.dropLiquid(i);
+    if (this.chunkLive[i] === 1) {
+      this.chunkLive[i] = 0;
+      this.liveChunks--;
+    }
   }
 
   private paintOne(i: number): void {
@@ -316,8 +393,20 @@ export class GameRenderer {
     const cx = i % this.chunksN;
     const cy = Math.floor(i / this.chunksN);
     paintChunk(this.paintBuf, tiles, cx, cy, this.kmeta);
+    let blank = true;
+    for (let k = 0; k < this.paintBuf.length; k++) {
+      if (this.paintBuf[k] !== 0) {
+        blank = false;
+        break;
+      }
+    }
     let tex = this.chunkTex[i];
     if (!tex) {
+      // open sea has nothing in the land layer: the sea layer underneath is all there is
+      if (blank) {
+        this.chunkDirty[i] = 0;
+        return;
+      }
       const canvas = document.createElement('canvas');
       canvas.width = CHUNK_PX;
       canvas.height = CHUNK_PX;
@@ -330,13 +419,55 @@ export class GameRenderer {
       s.position.set(cx * CHUNK_PX, cy * CHUNK_PX);
       this.chunkSprite[i] = s;
       this.chunkLayer.addChild(s);
-      this.liveChunks++;
+      this.markLive(i);
     } else {
       const canvas = this.chunkCanvas[i] as HTMLCanvasElement;
       (canvas.getContext('2d') as CanvasRenderingContext2D).putImageData(this.paintData as ImageData, 0, 0);
       tex.source.update();
     }
     this.chunkDirty[i] = 0;
+  }
+
+  private paintLiquidOne(i: number): void {
+    const tiles = this.tiles as TileArrays;
+    const cx = i % this.chunksN;
+    const cy = Math.floor(i / this.chunksN);
+    const has = paintLiquid(tiles, cx, cy, this.liqBufs);
+    if (!has) {
+      this.dropLiquid(i);
+      this.liqDirty[i] = 0;
+      return;
+    }
+    const texs = this.liqTex[i];
+    const canvases = this.liqCanvas[i];
+    if (!texs || !canvases) {
+      const newTex: Texture[] = [];
+      const newCanvases: HTMLCanvasElement[] = [];
+      for (let k = 0; k < LIQ_FRAMES; k++) {
+        const canvas = document.createElement('canvas');
+        canvas.width = LQ;
+        canvas.height = LQ;
+        (canvas.getContext('2d') as CanvasRenderingContext2D).putImageData(this.liqData[k], 0, 0);
+        const tex = Texture.from(canvas);
+        tex.source.scaleMode = 'nearest';
+        newTex.push(tex);
+        newCanvases.push(canvas);
+      }
+      this.liqTex[i] = newTex;
+      this.liqCanvas[i] = newCanvases;
+      const s = new Sprite(newTex[0]);
+      s.position.set(cx * CHUNK_PX, cy * CHUNK_PX);
+      s.scale.set(2);
+      this.liqSprite[i] = s;
+      this.liquidLayer.addChild(s);
+      this.markLive(i);
+    } else {
+      for (let k = 0; k < LIQ_FRAMES; k++) {
+        (canvases[k].getContext('2d') as CanvasRenderingContext2D).putImageData(this.liqData[k], 0, 0);
+        texs[k].source.update();
+      }
+    }
+    this.liqDirty[i] = 0;
   }
 
   // whole-pixel zoom steps keep the pixel art crisp once a gesture is over
@@ -369,6 +500,10 @@ export class GameRenderer {
     const showChunks = fade > 0;
     this.chunkLayer.visible = showChunks;
     this.chunkLayer.alpha = fade;
+    this.liquidLayer.visible = showChunks;
+    this.liquidLayer.alpha = fade;
+    this.treeLayer.visible = showChunks;
+    this.treeLayer.alpha = fade;
     this.overviewLayer.visible = fade < 1;
     const vx0 = this.camX - w / 2 / this.zoom;
     const vy0 = this.camY - h / 2 / this.zoom;
@@ -380,32 +515,51 @@ export class GameRenderer {
       const c0y = Math.max(0, Math.floor(vy0 / CHUNK_PX));
       const c1y = Math.min(this.chunksN - 1, Math.floor(vy1 / CHUNK_PX));
       const need: number[] = [];
+      const needLiq: number[] = [];
       for (let cy = c0y; cy <= c1y; cy++) {
         for (let cx = c0x; cx <= c1x; cx++) {
           const i = cy * this.chunksN + cx;
           this.chunkSeen[i] = now;
           if (this.chunkDirty[i]) need.push(i);
+          if (this.liqDirty[i]) needLiq.push(i);
         }
       }
       const mx = this.camX / CHUNK_PX;
       const my = this.camY / CHUNK_PX;
-      need.sort((a, b) => Math.hypot((a % this.chunksN) + 0.5 - mx, Math.floor(a / this.chunksN) + 0.5 - my) - Math.hypot((b % this.chunksN) + 0.5 - mx, Math.floor(b / this.chunksN) + 0.5 - my));
+      const byDistance = (a: number, b: number): number => Math.hypot((a % this.chunksN) + 0.5 - mx, Math.floor(a / this.chunksN) + 0.5 - my) - Math.hypot((b % this.chunksN) + 0.5 - mx, Math.floor(b / this.chunksN) + 0.5 - my);
+      need.sort(byDistance);
       for (const i of need) {
         this.paintOne(i);
         if (performance.now() - now > PAINT_BUDGET_MS) break;
       }
+      // the sea layer always gets at least one chunk per frame, so it cannot starve behind busy land chunks
+      needLiq.sort(byDistance);
+      let paintedLiq = 0;
+      for (const i of needLiq) {
+        if (paintedLiq > 0 && performance.now() - now > PAINT_BUDGET_MS) break;
+        this.paintLiquidOne(i);
+        paintedLiq++;
+      }
+      const lf = LIQ_ORDER[Math.floor(now / LIQ_FRAME_MS) % LIQ_ORDER.length];
       for (let i = 0; i < this.chunkSprite.length; i++) {
         const s = this.chunkSprite[i];
-        if (!s) continue;
+        const ls = this.liqSprite[i];
+        if (!s && !ls) continue;
         const cx = i % this.chunksN;
         const cy = Math.floor(i / this.chunksN);
-        s.visible = cx >= c0x && cx <= c1x && cy >= c0y && cy <= c1y;
+        const vis = cx >= c0x && cx <= c1x && cy >= c0y && cy <= c1y;
+        if (s) s.visible = vis;
+        if (ls) {
+          ls.visible = vis;
+          if (vis) ls.texture = (this.liqTex[i] as Texture[])[lf];
+        }
       }
       if (this.liveChunks > MAX_LIVE_CHUNKS) this.evict(now);
     }
     this.flushOverview(now);
     this.updateUnits(vx0, vy0, vx1, vy1, now);
-    this.living.update(now, vx0, vy0, vx1, vy1, this.zoom);
+    this.updateTrees(vx0, vy0, vx1, vy1, now);
+    this.updateSmoke(vx0, vy0, vx1, vy1, now);
   }
 
   private evict(now: number): void {
@@ -413,8 +567,8 @@ export class GameRenderer {
     while (drop > 0) {
       let best = -1;
       let bestSeen = now;
-      for (let i = 0; i < this.chunkSprite.length; i++) {
-        if (this.chunkSprite[i] && this.chunkSeen[i] < bestSeen) {
+      for (let i = 0; i < this.chunkLive.length; i++) {
+        if (this.chunkLive[i] === 1 && this.chunkSeen[i] < bestSeen) {
           bestSeen = this.chunkSeen[i];
           best = i;
         }
@@ -423,6 +577,90 @@ export class GameRenderer {
       this.dropChunk(best);
       drop--;
     }
+  }
+
+  // every tree is its own sprite, so it can sway a little in the wind
+  private updateTrees(vx0: number, vy0: number, vx1: number, vy1: number, now: number): void {
+    const t = this.tiles as TileArrays;
+    const n = t.size;
+    let shown = 0;
+    if (this.treeLayer.visible) {
+      const x0 = Math.max(0, Math.floor(vx0 / TILE) - 2);
+      const x1 = Math.min(n - 1, Math.floor(vx1 / TILE) + 2);
+      const y0 = Math.max(0, Math.floor(vy0 / TILE) - 2);
+      const y1 = Math.min(n - 1, Math.floor(vy1 / TILE) + 3);
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const idx = y * n + x;
+          if (t.res[idx] !== R.TREE || t.bld[idx] !== B.NONE) continue;
+          if (shown >= MAX_TREES) break;
+          const h = hash2(x, y);
+          const art = treeSpriteFor(t.type[idx], h);
+          let tex = this.artTex.get(art);
+          if (!tex) {
+            tex = Texture.from(imgToCanvas(art.img));
+            tex.source.scaleMode = 'nearest';
+            this.artTex.set(art, tex);
+          }
+          let s = this.treeSprites[shown];
+          if (!s) {
+            s = new Sprite();
+            this.treeLayer.addChild(s);
+            this.treeSprites[shown] = s;
+          }
+          s.texture = tex;
+          s.anchor.set(art.ax / art.img.w, art.ay / art.img.h);
+          s.position.set(x * TILE + 8 + ((h % 9) - 4), y * TILE + 14 + (((h >> 4) % 7) - 3));
+          s.skew.x = Math.sin(now / 650 + (h & 255) * 0.1) * 0.05;
+          s.visible = true;
+          shown++;
+        }
+      }
+    }
+    for (let i = shown; i < this.treeSprites.length; i++) this.treeSprites[i].visible = false;
+  }
+
+  // chimney smoke over bigger houses, the brewery, the smithy and the tavern, once you are zoomed in
+  private updateSmoke(vx0: number, vy0: number, vx1: number, vy1: number, now: number): void {
+    const t = this.tiles as TileArrays;
+    const n = t.size;
+    const a = clamp01((this.zoom - 0.9) / 0.4);
+    let shown = 0;
+    if (a > 0 && this.smokeTex) {
+      const x0 = Math.max(0, Math.floor(vx0 / TILE) - 2);
+      const x1 = Math.min(n - 1, Math.floor(vx1 / TILE) + 2);
+      const y0 = Math.max(0, Math.floor(vy0 / TILE) - 2);
+      const y1 = Math.min(n - 1, Math.floor(vy1 / TILE) + 3);
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const idx = y * n + x;
+          const b = t.bld[idx];
+          if (b === B.NONE || (t.bvar[idx] & 3) !== 0) continue;
+          let source = false;
+          if (b === B.HOUSE) source = t.bvar[idx] >> 2 >= 1 && (hash2(x, y) & 1) === 0;
+          else if (b === BX.BREWERY || b === BX.SMITHY || b === BX.TAVERN) source = true;
+          if (!source) continue;
+          const h = hash2(x, y);
+          for (let k = 0; k < 3; k++) {
+            if (shown >= MAX_PUFFS) break;
+            const p = (now / 2400 + k / 3 + (h & 255) / 255) % 1;
+            let s = this.smokeSprites[shown];
+            if (!s) {
+              s = new Sprite(this.smokeTex);
+              s.anchor.set(0.5);
+              this.smokeLayer.addChild(s);
+              this.smokeSprites[shown] = s;
+            }
+            s.position.set(x * TILE + 23 + p * 6 + Math.sin(p * 6 + (h & 7)) * 1.5, y * TILE + 3 - p * 16);
+            s.scale.set(0.5 + p * 0.9);
+            s.alpha = (1 - p) * 0.5 * a;
+            s.visible = true;
+            shown++;
+          }
+        }
+      }
+    }
+    for (let i = shown; i < this.smokeSprites.length; i++) this.smokeSprites[i].visible = false;
   }
 
   private unitTexture(kind: number, sex: number, stage: number, role: number, look: number, color: number, frame: number): Texture {
