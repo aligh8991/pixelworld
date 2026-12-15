@@ -3,6 +3,7 @@ import { updateUnit, spawnUnit, killUnit, releaseJob } from './units';
 import { foundingScan, updateKingdoms } from './kingdom';
 import { updatePorts, updateBoat } from './ports';
 import { updateIndustry } from './industry';
+import { updateWar, isSoldier } from './war';
 import { rebuildGrid, touch, yearOf, queryNear, tileOf, countKind } from './world';
 import type { World } from './world';
 import type { Brush, InspectInfo, Stats, KingdomInfo } from '../shared/protocol';
@@ -26,6 +27,7 @@ export function step(w: World): void {
     updateKingdoms(w);
     updatePorts(w);
     updateIndustry(w);
+    updateWar(w);
   }
   if (w.tick % 20 === 5) foundingScan(w);
   environment(w);
@@ -158,7 +160,7 @@ export function inspectAt(w: World, x: number, y: number): InspectInfo | null {
   if (best >= 0) {
     const k = u.kingdom[best];
     const lines = ['Age ' + Math.floor(u.age[best]) + ', health ' + Math.ceil(u.hp[best]), 'Hunger ' + Math.floor(u.hunger[best]) + '%'];
-    if (u.kind[best] < 4) lines.push(u.state[best] === ST.FIGHT ? 'Fighting' : JOB_NAMES[u.job[best]]);
+    if (u.kind[best] < 4) lines.push(u.state[best] === ST.FIGHT ? 'Fighting' : isSoldier(best) ? 'Soldier' : JOB_NAMES[u.job[best]]);
     if (k >= 0) lines.push('Kingdom: ' + w.kingdoms[k].name);
     else if (u.kind[best] < 4) lines.push('No kingdom');
     return { title: KIND_NAMES[u.kind[best]], lines, x: u.x[best], y: u.y[best], kingdom: k };

@@ -4,9 +4,9 @@ import { houseFits, insideRing, planMap } from './castle';
 import { popularityBonus } from './bonus';
 import type { World, Kingdom } from './world';
 
-// Economy buildings are 2x2 lots with a clear ring, like houses. Ids 9 to 19 (windmill to tavern).
+// Economy and army buildings are 2x2 lots with a clear ring, like houses. Ids 9 to 22 (windmill to archer tower).
 const FIRST = BX.WINDMILL;
-const LAST = BX.TAVERN;
+const LAST = BX.ARCHERTOWER;
 
 // people each building needs before it works at full strength
 const NEED: Record<number, number> = {
@@ -36,6 +36,9 @@ const COST: Record<number, number[]> = {
   [BX.SMITHY]: [20, 12],
   [BX.BREWERY]: [24, 6],
   [BX.TEMPLE]: [20, 24],
+  [BX.BARRACKS]: [30, 12],
+  [BX.WATCHTOWER]: [20, 10],
+  [BX.ARCHERTOWER]: [24, 24],
 };
 
 // food above this rots by 1% of the excess every second; each granary adds room
@@ -44,6 +47,8 @@ const GRANARY_ROOM = 250;
 
 // in the order a kingdom wants them
 const ORDER = [BX.WELL, BX.SAWMILL, BX.GRANARY, BX.WINDMILL, BX.QUARRY, BX.TAVERN, BX.MINE, BX.MARKET, BX.SMITHY, BX.BREWERY, BX.TEMPLE];
+// the army buildings are built after the shops and need no staff
+const PLAN_ORDER = ORDER.concat([BX.BARRACKS, BX.WATCHTOWER, BX.ARCHERTOWER]);
 
 function wanted(id: number, kd: Kingdom, n: number[], harbor: boolean): boolean {
   const have = n[id];
@@ -70,6 +75,12 @@ function wanted(id: number, kd: Kingdom, n: number[], harbor: boolean): boolean 
       return have < 1 && n[BX.TAVERN] > 0 && kd.farms >= 10 && kd.pop >= 70;
     case BX.TEMPLE:
       return have < 1 && kd.stageDone >= 2 && kd.pop >= 80;
+    case BX.BARRACKS:
+      return have < 1 && kd.stageDone >= 1 && kd.pop >= 40 && (n[BX.MINE] > 0 || kd.iron >= 3);
+    case BX.WATCHTOWER:
+      return have < 2 && n[BX.BARRACKS] > 0 && kd.pop >= 60;
+    case BX.ARCHERTOWER:
+      return have < 2 && n[BX.BARRACKS] > 0 && kd.stageDone >= 2 && kd.pop >= 100;
     default:
       return false;
   }
@@ -116,7 +127,9 @@ function pickLot(w: World, kd: Kingdom, id: number, pm: Record<number, number>):
   if (radii) for (const r of radii) maxR = Math.max(maxR, r);
   const resource = id === BX.SAWMILL || id === BX.QUARRY || id === BX.MINE;
   const R2 = resource ? 24 : radii ? Math.ceil(maxR) + 8 : 10;
-  const anchor = id === BX.WINDMILL || id === BX.GRANARY ? farmCenter(w, kd) : [kd.cx, kd.cy];
+  const tower = id === BX.WATCHTOWER || id === BX.ARCHERTOWER;
+  const gate = kd.gate >= 0 ? [kd.gate % n, Math.floor(kd.gate / n)] : [kd.cx, kd.cy];
+  const anchor = id === BX.WINDMILL || id === BX.GRANARY ? farmCenter(w, kd) : tower ? gate : [kd.cx, kd.cy];
   let best = -1;
   let bestScore = 1e9;
   for (let dy = -R2; dy <= R2; dy++) {
@@ -143,7 +156,7 @@ function pickLot(w: World, kd: Kingdom, id: number, pm: Record<number, number>):
   return best;
 }
 
-function builtCounts(w: World, kd: Kingdom): number[] {
+export function builtCounts(w: World, kd: Kingdom): number[] {
   const out = new Array(25).fill(0);
   for (const p of kd.plan) {
     if (p.st === 2 && p.t >= FIRST && p.t <= LAST && (p.v & 3) === 0 && w.bld[p.y * w.size + p.x] === p.t) out[p.t]++;
@@ -154,7 +167,7 @@ function builtCounts(w: World, kd: Kingdom): number[] {
 function planEconomy(w: World, kd: Kingdom, built: number[], harbor: boolean): void {
   for (const p of kd.plan) if (p.st < 2 && p.t >= FIRST && p.t <= LAST) return;
   const pm = planMap(w, kd);
-  for (const id of ORDER) {
+  for (const id of PLAN_ORDER) {
     if (!wanted(id, kd, built, harbor)) continue;
     const cost = COST[id];
     if (kd.wood < cost[0] || kd.stone < cost[1]) continue;

@@ -1,0 +1,177 @@
+import { KIND, ADULT_AGE, MAX_UNITS } from '../shared/constants';
+import { BX } from '../shared/buildings';
+import { builtCounts } from './industry';
+import { killUnit, releaseJob } from './units';
+import { pushEvent } from './world';
+import type { World } from './world';
+
+// soldier[i] is 1 for a villager who has joined the army. It is not saved, so a loaded game starts with a civilian army.
+export const soldier = new Uint8Array(MAX_UNITS);
+export const warStats = { declared: 0, peace: 0, tribute: 0, kills: 0 };
+
+const wars: Map<number, number> = new Map();
+const siege: Map<number, number> = new Map();
+const calm: Map<number, number> = new Map();
+let current: World | null = null;
+
+const WAR_SEC = 600;
+const CALM_SEC = 360;
+
+function key(a: number, b: number): number {
+  return a < b ? a * 256 + b : b * 256 + a;
+}
+
+export function isSoldier(i: number): boolean {
+  return soldier[i] === 1;
+}
+
+export function atWar(a: number, b: number): boolean {
+  return wars.has(key(a, b));
+}
+
+export function enemiesOf(id: number): number[] {
+  const out: number[] = [];
+  wars.forEach((_t: number, k: number) => {
+    const a = k >> 8;
+    const b = k & 255;
+    if (a === id) out.push(b);
+    else if (b === id) out.push(a);
+  });
+  return out;
+}
+
+function endWar(w: World, a: number, b: number, text: string, kind: string): void {
+  wars.delete(key(a, b));
+  siege.delete(key(a, b));
+  calm.set(key(a, b), w.tick + CALM_SEC * 10);
+  const ka = w.kingdoms[a];
+  pushEvent(w, kind, text, ka.cx, ka.cy, a);
+}
+
+function train(w: World): void {
+  const u = w.units;
+  for (const kd of w.kingdoms) {
+    if (!kd.alive) continue;
+    const built = builtCounts(w, kd);
+    if (built[BX.BARRACKS] === 0 || kd.iron < 1) continue;
+    let have = 0;
+    for (let i = 0; i < u.count; i++) if (u.alive[i] === 1 && soldier[i] === 1 && u.kingdom[i] === kd.id) have++;
+    if (have >= Math.min(24, Math.floor(kd.pop / 8))) continue;
+    const start = w.rng.int(Math.max(1, u.count));
+    for (let k = 0; k < u.count; k++) {
+      const i = (k + start) % u.count;
+      if (u.alive[i] !== 1 || u.kind[i] > KIND.DWARF || u.kingdom[i] !== kd.id || u.sex[i] !== 0 || u.age[i] < ADULT_AGE || soldier[i] === 1) continue;
+      if (u.age[i] > u.maxAge[i] * 0.7 || u.state[i] === 2) continue;
+      releaseJob(w, i);
+      soldier[i] = 1;
+      u.state[i] = 0;
+      u.timer[i] = 0;
+      kd.iron -= 1;
+      break;
+    }
+  }
+}
+
+function towers(w: World): void {
+  const u = w.units;
+  for (const kd of w.kingdoms) {
+    if (!kd.alive) continue;
+    const foes = enemiesOf(kd.id);
+    for (const p of kd.plan) {
+      if ((p.t !== BX.WATCHTOWER && p.t !== BX.ARCHERTOWER) || p.st !== 2 || (p.v & 3) !== 0 || w.bld[p.y * w.size + p.x] !== p.t) continue;
+      const range = p.t === BX.ARCHERTOWER ? 10 : 7;
+      const dmg = p.t === BX.ARCHERTOWER ? 4 : 2;
+      let best = -1;
+      let bd = range * range;
+      for (let j = 0; j < u.count; j++) {
+        if (u.alive[j] !== 1) continue;
+        const kind = u.kind[j];
+        const foe = kind === KIND.WOLF || kind === KIND.BEAR || (kind < 4 && u.kingdom[j] >= 0 && foes.indexOf(u.kingdom[j]) >= 0);
+        if (!foe) continue;
+        const d = (u.x[j] - (p.x + 1)) * (u.x[j] - (p.x + 1)) + (u.y[j] - (p.y + 1)) * (u.y[j] - (p.y + 1));
+        if (d < bd) {
+          bd = d;
+          best = j;
+        }
+      }
+      if (best >= 0) {
+        u.hp[best] -= dmg;
+        if (u.hp[best] <= 0) killUnit(w, best, 'arrow');
+      }
+    }
+  }
+}
+
+export function updateWar(w: World): void {
+  if (current !== w) {
+    current = w;
+    wars.clear();
+    siege.clear();
+    calm.clear();
+    soldier.fill(0);
+  }
+  const u = w.units;
+  const K = w.kingdoms.length;
+  const army: number[] = new Array(K).fill(0);
+  const home: number[] = new Array(K).fill(0);
+  const near: Record<number, number> = {};
+  for (let i = 0; i < u.count; i++) {
+    if (u.alive[i] !== 1 || soldier[i] !== 1 || u.kingdom[i] < 0) continue;
+    const k = u.kingdom[i];
+    army[k]++;
+    const kd = w.kingdoms[k];
+    if (Math.hypot(u.x[i] - kd.cx, u.y[i] - kd.cy) < 14) home[k]++;
+    for (const e of enemiesOf(k)) {
+      const ek = w.kingdoms[e];
+      if (ek && Math.hypot(u.x[i] - ek.cx, u.y[i] - ek.cy) < 8) near[k * 256 + e] = (near[k * 256 + e] || 0) + 1;
+    }
+  }
+  if (w.tick % 100 === 0) train(w);
+  towers(w);
+
+  for (let a = 0; a < K; a++) {
+    const ka = w.kingdoms[a];
+    if (!ka.alive) continue;
+    for (let b = a + 1; b < K; b++) {
+      const kb = w.kingdoms[b];
+      if (!kb.alive) continue;
+      const kk = key(a, b);
+      const started = wars.get(kk);
+      if (started === undefined) {
+        const d = Math.hypot(ka.cx - kb.cx, ka.cy - kb.cy);
+        if (d < 70 && army[a] >= 3 && army[b] >= 3 && w.tick >= (calm.get(kk) || 0) && w.rng.chance(0.004)) {
+          wars.set(kk, w.tick);
+          warStats.declared++;
+          pushEvent(w, 'war', ka.name + ' and ' + kb.name + ' went to war', ka.cx, ka.cy, a);
+        }
+        continue;
+      }
+      // a siege: three or more soldiers at the enemy center and nobody left to defend it
+      for (const pair of [[a, b], [b, a]]) {
+        const att = pair[0];
+        const def = pair[1];
+        if ((near[att * 256 + def] || 0) >= 3 && home[def] === 0) {
+          const s = (siege.get(kk) || 0) + 1;
+          siege.set(kk, s);
+          if (s >= 12) {
+            const win = w.kingdoms[att];
+            const lose = w.kingdoms[def];
+            for (const r of ['food', 'wood', 'stone', 'iron'] as const) {
+              const loot = lose[r] * 0.4;
+              lose[r] -= loot;
+              win[r] += loot;
+            }
+            warStats.tribute++;
+            endWar(w, a, b, lose.name + ' paid tribute to ' + win.name + ' and the war ended', 'peace');
+            break;
+          }
+        }
+      }
+      if (!wars.has(kk)) continue;
+      if (w.tick - started > WAR_SEC * 10 || (army[a] === 0 && army[b] === 0)) {
+        warStats.peace++;
+        endWar(w, a, b, ka.name + ' and ' + kb.name + ' made peace', 'peace');
+      }
+    }
+  }
+}

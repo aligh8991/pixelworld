@@ -3,8 +3,10 @@ import type { World } from './world';
 import { step, applyBrush, buildStats, inspectAt } from './step';
 import { serializeWorld, deserializeWorld } from './serialize';
 import { yearOf } from './world';
-import { TICK_MS, ST } from '../shared/constants';
-import { stageOf, roleOf } from '../shared/look';
+import { TICK_MS, ST, JOB } from '../shared/constants';
+import { stageOf, roleOf, ROLE } from '../shared/look';
+import { isSoldier } from './war';
+import { shopRole } from './units';
 import type { ToWorker, FromWorker, UnitFrame, TileArrays, SaveMeta } from '../shared/protocol';
 
 const ctx: any = self;
@@ -35,6 +37,14 @@ function sendReady(w: World): void {
   w.dirty = [];
   w.dirtyMark.fill(0);
   forceFrame = true;
+}
+
+// soldiers carry weapons, villagers on a shop shift swing the tool of that shop, everyone else follows the job
+function roleFor(w: World, i: number): number {
+  const u = w.units;
+  if (isSoldier(i)) return ROLE.SOLDIER;
+  if (u.job[i] === JOB.WANDER && u.state[i] === ST.WORK && u.target[i] <= -2) return shopRole(w, i);
+  return roleOf(u.job[i], u.state[i]);
 }
 
 function buildUnitFrame(w: World): UnitFrame {
@@ -68,7 +78,7 @@ function buildUnitFrame(w: World): UnitFrame {
     f.sex[k] = u.sex[i];
     f.look[k] = u.look[i];
     f.stage[k] = stageOf(u.kind[i], u.age[i], u.maxAge[i]);
-    f.role[k] = u.kind[i] < 4 ? roleOf(u.job[i], u.state[i]) : 0;
+    f.role[k] = u.kind[i] < 4 ? roleFor(w, i) : 0;
     k++;
   }
   return f;
