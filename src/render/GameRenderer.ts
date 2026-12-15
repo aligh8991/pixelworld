@@ -7,7 +7,7 @@ import { getBubbleCanvas } from './sprites';
 import { UnitAtlas } from './unitAtlas';
 import { unitImage, UNIT_CELL_W, UNIT_CELL_H, NEUTRAL_COLOR } from './art/units';
 import { shipImg, kingdomHex, SHIP_W, SHIP_H, SHIP_AX, SHIP_AY } from './art/ships';
-import { paintChunk, paintOverviewTile, kingdomColors, treeSpriteFor, flagSpotAt, FLAG_SPOT, CHUNK_PX, OV } from './art/chunk';
+import { paintChunk, paintOverviewTile, kingdomColors, treeSpriteFor, flagSpotAt, FLAG_SPOT, LIGHT_KINDS, CHUNK_PX, OV } from './art/chunk';
 import { paintLiquid, LIQ_FRAMES } from './art/terrain';
 import { imgToCanvas } from './art/dom';
 import { hash2 } from './art/color';
@@ -16,6 +16,7 @@ import { plantSprite } from './art/plants';
 import { flagImg, FLAG_KINDS, FLAG_PAD, FLAG_LEVELS, FLAG_PHASES } from './art/flags';
 import { windAt } from './wind';
 import { windTuning } from './windTuning';
+import { newSky, skyAtDay, layerTint, SKY_START } from './sky';
 import { SwayAtlas } from './swayAtlas';
 import { WaterFx, SHIP_FX_STRIDE } from './waterFx';
 import type { Img, Sprite as ArtSprite } from './art/img';
@@ -50,12 +51,27 @@ const LIQ_FRAME_MS = 420;
 const MAX_TREES = 6000;
 const MAX_PLANTS = 2500;
 const MAX_FLAGS = 400;
+const MAX_LIGHTS = 900;
 const MAX_PUFFS = 400;
 const SWAY_ATLAS = 1536;
 // every plant that sways also has this many extra frames each way, for the strong end of the wind slider
 const EXTRA_SWAY = 2;
 // a flag cloth moves on to its next frame this often (ms of wind time)
 const FLAG_FRAME_MS = 190;
+
+// How much of its own color each layer keeps at night (0 = fully darkened by the sky, 1 = not darkened).
+// The ground and the sea must match, or a seam shows where the land layer meets the water.
+const KEEP_OVERVIEW = 0.3;
+const KEEP_WATER_FX = 0.45;
+const KEEP_FLAGS = 0.25;
+const KEEP_UNITS = 0.3;
+const KEEP_SMOKE = 0.2;
+
+// the glow of each kind of light: color, and how bright it gets at night (see LIGHT in art/chunk.ts)
+const LIGHT_COLORS = [[255, 200, 110], [255, 120, 45], [255, 170, 70], [225, 235, 255]];
+const LIGHT_BRIGHT = [0.7, 0.9, 0.85, 0.55];
+// forges and torches flicker more than windows
+const LIGHT_FLICKER = [0.08, 0.2, 0.25, 0.05];
 
 interface PlantGround {
   chance: number;
@@ -97,6 +113,7 @@ export class GameRenderer {
   private treeLayer = new Container();
   private unitLayer = new Container();
   private smokeLayer = new Container();
+  private lightLayer = new Container();
   private bubbleLayer = new Container();
   private tiles: TileArrays | null = null;
   private kmeta = new Int8Array(0);
@@ -105,6 +122,7 @@ export class GameRenderer {
   private chunkTex: (Texture | null)[] = [];
   private chunkCanvas: (HTMLCanvasElement | null)[] = [];
   private chunkSprite: (Sprite | null)[] = [];
+  private chunkLights: (number[] | null)[] = [];
   private chunkDirty: Uint8Array = new Uint8Array(0);
   private chunkSeen: Float64Array = new Float64Array(0);
   private chunkLive: Uint8Array = new Uint8Array(0);
@@ -138,6 +156,7 @@ export class GameRenderer {
   private swayAtlasTex: Texture | null = null;
   private swayFrames = new Map<ArtSprite, Texture[]>();
   private flagTex = new Map<number, Texture>();
+  private lightTex: Texture[] = [];
   private waterFx: WaterFx | null = null;
   // what the water effects need to know about every ship in view this frame (see SHIP_FX_STRIDE in waterFx.ts)
   private shipFx: number[] = [];
@@ -145,10 +164,14 @@ export class GameRenderer {
   // the wind's own clock: it runs at the wind speed setting, so changing the slider never makes the gusts jump
   private windClock = 0;
   private lastWindAt = 0;
+  // the time of day (0-1) and the sky it gives
+  private skyDay = SKY_START;
+  private sky = newSky();
   private smokeTex: Texture | null = null;
   private treeSprites: Sprite[] = [];
   private plantSprites: Sprite[] = [];
   private flagSprites: Sprite[] = [];
+  private lightSprites: Sprite[] = [];
   private smokeSprites: Sprite[] = [];
   private unitSprites: Sprite[] = [];
   private bubbleSprites: Sprite[] = [];
@@ -201,6 +224,8 @@ export class GameRenderer {
     host.appendChild(this.app.canvas);
     this.app.canvas.style.touchAction = 'none';
     this.app.canvas.style.imageRendering = 'pixelated';
+    // lights add their glow to what is under them, and are not tinted by the sky
+    this.lightLayer.blendMode = 'add';
     this.root.addChild(this.overviewLayer);
     this.root.addChild(this.liquidLayer);
     this.root.addChild(this.waterLayer);
@@ -210,6 +235,7 @@ export class GameRenderer {
     this.root.addChild(this.treeLayer);
     this.root.addChild(this.unitLayer);
     this.root.addChild(this.smokeLayer);
+    this.root.addChild(this.lightLayer);
     this.root.addChild(this.bubbleLayer);
     this.app.stage.addChild(this.root);
 
@@ -223,6 +249,7 @@ export class GameRenderer {
     this.swayAtlasTex = Texture.from(this.swayAtlas.canvas);
     this.swayAtlasTex.source.scaleMode = 'nearest';
     this.waterFx = new WaterFx(this.waterLayer, (img) => this.frameTexture(img));
+    for (let k = 0; k < LIGHT_KINDS; k++) this.lightTex.push(this.makeLightTexture(LIGHT_COLORS[k]));
     for (let code = 1; code <= 6; code++) {
       const t = Texture.from(getBubbleCanvas(code));
       t.source.scaleMode = 'nearest';
@@ -252,6 +279,22 @@ export class GameRenderer {
     this.app.ticker.add(() => this.update());
   }
 
+  // a soft round glow, bright in the middle and fading to nothing at the edge
+  private makeLightTexture(rgb: number[]): Texture {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+    const col = rgb[0] + ',' + rgb[1] + ',' + rgb[2];
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(' + col + ',0.95)');
+    g.addColorStop(0.3, 'rgba(' + col + ',0.45)');
+    g.addColorStop(1, 'rgba(' + col + ',0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    return Texture.from(c);
+  }
+
   setTiles(tiles: TileArrays, kmeta: Int8Array): void {
     this.tiles = tiles;
     this.kmeta = kmeta;
@@ -262,6 +305,7 @@ export class GameRenderer {
     this.chunkTex = new Array(total).fill(null);
     this.chunkCanvas = new Array(total).fill(null);
     this.chunkSprite = new Array(total).fill(null);
+    this.chunkLights = new Array(total).fill(null);
     this.chunkDirty = new Uint8Array(total).fill(1);
     this.chunkSeen = new Float64Array(total);
     this.chunkLive = new Uint8Array(total);
@@ -439,6 +483,7 @@ export class GameRenderer {
     this.chunkSprite[i] = null;
     this.chunkTex[i] = null;
     this.chunkCanvas[i] = null;
+    this.chunkLights[i] = null;
     this.chunkDirty[i] = 1;
     this.dropLiquid(i);
     if (this.chunkLive[i] === 1) {
@@ -451,7 +496,9 @@ export class GameRenderer {
     const tiles = this.tiles as TileArrays;
     const cx = i % this.chunksN;
     const cy = Math.floor(i / this.chunksN);
-    paintChunk(this.paintBuf, tiles, cx, cy, this.kmeta);
+    const lights: number[] = [];
+    paintChunk(this.paintBuf, tiles, cx, cy, this.kmeta, lights);
+    this.chunkLights[i] = lights;
     let blank = true;
     for (let k = 0; k < this.paintBuf.length; k++) {
       if (this.paintBuf[k] !== 0) {
@@ -544,6 +591,9 @@ export class GameRenderer {
     const dt = this.lastWindAt > 0 ? Math.min(100, now - this.lastWindAt) : 0;
     this.lastWindAt = now;
     this.windClock += dt * windTuning.speed;
+    // the day advances in real time; a day length of 0 keeps it noon
+    if (windTuning.dayMinutes > 0) this.skyDay = (this.skyDay + dt / (windTuning.dayMinutes * 60000)) % 1;
+    const sky = skyAtDay(windTuning.dayMinutes > 0 ? this.skyDay : 0.5, this.sky);
     const w = this.app.screen.width;
     const h = this.app.screen.height;
     if (Object.keys(this.ptrs).length === 0 && now - this.lastGesture > 250) {
@@ -556,6 +606,18 @@ export class GameRenderer {
     this.camY = Math.max(0, Math.min(span, this.camY));
     this.root.scale.set(this.zoom);
     this.root.position.set(w / 2 - this.camX * this.zoom, h / 2 - this.camY * this.zoom);
+
+    // every layer is lit by the sky on its own: the ground and the sea fully, people, flags and glints keep part of their color
+    const amb = sky.ambient;
+    this.overviewLayer.tint = layerTint(amb, KEEP_OVERVIEW);
+    this.liquidLayer.tint = amb;
+    this.chunkLayer.tint = amb;
+    this.waterLayer.tint = layerTint(amb, KEEP_WATER_FX);
+    this.flowerLayer.tint = amb;
+    this.flagLayer.tint = layerTint(amb, KEEP_FLAGS);
+    this.treeLayer.tint = amb;
+    this.unitLayer.tint = layerTint(amb, KEEP_UNITS);
+    this.smokeLayer.tint = layerTint(amb, KEEP_SMOKE);
 
     // far stage shows only the overview, the middle stage fades the full map art in over it
     const fade = clamp01((this.zoom - FADE_START) / (FADE_END - FADE_START));
@@ -570,6 +632,8 @@ export class GameRenderer {
     this.treeLayer.alpha = fade;
     this.flagLayer.visible = showChunks;
     this.flagLayer.alpha = fade;
+    this.lightLayer.visible = showChunks && sky.night > 0.1;
+    this.lightLayer.alpha = fade;
     // small plants only show once you are close enough to see them
     const plantFade = fade * clamp01((this.zoom - 0.8) / 0.3);
     this.flowerLayer.visible = plantFade > 0;
@@ -628,11 +692,12 @@ export class GameRenderer {
     }
     this.flushOverview(now);
     this.updateUnits(vx0, vy0, vx1, vy1, now);
-    if (showChunks) (this.waterFx as WaterFx).update(tiles, this.kmeta, vx0, vy0, vx1, vy1, this.windClock, now, clamp01((this.zoom - 0.8) / 0.3), this.shipFx, this.shipFxN);
+    if (showChunks) (this.waterFx as WaterFx).update(tiles, this.kmeta, vx0, vy0, vx1, vy1, this.windClock, sky, clamp01((this.zoom - 0.8) / 0.3), this.shipFx, this.shipFxN);
     this.updatePlants(vx0, vy0, vx1, vy1, this.windClock);
     this.updateFlags(vx0, vy0, vx1, vy1, this.windClock);
     this.updateTrees(vx0, vy0, vx1, vy1, this.windClock);
     this.updateSmoke(vx0, vy0, vx1, vy1, now);
+    this.updateLights(vx0, vy0, vx1, vy1, now, sky.night);
     this.flushSway();
   }
 
@@ -806,6 +871,46 @@ export class GameRenderer {
       }
     }
     for (let i = shown; i < this.flagSprites.length; i++) this.flagSprites[i].visible = false;
+  }
+
+  // the glow of lit windows, forges and torches at night; the painter lists where they are for each chunk
+  private updateLights(vx0: number, vy0: number, vx1: number, vy1: number, now: number, night: number): void {
+    let shown = 0;
+    if (this.lightLayer.visible) {
+      const strength = clamp01((night - 0.1) / 0.5);
+      const c0x = Math.max(0, Math.floor(vx0 / CHUNK_PX));
+      const c1x = Math.min(this.chunksN - 1, Math.floor(vx1 / CHUNK_PX));
+      const c0y = Math.max(0, Math.floor(vy0 / CHUNK_PX));
+      const c1y = Math.min(this.chunksN - 1, Math.floor(vy1 / CHUNK_PX));
+      for (let cy = c0y; cy <= c1y; cy++) {
+        for (let cx = c0x; cx <= c1x; cx++) {
+          const list = this.chunkLights[cy * this.chunksN + cx];
+          if (!list) continue;
+          for (let k = 0; k < list.length; k += 4) {
+            const x = list[k];
+            const y = list[k + 1];
+            if (x < vx0 - 40 || x > vx1 + 40 || y < vy0 - 40 || y > vy1 + 40) continue;
+            if (shown >= MAX_LIGHTS) break;
+            const kind = list[k + 3];
+            let s = this.lightSprites[shown];
+            if (!s) {
+              s = new Sprite();
+              s.anchor.set(0.5);
+              this.lightLayer.addChild(s);
+              this.lightSprites[shown] = s;
+            }
+            const flick = 1 - LIGHT_FLICKER[kind] * (0.5 + 0.5 * Math.sin(now / (90 + ((k * 7) % 60)) + x * 0.37 + y * 0.21));
+            s.texture = this.lightTex[kind];
+            s.position.set(x, y);
+            s.scale.set((list[k + 2] * 1.7) / 32);
+            s.alpha = strength * LIGHT_BRIGHT[kind] * flick;
+            s.visible = true;
+            shown++;
+          }
+        }
+      }
+    }
+    for (let i = shown; i < this.lightSprites.length; i++) this.lightSprites[i].visible = false;
   }
 
   // chimney smoke over bigger houses, the brewery, the smithy and the tavern, once you are zoomed in
