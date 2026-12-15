@@ -42,9 +42,9 @@ export function intensity(c: Cloud): number {
   return Math.max(0, Math.min(1, c.age / 60, (c.life - c.age) / 120));
 }
 
-// the radius in tiles of the cloud a brush of this size paints: 7.5, 10 and 15 tiles
+// the radius in tiles of the cloud a brush of this size paints: 12, 16 and 24 tiles
 export function cloudRadius(brush: number): number {
-  return 5 + brush * 2.5;
+  return 8 + brush * 4;
 }
 
 // The player paints weather: a cloud of the same kind already over the spot is kept alive and widened instead of stacking another one.

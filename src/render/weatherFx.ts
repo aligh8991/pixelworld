@@ -7,14 +7,16 @@ const STRIDE = 6;
 const KIND_SNOW = 1;
 const KIND_HEAT = 2;
 // how high a cloud floats over the ground, and how far a raindrop falls, in map pixels
-const CLOUD_HEIGHT = 32;
+const CLOUD_HEIGHT = 36;
 const FALL = 26;
 // the share of a drop's fall after which it has landed and shows a splash
 const LAND = 0.88;
 // how far a falling drop leans toward the way the clouds drift
 const SLANT = 5;
 // a cloud is drawn at this share of the rain area it covers, so the rain falls around the edges of the cloud and not outside it
-const BODY = 0.9;
+const BODY = 0.95;
+// clouds wider than this (in map pixels) use the two biggest puffs in the middle
+const BIG_CLOUD = 190;
 
 // the sizes and seeds of the cloud puffs: small ones for the edges of a cloud, big ones for its middle
 const PUFFS: number[][] = [
@@ -24,6 +26,8 @@ const PUFFS: number[][] = [
   [36, 22, 4],
   [52, 30, 5],
   [64, 38, 6],
+  [92, 54, 7],
+  [124, 70, 8],
 ];
 
 function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void): Texture {
@@ -51,7 +55,7 @@ function mix(a: number, b: number, t: number): number {
 function puffTexture(w: number, h: number, seed: number): Texture {
   const base = h - 3;
   const bumps: number[][] = [];
-  const n = w >= 52 ? 5 : w >= 36 ? 4 : 3;
+  const n = w >= 92 ? 7 : w >= 52 ? 5 : w >= 36 ? 4 : 3;
   for (let i = 0; i < n; i++) {
     const r = h * (0.32 + 0.2 * (((seed * 7 + i * 13) % 5) / 4));
     const cx = w * (0.2 + (0.6 * i) / (n - 1));
@@ -224,8 +228,9 @@ export class WeatherFx {
       // a young or fading cloud is smaller and lighter, and a heavy one is darker
       const spread = 0.55 + 0.45 * Math.min(1, thick * 1.4);
       const alpha = 0.5 + 0.5 * Math.min(1, thick * 1.2);
-      const want = Math.floor((r / TILE) * (r / TILE) * 1.6 * thick);
+      const want = Math.floor((r / TILE) * (r / TILE) * 1.2 * thick);
       const dc = Math.min(perCloud, want);
+      const big = r > BIG_CLOUD ? 2 : 0;
 
       if (kind === KIND_HEAT) {
         const g = this.take(this.glows, this.glowLayer, gl++, 0.5);
@@ -235,8 +240,8 @@ export class WeatherFx {
         g.alpha = (0.5 + 0.1 * Math.sin(now / 700 + id)) * thick;
         const sun = this.take(this.fronts, this.frontLayer, fs++, 0.5);
         sun.texture = this.sunTex;
-        sun.position.set(cx, cy - 58 + Math.round(Math.sin(now / 900 + id)));
-        sun.scale.set(r > 200 ? 3 : 2);
+        sun.position.set(cx, cy - 58 - r * 0.15 + Math.round(Math.sin(now / 900 + id)));
+        sun.scale.set(r > 300 ? 4 : r > 200 ? 3 : 2);
         sun.alpha = alpha;
         for (let j = 0; j < dc; j++) {
           const h = hash2(id * 31 + j, j * 3 + 7) >>> 0;
@@ -264,16 +269,16 @@ export class WeatherFx {
       shadow.alpha = 0.3 * thick;
 
       // the back row sits higher and darker, the front row is lit and overlaps it
-      const nBack = Math.max(4, Math.min(12, Math.round(r / 17)));
+      const nBack = Math.max(4, Math.min(14, Math.round(r / 17)));
       for (let j = 0; j < nBack; j++) {
         const t = (j / (nBack - 1)) * 2 - 1;
         const h = hash2(id * 17 + j * 5, j * 11 + id) >>> 0;
         const jit = ((h & 255) / 255 - 0.5) * r * 0.08;
-        const v = Math.abs(t) < 0.4 ? 5 : Math.abs(t) < 0.75 ? 4 : 2;
+        const v = Math.abs(t) < 0.4 ? 5 + big : Math.abs(t) < 0.75 ? 4 + big : 2 + big;
         const p = this.take(this.backs, this.backLayer, bs++, 1);
-        p.texture = this.puffTex[v - (((h >>> 9) & 1) === 1 && v > 1 ? 1 : 0)];
+        p.texture = this.puffTex[Math.min(PUFFS.length - 1, v - (((h >>> 9) & 1) === 1 ? 1 : 0))];
         const bob = Math.round(Math.sin(now / 1300 + id + j * 1.7));
-        p.position.set(cx + t * r * BODY * 0.8 * spread + jit, baseY - 7 - (1 - t * t) * r * 0.18 + bob);
+        p.position.set(cx + t * r * BODY * 0.8 * spread + jit, baseY - 8 - (1 - t * t) * r * 0.2 + bob);
         p.tint = backTint;
         p.alpha = alpha;
       }
@@ -282,19 +287,19 @@ export class WeatherFx {
         const t = (j / (nFront - 1)) * 2 - 1;
         const h = hash2(id * 23 + j * 3, j * 7 + id * 5) >>> 0;
         const jit = ((h & 255) / 255 - 0.5) * r * 0.08;
-        const v = Math.abs(t) < 0.35 ? 4 + ((h >>> 8) & 1) : Math.abs(t) < 0.7 ? 3 : 1 + ((h >>> 8) & 1);
+        const v = (Math.abs(t) < 0.35 ? 4 + ((h >>> 8) & 1) : Math.abs(t) < 0.7 ? 3 : 1 + ((h >>> 8) & 1)) + big;
         const p = this.take(this.fronts, this.frontLayer, fs++, 1);
-        p.texture = this.puffTex[v];
+        p.texture = this.puffTex[Math.min(PUFFS.length - 1, v)];
         p.scale.set(1);
         const bob = Math.round(Math.sin(now / 1100 + id * 2 + j * 1.3));
-        p.position.set(cx + t * r * BODY * 0.88 * spread + jit, baseY + 3 - (1 - t * t) * r * 0.12 + bob);
+        p.position.set(cx + t * r * BODY * 0.9 * spread + jit, baseY + 3 - (1 - t * t) * r * 0.14 + bob);
         p.tint = frontTint;
         p.alpha = alpha;
       }
 
       for (let j = 0; j < dc; j++) {
         const h = hash2(id * 29 + j, j * 5 + 11) >>> 0;
-        const ox = ((h & 255) / 255 - 0.5) * 2 * r * 0.75 * spread;
+        const ox = ((h & 255) / 255 - 0.5) * 2 * r * 0.8 * spread;
         const oy = (((h >>> 8) & 255) / 255 - 0.5) * 2 * r * 0.45 * spread;
         const gx = cx + ox;
         const gy = cy + oy;
