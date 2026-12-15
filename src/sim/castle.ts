@@ -1,4 +1,5 @@
 import { T, B, SOLID } from '../shared/constants';
+import { touch } from './world';
 import type { Rng } from './rng';
 import type { World, Kingdom, PlanItem } from './world';
 
@@ -106,6 +107,22 @@ export function insideRing(radii: number[], cx: number, cy: number, x: number, y
   return d < r - margin;
 }
 
+// People cannot cut a corner between two wall tiles, so a gate only works on a straight stretch of wall.
+// Returns 1 when the way through runs north-south, 2 when it runs east-west, and 0 for a corner or a wall end.
+export function gateAxis(w: World, ring: Set<number>, idx: number): number {
+  const n = w.size;
+  const x = idx % n;
+  const y = (idx - x) / n;
+  const open = (px: number, py: number): boolean => wallable(w, px, py) && SOLID[w.bld[py * n + px]] === 0;
+  const east = ring.has(idx + 1);
+  const west = ring.has(idx - 1);
+  const north = ring.has(idx - n);
+  const south = ring.has(idx + n);
+  if (east && west && !north && !south) return open(x, y - 1) && open(x, y + 1) ? 1 : 0;
+  if (north && south && !east && !west) return open(x - 1, y) && open(x + 1, y) ? 2 : 0;
+  return 0;
+}
+
 export function pickGate(w: World, radii: number[], cx: number, cy: number, tiles: number[], rng: Rng): number {
   if (tiles.length === 0) return -1;
   let best = -1;
@@ -124,18 +141,77 @@ export function pickGate(w: World, radii: number[], cx: number, cy: number, tile
   const a = (best / RAYS) * Math.PI * 2;
   const gx = cx + Math.cos(a) * radii[best];
   const gy = cy + Math.sin(a) * radii[best];
+  const set = new Set(tiles);
   let gi = tiles[0];
   let gd = 1e9;
+  let fallback = tiles[0];
+  let fd = 1e9;
   for (const idx of tiles) {
     const x = idx % w.size;
     const y = (idx - x) / w.size;
     const d = (x - gx) * (x - gx) + (y - gy) * (y - gy);
-    if (d < gd) {
+    if (d < fd) {
+      fd = d;
+      fallback = idx;
+    }
+    if (d < gd && gateAxis(w, set, idx) > 0) {
       gd = d;
       gi = idx;
     }
   }
-  return gi;
+  return gd < 1e9 ? gi : fallback;
+}
+
+// A gate on a corner seals the whole village. If a kingdom has one, move the gate to the nearest straight stretch of wall.
+export function ensureGate(w: World, kd: Kingdom): void {
+  if (kd.gate < 0 || kd.ring.length === 0) return;
+  const set = new Set(kd.ring);
+  if (gateAxis(w, set, kd.gate) > 0) return;
+  const n = w.size;
+  const gx = kd.gate % n;
+  const gy = (kd.gate - gx) / n;
+  let best = -1;
+  let bd = 1e9;
+  for (const idx of kd.ring) {
+    if (gateAxis(w, set, idx) === 0) continue;
+    const x = idx % n;
+    const y = (idx - x) / n;
+    const d = (x - gx) * (x - gx) + (y - gy) * (y - gy);
+    if (d < bd) {
+      bd = d;
+      best = idx;
+    }
+  }
+  if (best < 0) return;
+  const stone = kd.stage >= 2;
+  const wallType = stone ? B.WALL : B.PALISADE;
+  for (const p of kd.plan) {
+    if (p.x === gx && p.y === gy && p.t === B.GATE) {
+      p.t = wallType;
+      p.v = 0;
+    }
+  }
+  if (w.bld[kd.gate] === B.GATE) {
+    w.bld[kd.gate] = w.bvar[kd.gate] === 1 ? B.WALL : B.PALISADE;
+    w.bvar[kd.gate] = 0;
+  }
+  touch(w, kd.gate);
+  const bx = best % n;
+  const by = (best - bx) / n;
+  const built = w.bld[best];
+  for (const p of kd.plan) {
+    if (p.x === bx && p.y === by && (p.t === B.PALISADE || p.t === B.WALL || p.t === B.GATE)) {
+      p.t = B.GATE;
+      p.v = built === B.WALL || (built === B.NONE && stone) ? 1 : 0;
+      if (built === B.WALL || built === B.PALISADE) p.st = 2;
+    }
+  }
+  if (built === B.WALL || built === B.PALISADE) {
+    w.bld[best] = B.GATE;
+    w.bvar[best] = built === B.WALL ? 1 : 0;
+  }
+  touch(w, best);
+  kd.gate = best;
 }
 
 export function stageTrigger(stage: number, stageDone: number, pop: number, houses: number, wood: number, stone: number, attacked: boolean): number {

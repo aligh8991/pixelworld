@@ -1,6 +1,6 @@
 import { B, T, R, JOB, KIND, KINGDOM_COLORS, POP_BONUS, KIND_PLURAL, ADULT_AGE } from '../shared/constants';
 import { calcPopularity } from './economy';
-import { farmFits, houseFits, insideRing, planMap, planPalisade, planStone, stageTrigger, UPGRADE } from './castle';
+import { ensureGate, farmFits, houseFits, insideRing, planMap, planPalisade, planStone, stageTrigger, UPGRADE } from './castle';
 import { kingdomName } from './names';
 import { claimArea, spawnUnit, killUnit } from './units';
 import { queryNear, touch, pushEvent, tileOf } from './world';
@@ -301,6 +301,7 @@ function addUpgrade(w: World, kd: Kingdom): boolean {
 }
 
 function govern(w: World, kd: Kingdom): void {
+  ensureGate(w, kd);
   let pending = 0;
   let pendingWood = 0;
   let pendingStone = 0;
