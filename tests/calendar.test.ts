@@ -26,14 +26,17 @@ describe('calendar', () => {
     expect(seasonValue(YEAR_TICKS - 1, a)).toBeCloseTo(seasonValue(YEAR_TICKS, a), 2);
   });
 
-  it('averages every effect to exactly 1 over a year, so seasons only change the timing of the economy', () => {
+  it('averages trees and animals to exactly 1 over a year, and crops to a little more to make up for food that spoils', () => {
     const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
-    for (const effect of [CROP_YIELD, BREEDING, TREE_GROWTH]) {
+    for (const effect of [BREEDING, TREE_GROWTH]) {
       expect(mean(effect)).toBeCloseTo(1, 9);
       let sum = 0;
       for (let t = 0; t < YEAR_TICKS; t++) sum += seasonValue(t, effect);
       expect(sum / YEAR_TICKS).toBeCloseTo(1, 2);
     }
+    expect(mean(CROP_YIELD)).toBeGreaterThanOrEqual(1);
+    expect(mean(CROP_YIELD)).toBeLessThan(1.2);
+    expect(Math.min(...CROP_YIELD)).toBeGreaterThanOrEqual(0.75);
     expect(TREE_GROWTH[3]).toBeLessThan(TREE_GROWTH[0]);
     expect(CROP_YIELD[3]).toBeLessThan(CROP_YIELD[1]);
     expect(BLOOM[3]).toBe(0);
