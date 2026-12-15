@@ -26,16 +26,16 @@ describe('calendar', () => {
     expect(seasonValue(YEAR_TICKS - 1, a)).toBeCloseTo(seasonValue(YEAR_TICKS, a), 2);
   });
 
-  it('keeps the yearly average of every effect close to 1 so seasons do not break the economy', () => {
+  it('averages every effect to exactly 1 over a year, so seasons only change the timing of the economy', () => {
     const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
-    expect(mean(CROP_YIELD)).toBeGreaterThan(0.9);
-    expect(mean(CROP_YIELD)).toBeLessThan(1.05);
-    expect(mean(BREEDING)).toBeGreaterThan(0.85);
-    expect(mean(BREEDING)).toBeLessThan(1.1);
-    let sum = 0;
-    for (let t = 0; t < YEAR_TICKS; t++) sum += seasonValue(t, CROP_YIELD);
-    expect(sum / YEAR_TICKS).toBeCloseTo(mean(CROP_YIELD), 2);
+    for (const effect of [CROP_YIELD, BREEDING, TREE_GROWTH]) {
+      expect(mean(effect)).toBeCloseTo(1, 9);
+      let sum = 0;
+      for (let t = 0; t < YEAR_TICKS; t++) sum += seasonValue(t, effect);
+      expect(sum / YEAR_TICKS).toBeCloseTo(1, 2);
+    }
     expect(TREE_GROWTH[3]).toBeLessThan(TREE_GROWTH[0]);
+    expect(CROP_YIELD[3]).toBeLessThan(CROP_YIELD[1]);
     expect(BLOOM[3]).toBe(0);
   });
 

@@ -145,7 +145,8 @@ describe('kingdom simulation', () => {
     }
     expect(sx).toBeGreaterThan(0);
     applyBrush(w, { kind: 'spawn', unit: KIND.HUMAN }, sx + 0.5, sy + 0.5, 3);
-    for (let t = 0; t < 9000; t++) step(w);
+    // long enough for a few full years of seasons: winters slow a village down, and the palisade still has to finish
+    for (let t = 0; t < 14000; t++) step(w);
     expect(w.kingdoms.length).toBeGreaterThan(0);
     const k = w.kingdoms[0];
     expect(k.alive).toBe(true);

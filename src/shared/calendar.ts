@@ -28,11 +28,11 @@ export function seasonValue(tick: number, anchors: number[]): number {
   return from + (to - from) * f;
 }
 
-// What the seasons do to the world (spring, summer, autumn, winter). Over a whole year each stays close to 1, so a kingdom
-// that plans for the cold months does about as well as before.
-export const TREE_GROWTH = [1.6, 1, 0.5, 0.1];
-export const CROP_YIELD = [0.9, 1.2, 1.4, 0.4];
-export const BREEDING = [2, 1.2, 0.5, 0.1];
+// What the seasons do to the world (spring, summer, autumn, winter). Over a whole year each averages exactly 1, so a kingdom
+// does as well in a year as it did before seasons; only the timing changes.
+export const TREE_GROWTH = [1.6, 1.2, 0.8, 0.4];
+export const CROP_YIELD = [1, 1.2, 1.2, 0.6];
+export const BREEDING = [1.6, 1.2, 0.8, 0.4];
 // how many flowers and grass tufts show
 export const BLOOM = [1, 1, 0.45, 0];
 
