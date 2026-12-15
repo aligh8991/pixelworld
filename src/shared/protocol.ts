@@ -100,7 +100,8 @@ export type Brush =
   | { kind: 'terrain'; terrain: number }
   | { kind: 'tree' }
   | { kind: 'spawn'; unit: number }
-  | { kind: 'erase' };
+  | { kind: 'erase' }
+  | { kind: 'wreck' };
 
 export type ToWorker =
   | { type: 'init'; seed: number; size: number; style: TerrainStyle }

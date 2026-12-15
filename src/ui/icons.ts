@@ -51,6 +51,22 @@ export function smiteIcon(): string {
   });
 }
 
+// a broken wall with a red crack: knocks buildings down
+export function wreckIcon(): string {
+  return drawIcon('wreck', (ctx) => {
+    ctx.fillStyle = '#2a1f2d';
+    ctx.fillRect(1, 1, 10, 10);
+    ctx.fillStyle = '#a58b6b';
+    ctx.fillRect(2, 7, 8, 3);
+    ctx.fillStyle = '#d8d0c0';
+    ctx.fillRect(2, 5, 3, 2);
+    ctx.fillRect(7, 4, 3, 3);
+    ctx.fillStyle = '#d9473f';
+    ctx.fillRect(5, 2, 2, 3);
+    ctx.fillRect(4, 3, 4, 1);
+  });
+}
+
 export function handIcon(): string {
   return drawIcon('hand', (ctx) => {
     ctx.fillStyle = '#2a1f2d';

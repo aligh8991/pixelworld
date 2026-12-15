@@ -7,7 +7,7 @@ import { SimClient } from './SimClient';
 import { putSave } from '../save/storage';
 import { resolutionCap, saveSettings } from '../save/settings';
 import type { Settings } from '../save/settings';
-import { terrainIcon, treeIcon, unitIcon, smiteIcon, handIcon } from './icons';
+import { terrainIcon, treeIcon, unitIcon, smiteIcon, wreckIcon, handIcon } from './icons';
 import { KingdomList, HistoryLog, SettingsPanel } from './Panels';
 
 export type StartConfig = { mode: 'new'; seed: number; size: number; style: TerrainStyle } | { mode: 'load'; data: SaveData };
@@ -31,13 +31,14 @@ function buildTools(): Record<Cat, Tool[]> {
   terrain.push({ id: 'tree', label: 'Tree', icon: treeIcon(), brush: { kind: 'tree' } });
   const life: Tool[] = [0, 1, 2, 3, 4, 5, 6].map((k) => ({ id: 'k' + k, label: KIND_NAMES[k], icon: unitIcon(k), brush: { kind: 'spawn', unit: k } as Brush }));
   life.push({ id: 'erase', label: 'Smite', icon: smiteIcon(), brush: { kind: 'erase' } });
+  life.push({ id: 'wreck', label: 'Wreck', icon: wreckIcon(), brush: { kind: 'wreck' } });
   return { god: [{ id: 'inspect', label: 'Inspect', icon: handIcon(), brush: null }], terrain, life };
 }
 
 const SPEEDS = [0, 1, 2, 5, 10];
 const SPEED_LABEL = ['II', '1x', '2x', '5x', '10x'];
 const BRUSH_SIZES = [1, 2, 4];
-const TOAST_KINDS = ['found', 'fall', 'starve', 'stage', 'predator'];
+const TOAST_KINDS = ['found', 'fall', 'starve', 'stage', 'predator', 'war', 'peace'];
 
 interface Toast {
   id: number;

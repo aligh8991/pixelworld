@@ -40,7 +40,7 @@ describe('rebuilding', () => {
     for (let t = 0; t < 14000; t++) step(w);
     const had = Array.from(w.bld);
     expect(buildingTiles(w)).toBeGreaterThan(80);
-    applyBrush(w, { kind: 'erase' }, 52.5, 48.5, 7);
+    applyBrush(w, { kind: 'wreck' }, 52.5, 48.5, 7);
     const lost: number[] = [];
     for (let i = 0; i < had.length; i++) if (had[i] !== B.NONE && w.bld[i] === B.NONE) lost.push(i);
     expect(lost.length).toBeGreaterThan(10);

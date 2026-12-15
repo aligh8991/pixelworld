@@ -119,6 +119,11 @@ function drawTool(img: Img, role: number, pose: number, hx: number, hy: number):
       setPx(img, ex + i, ey - 1, i === 1 ? METAL[0] : METAL[1]);
       setPx(img, ex + i, ey - 2, METAL[2]);
     }
+  } else if (role === ROLE.SOLDIER) {
+    // a spear point on top of the shaft
+    setPx(img, ex, ey - 1, METAL[2]);
+    setPx(img, ex, ey - 2, METAL[1]);
+    setPx(img, ex, ey - 3, METAL[0]);
   }
 }
 
@@ -343,6 +348,41 @@ function humanoid(s: UnitSpec): Img {
         const y = hy0 + b.headH - 2 + j;
         const w = Math.max(1, b.headW - 2 + (j === 0 ? 0 : -j + 1));
         for (let k = 0; k < w; k++) setPx(img, hx0 + Math.floor((b.headW - w) / 2) + k, y, k === 0 ? hair[2] : k === w - 1 ? hair[0] : hair[1]);
+      }
+    }
+  }
+
+  // soldiers: a metal helmet with a crest of the race, a breastplate and a shield in the kingdom color
+  if (s.role === ROLE.SOLDIER && !child) {
+    for (let x = hx0; x <= hxr; x++) {
+      const m = METAL[x === hx0 ? 2 : x === hxr ? 0 : 1];
+      if ((x !== hx0 && x !== hxr) || b.headW < 5) setPx(img, x, hy0, m);
+      setPx(img, x, hy0 + 1, m);
+    }
+    setPx(img, midX, hy0 + 2, METAL[0]);
+    if (kind === KIND.HUMAN) {
+      setPx(img, midX, hy0 - 1, cloth[2]);
+    } else if (kind === KIND.ELF) {
+      setPx(img, midX, hy0 - 1, hexc('#79c34f'));
+      setPx(img, midX + 1, hy0 - 2, hexc('#79c34f'));
+    } else if (kind === KIND.ORC) {
+      setPx(img, hx0 - 1, hy0 - 1, WHITE);
+      setPx(img, hx0 - 2, hy0 - 2, WHITE);
+      setPx(img, hxr + 1, hy0 - 1, WHITE);
+      setPx(img, hxr + 2, hy0 - 2, WHITE);
+    } else {
+      setPx(img, midX, hy0 - 1, METAL[2]);
+    }
+    for (let x = tl; x <= tr; x++) {
+      const m = METAL[x === tl ? 2 : x === tr ? 0 : 1];
+      setPx(img, x, yt, m);
+      setPx(img, x, yt + 1, m);
+    }
+    setPx(img, CX, yt + 1, cloth[2]);
+    for (let j = 0; j < 4; j++) {
+      for (let i = 0; i < 3; i++) {
+        const border = i === 0 || i === 2 || j === 0 || j === 3;
+        setPx(img, lx - 2 + i, yt + j, border ? METAL[1] : cloth[2]);
       }
     }
   }
