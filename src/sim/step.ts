@@ -5,7 +5,7 @@ import { updatePorts, updateBoat } from './ports';
 import { updateIndustry } from './industry';
 import { updateWar, isSoldier } from './war';
 import { wreck } from './rebuild';
-import { updateWeather, summonRain, clearWeather } from './weather';
+import { updateWeather, summonWeather, clearWeather, WEATHER_KIND } from './weather';
 import { rebuildGrid, touch, yearOf, queryNear, tileOf, countKind } from './world';
 import type { World } from './world';
 import type { Brush, InspectInfo, Stats, KingdomInfo } from '../shared/protocol';
@@ -100,8 +100,8 @@ export function applyBrush(w: World, brush: Brush, x: number, y: number, radius:
     return;
   }
   if (brush.kind === 'weather') {
-    if (brush.what === 'rain') summonRain(w, x, y, radius);
-    else clearWeather(w, x, y, radius);
+    if (brush.what === 'clear') clearWeather(w, x, y, radius);
+    else summonWeather(w, WEATHER_KIND[brush.what], x, y, radius);
     return;
   }
   const r = Math.max(0.5, radius);

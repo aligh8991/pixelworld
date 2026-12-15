@@ -87,14 +87,15 @@ function buildUnitFrame(w: World): UnitFrame {
 
 function buildClouds(w: World): Float32Array {
   const list = cloudsOf(w);
-  const a = new Float32Array(list.length * 5);
+  const a = new Float32Array(list.length * 6);
   for (let i = 0; i < list.length; i++) {
     const c = list[i];
-    a[i * 5] = c.x;
-    a[i * 5 + 1] = c.y;
-    a[i * 5 + 2] = c.r;
-    a[i * 5 + 3] = intensity(c);
-    a[i * 5 + 4] = c.id;
+    a[i * 6] = c.x;
+    a[i * 6 + 1] = c.y;
+    a[i * 6 + 2] = c.r;
+    a[i * 6 + 3] = intensity(c);
+    a[i * 6 + 4] = c.id;
+    a[i * 6 + 5] = c.kind;
   }
   return a;
 }
