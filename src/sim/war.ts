@@ -2,13 +2,13 @@ import { KIND, ADULT_AGE, MAX_UNITS } from '../shared/constants';
 import { BX } from '../shared/buildings';
 import { builtCounts } from './industry';
 import { killUnit, releaseJob } from './units';
-import { pushEvent } from './world';
+import { pushEvent, touch } from './world';
 import { wreck } from './rebuild';
 import type { World } from './world';
 
 // soldier[i] is 1 for a villager who has joined the army. It is not saved, so a loaded game starts with a civilian army.
 export const soldier = new Uint8Array(MAX_UNITS);
-export const warStats = { declared: 0, peace: 0, tribute: 0, kills: 0, wrecked: 0 };
+export const warStats = { declared: 0, peace: 0, tribute: 0, kills: 0, wrecked: 0, captured: 0 };
 
 const wars: Map<number, number> = new Map();
 const siege: Map<number, number> = new Map();
@@ -47,6 +47,40 @@ function endWar(w: World, a: number, b: number, text: string, kind: string): voi
   calm.set(key(a, b), w.tick + CALM_SEC * 10);
   const ka = w.kingdoms[a];
   pushEvent(w, kind, text, ka.cx, ka.cy, a);
+}
+
+// The winner takes the outer land of the loser on its side, except ground close to a building.
+function takeLand(w: World, win: number, lose: number): number {
+  const n = w.size;
+  const a = w.kingdoms[win];
+  const b = w.kingdoms[lose];
+  const dx = a.cx - b.cx;
+  const dy = a.cy - b.cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1) return 0;
+  const taken: number[] = [];
+  for (let y = Math.max(0, b.cy - 24); y <= Math.min(n - 1, b.cy + 24); y++) {
+    for (let x = Math.max(0, b.cx - 24); x <= Math.min(n - 1, b.cx + 24); x++) {
+      const idx = y * n + x;
+      if (w.owner[idx] !== lose) continue;
+      const d = Math.hypot(x - b.cx, y - b.cy);
+      if (d < 11 || ((x - b.cx) * dx + (y - b.cy) * dy) / (d * dist) < 0.3) continue;
+      let near = false;
+      for (let j = -2; j <= 2 && !near; j++) {
+        for (let i = -2; i <= 2 && !near; i++) {
+          const xx = x + i;
+          const yy = y + j;
+          if (xx >= 0 && yy >= 0 && xx < n && yy < n && w.bld[yy * n + xx] !== 0 && w.owner[yy * n + xx] === lose) near = true;
+        }
+      }
+      if (!near) taken.push(idx);
+    }
+  }
+  for (const idx of taken) {
+    w.owner[idx] = win;
+    touch(w, idx);
+  }
+  return taken.length;
 }
 
 function train(w: World): void {
@@ -191,7 +225,9 @@ export function updateWar(w: World): void {
               win[r] += loot;
             }
             warStats.tribute++;
-            endWar(w, a, b, lose.name + ' paid tribute to ' + win.name + ' and the war ended', 'peace');
+            const land = takeLand(w, att, def);
+            warStats.captured += land;
+            endWar(w, a, b, lose.name + ' paid tribute to ' + win.name + ' and the war ended' + (land > 0 ? ', giving up ' + land + ' tiles of land' : ''), 'peace');
             break;
           }
         }

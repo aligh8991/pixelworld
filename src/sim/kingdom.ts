@@ -101,7 +101,7 @@ export function findSettleSite(w: World, cx: number, cy: number, race: number): 
       if (w.owner[idx] >= 0 || w.bld[idx] !== B.NONE) continue;
       let far = true;
       for (const k of w.kingdoms) {
-        if (k.alive && Math.hypot(k.cx - x, k.cy - y) < 18) far = false;
+        if (k.alive && Math.hypot(k.cx - x, k.cy - y) < 34) far = false;
       }
       if (!far) continue;
       const s = siteScore(w, x, y, race) - Math.hypot(dx, dy) * 0.3;
@@ -365,8 +365,63 @@ function fall(w: World, kd: Kingdom): void {
   pushEvent(w, 'fall', 'The kingdom of ' + kd.name + ' has fallen', kd.cx, kd.cy, kd.id);
 }
 
+// Wall pieces that an older version left standing on land of a neighbour (they are mostly surrounded by that neighbour's land) are taken down.
+export function healBorders(w: World): void {
+  const n = w.size;
+  for (const kd of w.kingdoms) {
+    if (!kd.alive) continue;
+    for (const idx of kd.ring) {
+      const b = w.bld[idx];
+      if ((b !== B.PALISADE && b !== B.WALL) || w.owner[idx] !== kd.id) continue;
+      const x = idx % n;
+      const y = (idx - x) / n;
+      const count: Record<number, number> = {};
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if ((dx === 0 && dy === 0) || x + dx < 0 || y + dy < 0 || x + dx >= n || y + dy >= n) continue;
+          const o = w.owner[(y + dy) * n + x + dx];
+          if (o >= 0 && o !== kd.id) count[o] = (count[o] || 0) + 1;
+        }
+      }
+      let foe = -1;
+      let best = 0;
+      for (const k of Object.keys(count)) {
+        if (count[+k] > best) {
+          best = count[+k];
+          foe = +k;
+        }
+      }
+      if (foe < 0 || best < 5) continue;
+      w.bld[idx] = B.NONE;
+      w.bvar[idx] = 0;
+      w.owner[idx] = foe;
+      touch(w, idx);
+      for (const p of kd.plan) if (p.x === x && p.y === y && p.st === 2 && (p.t === B.PALISADE || p.t === B.WALL)) p.st = 3;
+    }
+  }
+}
+
+// Plans on land that now belongs to another kingdom are dropped, so a kingdom never builds on its neighbour's ground.
+function dropForeignPlans(w: World): void {
+  for (const kd of w.kingdoms) {
+    if (!kd.alive) continue;
+    for (const it of kd.plan) {
+      if (it.st > 1) continue;
+      const o = w.owner[it.y * w.size + it.x];
+      if (o < 0 || o === kd.id) continue;
+      if (it.st === 1) {
+        kd.wood += it.w;
+        kd.stone += it.s;
+      }
+      it.st = 3;
+    }
+  }
+}
+
 export function updateKingdoms(w: World): void {
   const u = w.units;
+  if (w.tick % 600 === 0) healBorders(w);
+  dropForeignPlans(w);
   const pops: number[] = new Array(w.kingdoms.length).fill(0);
   const men: number[] = new Array(w.kingdoms.length).fill(0);
   let totalPersons = 0;
