@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { T, R, B, CHUNK, TILE } from '../src/shared/constants';
-import { paintChunk, CHUNK_PX, OV, paintOverviewTile, kingdomColors } from '../src/render/art/chunk';
+import { paintChunk, treeSpriteFor, CHUNK_PX, OV, paintOverviewTile, kingdomColors } from '../src/render/art/chunk';
+import { paintLiquid, LIQ_FRAMES } from '../src/render/art/terrain';
 import { treeSprite, pineSprite, peakSprite, houseSprite, wallSprite, gateSprite, keepSprite, boulderSprite } from '../src/render/art/objects';
 import { cr, cg, cb, ca } from '../src/render/art/color';
 import type { Img, Sprite } from '../src/render/art/img';
@@ -12,6 +13,12 @@ function view(size: number, fill: number) {
 
 function luma(c: number): number {
   return 0.3 * cr(c) + 0.59 * cg(c) + 0.11 * cb(c);
+}
+
+function seaFrames(): Uint32Array[] {
+  const out: Uint32Array[] = [];
+  for (let k = 0; k < LIQ_FRAMES; k++) out.push(new Uint32Array((CHUNK_PX / 2) * (CHUNK_PX / 2)));
+  return out;
 }
 
 function bounds(img: Img) {
@@ -67,14 +74,29 @@ describe('terrain painting', () => {
     expect(Object.keys(seen).length).toBeGreaterThanOrEqual(5);
   });
 
-  it('draws foam where water meets land', () => {
+  it('draws foam where water meets land, in every frame of the sea layer', () => {
     const v = view(32, T.OCEAN);
     for (let y = 0; y < 32; y++) for (let x = 16; x < 32; x++) v.type[y * 32 + x] = T.GRASS;
-    const a = new Uint32Array(CHUNK_PX * CHUNK_PX);
-    paintChunk(a, v, 0, 0, new Int8Array(0));
-    let bright = 0;
-    for (let i = 0; i < a.length; i++) if (luma(a[i]) > 225) bright++;
-    expect(bright).toBeGreaterThan(100);
+    const frames = seaFrames();
+    expect(paintLiquid(v, 0, 0, frames)).toBe(true);
+    for (let k = 0; k < LIQ_FRAMES; k++) {
+      let bright = 0;
+      for (let i = 0; i < frames[k].length; i++) if (luma(frames[k][i]) > 225) bright++;
+      expect(bright).toBeGreaterThan(40);
+    }
+  });
+
+  it('animates the sea between frames and leaves the land layer see-through over water', () => {
+    const sea = view(32, T.OCEAN);
+    const frames = seaFrames();
+    expect(paintLiquid(sea, 0, 0, frames)).toBe(true);
+    let diff = 0;
+    for (let i = 0; i < frames[0].length; i++) if (frames[0][i] !== frames[1][i]) diff++;
+    expect(diff).toBeGreaterThan(500);
+    const land = new Uint32Array(CHUNK_PX * CHUNK_PX);
+    paintChunk(land, sea, 0, 0, new Int8Array(0));
+    for (let i = 0; i < land.length; i++) expect(land[i]).toBe(0);
+    expect(paintLiquid(view(32, T.GRASS), 0, 0, seaFrames())).toBe(false);
   });
 
   it('tints and outlines kingdom territory', () => {
@@ -89,7 +111,7 @@ describe('terrain painting', () => {
     expect(diff).toBeGreaterThan(3000);
   });
 
-  it('lets a tree overhang into the neighbouring chunk', () => {
+  it('leaves trees out of the chunk: they are drawn as separate swaying sprites', () => {
     const v = view(64, T.GRASS);
     const a = new Uint32Array(CHUNK_PX * CHUNK_PX);
     const b = new Uint32Array(CHUNK_PX * CHUNK_PX);
@@ -98,7 +120,10 @@ describe('terrain painting', () => {
     paintChunk(b, v, 1, 0, new Int8Array(0));
     let diff = 0;
     for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff++;
-    expect(diff).toBeGreaterThan(20);
+    expect(diff).toBe(0);
+    const tree = bounds(treeSpriteFor(T.GRASS, 3).img);
+    expect(tree.w).toBeGreaterThanOrEqual(22);
+    expect(bounds(treeSpriteFor(T.SNOW, 3).img).w).toBeGreaterThan(20);
   });
 
   it('paints an overview tile at OV x OV pixels', () => {
