@@ -14,6 +14,7 @@ import { hash2 } from './art/color';
 import { swayOf, swayedImg, SWAY_PAD } from './art/sway';
 import { plantSprite } from './art/plants';
 import { windAt } from './wind';
+import { windTuning } from './windTuning';
 import { SwayAtlas } from './swayAtlas';
 import type { Img, Sprite as ArtSprite } from './art/img';
 
@@ -47,7 +48,9 @@ const LIQ_FRAME_MS = 420;
 const MAX_TREES = 6000;
 const MAX_PLANTS = 2500;
 const MAX_PUFFS = 400;
-const SWAY_ATLAS = 1024;
+const SWAY_ATLAS = 1536;
+// every plant that sways also has this many extra frames each way, for the strong end of the wind slider
+const EXTRA_SWAY = 2;
 
 interface PlantGround {
   chance: number;
@@ -127,6 +130,9 @@ export class GameRenderer {
   private swayAtlas: SwayAtlas | null = null;
   private swayAtlasTex: Texture | null = null;
   private swayFrames = new Map<ArtSprite, Texture[]>();
+  // the wind's own clock: it runs at the wind speed setting, so changing the slider never makes the gusts jump
+  private windClock = 0;
+  private lastWindAt = 0;
   private smokeTex: Texture | null = null;
   private treeSprites: Sprite[] = [];
   private plantSprites: Sprite[] = [];
@@ -519,6 +525,9 @@ export class GameRenderer {
     const tiles = this.tiles;
     if (!tiles) return;
     const now = performance.now();
+    const dt = this.lastWindAt > 0 ? Math.min(100, now - this.lastWindAt) : 0;
+    this.lastWindAt = now;
+    this.windClock += dt * windTuning.speed;
     const w = this.app.screen.width;
     const h = this.app.screen.height;
     if (Object.keys(this.ptrs).length === 0 && now - this.lastGesture > 250) {
@@ -599,8 +608,8 @@ export class GameRenderer {
     }
     this.flushOverview(now);
     this.updateUnits(vx0, vy0, vx1, vy1, now);
-    this.updatePlants(vx0, vy0, vx1, vy1, now);
-    this.updateTrees(vx0, vy0, vx1, vy1, now);
+    this.updatePlants(vx0, vy0, vx1, vy1, this.windClock);
+    this.updateTrees(vx0, vy0, vx1, vy1, this.windClock);
     this.updateSmoke(vx0, vy0, vx1, vy1, now);
     this.flushSway();
   }
@@ -637,8 +646,9 @@ export class GameRenderer {
     let frames = this.swayFrames.get(art);
     if (frames) return frames;
     const n = swayOf(art);
+    const m = n === 0 ? 0 : n + EXTRA_SWAY;
     frames = [];
-    for (let f = -n; f <= n; f++) frames.push(this.frameTexture(swayedImg(art, f)));
+    for (let f = -m; f <= m; f++) frames.push(this.frameTexture(swayedImg(art, f)));
     this.swayFrames.set(art, frames);
     return frames;
   }
@@ -651,12 +661,12 @@ export class GameRenderer {
     }
   }
 
-  // puts a plant sprite on screen, leaning with the wind where it stands
-  private placePlant(s: Sprite, art: ArtSprite, px: number, py: number, now: number): void {
+  // puts a plant sprite on screen, leaning with the wind where it stands; the strength slider scales how far it leans
+  private placePlant(s: Sprite, art: ArtSprite, px: number, py: number, wind: number): void {
     const frames = this.framesFor(art);
-    const n = (frames.length - 1) / 2;
-    const lean = windAt(px, py, now);
-    const fi = Math.max(-n, Math.min(n, Math.round(lean * n))) + n;
+    const m = (frames.length - 1) / 2;
+    const lean = windAt(px, py, wind) * windTuning.strength * swayOf(art);
+    const fi = Math.max(-m, Math.min(m, Math.round(lean))) + m;
     s.texture = frames[fi];
     s.anchor.set((art.ax + SWAY_PAD) / (art.img.w + SWAY_PAD * 2), art.ay / art.img.h);
     s.position.set(px, py);
@@ -664,7 +674,7 @@ export class GameRenderer {
   }
 
   // every tree is its own sprite, so it can sway a little in the wind
-  private updateTrees(vx0: number, vy0: number, vx1: number, vy1: number, now: number): void {
+  private updateTrees(vx0: number, vy0: number, vx1: number, vy1: number, wind: number): void {
     const t = this.tiles as TileArrays;
     const n = t.size;
     let shown = 0;
@@ -686,7 +696,7 @@ export class GameRenderer {
             this.treeLayer.addChild(s);
             this.treeSprites[shown] = s;
           }
-          this.placePlant(s, art, x * TILE + 8 + ((h % 9) - 4), y * TILE + 14 + (((h >> 4) % 7) - 3), now);
+          this.placePlant(s, art, x * TILE + 8 + ((h % 9) - 4), y * TILE + 14 + (((h >> 4) % 7) - 3), wind);
           shown++;
         }
       }
@@ -695,7 +705,7 @@ export class GameRenderer {
   }
 
   // flowers and tufts of grass on free ground, swaying with the same wind as the trees
-  private updatePlants(vx0: number, vy0: number, vx1: number, vy1: number, now: number): void {
+  private updatePlants(vx0: number, vy0: number, vx1: number, vy1: number, wind: number): void {
     const t = this.tiles as TileArrays;
     const n = t.size;
     let shown = 0;
@@ -720,7 +730,7 @@ export class GameRenderer {
             this.flowerLayer.addChild(s);
             this.plantSprites[shown] = s;
           }
-          this.placePlant(s, art, x * TILE + 2 + ((h >>> 16) % 12), y * TILE + 6 + ((h >>> 20) % 9), now);
+          this.placePlant(s, art, x * TILE + 2 + ((h >>> 16) % 12), y * TILE + 6 + ((h >>> 20) % 9), wind);
           shown++;
         }
       }
