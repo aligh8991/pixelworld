@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { T, KIND, KIND_NAMES, TERRAIN_NAMES, TILE, KINGDOM_COLORS } from '../shared/constants';
+import { T, KIND_NAMES, TERRAIN_NAMES, TILE, KINGDOM_COLORS } from '../shared/constants';
 import type { TerrainStyle } from '../shared/constants';
 import type { Brush, FromWorker, GameEvent, InspectInfo, SaveData, Stats } from '../shared/protocol';
 import { GameRenderer } from '../render/GameRenderer';
+import { setWindTuning } from '../render/windTuning';
+import { periodOf } from '../render/sky';
 import { SimClient } from './SimClient';
 import { putSave } from '../save/storage';
 import { resolutionCap, saveSettings } from '../save/settings';
-import type { Settings } from '../save/settings';
-import { terrainIcon, treeIcon, unitIcon, smiteIcon, wreckIcon, handIcon } from './icons';
+import type { Settings, TimeMode } from '../save/settings';
+import { terrainIcon, treeIcon, unitIcon, smiteIcon, wreckIcon, handIcon, menuIcon, pauseIcon, playIcon, sunIcon, moonIcon, autoIcon, lockIcon } from './icons';
 import { KingdomList, HistoryLog, SettingsPanel } from './Panels';
+import { Section } from './kit';
 
 export type StartConfig = { mode: 'new'; seed: number; size: number; style: TerrainStyle } | { mode: 'load'; data: SaveData };
 
@@ -35,10 +38,17 @@ function buildTools(): Record<Cat, Tool[]> {
   return { god: [{ id: 'inspect', label: 'Inspect', icon: handIcon(), brush: null }], terrain, life };
 }
 
-const SPEEDS = [0, 1, 2, 5, 10];
-const SPEED_LABEL = ['II', '1x', '2x', '5x', '10x'];
+// the game speeds you can step through; pause is its own button
+const RUN_SPEEDS = [1, 2, 5, 10];
 const BRUSH_SIZES = [1, 2, 4];
+const BRUSH_DOT = [8, 16, 28];
+const BRUSH_NAME = ['Small', 'Medium', 'Large'];
 const TOAST_KINDS = ['found', 'fall', 'starve', 'stage', 'predator', 'war', 'peace'];
+const CAT_LABEL: Record<Cat, string> = { god: 'God', terrain: 'Terrain', life: 'Life' };
+const MENU_TABS = ['main', 'kingdoms', 'history', 'save', 'settings'];
+const MENU_LABEL: Record<string, string> = { main: 'Menu', kingdoms: 'Realms', history: 'History', save: 'Save', settings: 'Settings' };
+const TIME_NEXT: Record<TimeMode, TimeMode> = { auto: 'day', day: 'night', night: 'auto' };
+const TIME_NAME: Record<TimeMode, string> = { auto: 'Auto', day: 'Always day', night: 'Always night' };
 
 interface Toast {
   id: number;
@@ -60,13 +70,17 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   const [cat, setCat] = useState<Cat>('god');
   const [toolId, setToolId] = useState('inspect');
   const [size, setSize] = useState(1);
-  const [speed, setSpeed] = useState(1);
+  const [runIdx, setRunIdx] = useState(0);
+  const [paused, setPaused] = useState(false);
   const [stats, setStats] = useState<Stats | null>(null);
   const [year, setYear] = useState(0);
+  const [period, setPeriod] = useState('');
+  const [hudNote, setHudNote] = useState('');
   const [log, setLog] = useState<GameEvent[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [info, setInfo] = useState<InspectInfo | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
+  const [confirmQuit, setConfirmQuit] = useState(false);
   const [note, setNote] = useState('');
   const [ready, setReady] = useState(false);
   const [localSettings, setLocalSettings] = useState(settings);
@@ -74,6 +88,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   const toolRef = useRef<Tool>(tools.god[0]);
   const sizeRef = useRef(1);
   const toastId = useRef(1);
+  const hudTimer = useRef(0);
   const pendingSlot = useRef<string>('auto');
 
   const post = useCallback((m: Parameters<SimClient['post']>[0]) => sim.current?.post(m), []);
@@ -155,6 +170,15 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     };
   }, []);
 
+  // the time of day on the top bar follows the sky on the map
+  useEffect(() => {
+    const id = setInterval(() => {
+      const r = rend.current;
+      if (r) setPeriod(periodOf(r.getDay()));
+    }, 800);
+    return () => clearInterval(id);
+  }, []);
+
   // kingdom name labels: shown on the far map, fading out as you zoom in
   useEffect(() => {
     if (!ready) return;
@@ -179,7 +203,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
           let el = els.get(k.id);
           if (!el) {
             el = document.createElement('div');
-            el.style.cssText = 'position:absolute;left:0;top:0;padding:1px 5px;border:2px solid #fff;border-radius:3px;background:rgba(42,31,45,.78);color:#fff;font:bold 11px sans-serif;white-space:nowrap;pointer-events:none';
+            el.style.cssText = 'position:absolute;left:0;top:0;padding:2px 6px;border:2px solid #fff;background:rgba(42,31,45,.8);color:#fff;font:bold 11px "Courier New",monospace;white-space:nowrap;pointer-events:none';
             box.appendChild(el);
             els.set(k.id, el);
           }
@@ -218,11 +242,36 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
 
   const jump = (x: number, y: number) => {
     rend.current?.centerOn(x, y, 3);
-    setMenu(null);
+    closeMenu();
   };
-  const changeSpeed = (i: number) => {
-    setSpeed(i);
-    post({ type: 'speed', value: SPEEDS[i] });
+  const closeMenu = () => {
+    setMenu(null);
+    setConfirmQuit(false);
+  };
+  const sendSpeed = (isPaused: boolean, idx: number) => post({ type: 'speed', value: isPaused ? 0 : RUN_SPEEDS[idx] });
+  const togglePause = () => {
+    const p = !paused;
+    setPaused(p);
+    sendSpeed(p, runIdx);
+  };
+  const cycleSpeed = () => {
+    const i = (runIdx + 1) % RUN_SPEEDS.length;
+    setRunIdx(i);
+    setPaused(false);
+    sendSpeed(false, i);
+  };
+  // settings from the menu and from the time button share one path: remember them and tell the renderer
+  const applySettings = (s: Settings) => {
+    setLocalSettings(s);
+    saveSettings(s);
+    setWindTuning(s);
+  };
+  const cycleTime = () => {
+    const next = TIME_NEXT[localSettings.timeMode];
+    applySettings({ ...localSettings, timeMode: next });
+    setHudNote('Time: ' + TIME_NAME[next]);
+    window.clearTimeout(hudTimer.current);
+    hudTimer.current = window.setTimeout(() => setHudNote(''), 2200);
   };
   const pick = (c: Cat, id: string) => {
     setCat(c);
@@ -239,20 +288,33 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     post({ type: 'save', slot: 'auto' });
   };
   const list = tools[cat];
+  const timeIcon = localSettings.timeMode === 'day' ? sunIcon() : localSettings.timeMode === 'night' ? moonIcon() : autoIcon();
 
   return (
     <div className="game">
       <div ref={host} className="map-host" />
       <div ref={labelBox} style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 1 }} />
-      <div className="topbar px-panel">
-        <button className="px-btn sq" onClick={() => setMenu(menu ? null : 'main')}>=</button>
-        <span className="year">Year {year}</span>
-        <div className="speeds">
-          {SPEED_LABEL.map((l, i) => (
-            <button key={l} className={'px-btn sq' + (speed === i ? ' on' : '')} onClick={() => changeSpeed(i)}>{l}</button>
-          ))}
+
+      <div className="hud px-panel">
+        <button className="px-btn sq" aria-label="Menu" onClick={() => setMenu(menu ? null : 'main')}>
+          <img className="ico" src={menuIcon()} alt="" />
+        </button>
+        <div className="hud-info">
+          <div className="hud-year">
+            Year {year}
+            {period && <span className="period">{period}</span>}
+          </div>
+          <div className="hud-sub">{hudNote || (stats ? stats.persons + ' people, ' + stats.kingdoms + ' realms' : '...')}</div>
         </div>
-        <span className="stats">{stats ? stats.persons + ' people / ' + stats.kingdoms + ' kingdoms' : '...'}</span>
+        <button className={'px-btn sq' + (paused ? ' on' : '')} aria-label={paused ? 'Resume' : 'Pause'} onClick={togglePause}>
+          <img className="ico" src={paused ? playIcon() : pauseIcon()} alt="" />
+        </button>
+        <button className="px-btn sq" aria-label="Game speed" onClick={cycleSpeed}>
+          {RUN_SPEEDS[runIdx]}x
+        </button>
+        <button className="px-btn sq" aria-label="Time of day" onClick={cycleTime}>
+          <img className="ico" src={timeIcon} alt="" />
+        </button>
       </div>
 
       <div className="toasts">
@@ -263,7 +325,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
 
       {info && (
         <div className="inspect px-panel">
-          <button className="px-btn sq close" onClick={() => setInfo(null)}>x</button>
+          <button className="px-btn sq close" aria-label="Close" onClick={() => setInfo(null)}>x</button>
           <b>{info.title}</b>
           {info.lines.map((l, i) => (
             <div key={i}>{l}</div>
@@ -272,49 +334,71 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
       )}
 
       {menu && (
-        <div className="modal">
-          <div className="px-panel modal-box">
-            <div className="tabs">
-              {['main', 'kingdoms', 'history', 'save', 'settings'].map((m) => (
-                <button key={m} className={'px-btn' + (menu === m ? ' on' : '')} onClick={() => setMenu(m)}>{m === 'main' ? 'menu' : m}</button>
-              ))}
-              <button className="px-btn sq" onClick={() => setMenu(null)}>x</button>
+        <div className="scrim" onClick={(e) => { if (e.target === e.currentTarget) closeMenu(); }}>
+          <div className="sheet px-panel">
+            <div className="sheet-head">
+              <h2 className="sheet-title">{MENU_LABEL[menu]}</h2>
+              <button className="px-btn sq" aria-label="Close" onClick={closeMenu}>x</button>
             </div>
-            {menu === 'main' && (
-              <div className="panel-body">
-                <button className="px-btn big" onClick={() => setMenu(null)}>Resume</button>
-                <button className="px-btn big" onClick={saveAndQuit}>Save and quit to title</button>
-                <button className="px-btn big" onClick={onExit}>Quit without saving</button>
-                <p className="hint">{note}</p>
-              </div>
-            )}
-            {menu === 'kingdoms' && <KingdomList list={stats ? stats.list : []} onJump={jump} />}
-            {menu === 'history' && <HistoryLog events={log} onJump={jump} />}
-            {menu === 'save' && (
-              <div className="panel-body">
-                {['1', '2', '3'].map((s) => (
-                  <button key={s} className="px-btn big" onClick={() => { pendingSlot.current = s; post({ type: 'save', slot: s }); }}>Save to slot {s}</button>
-                ))}
-                <p className="hint">{note}</p>
-              </div>
-            )}
-            {menu === 'settings' && <SettingsPanel settings={localSettings} onChange={(s) => { setLocalSettings(s); saveSettings(s); }} />}
+            <div className="seg" role="group">
+              {MENU_TABS.map((m) => (
+                <button key={m} className={'px-btn' + (menu === m ? ' on' : '')} onClick={() => { setMenu(m); setConfirmQuit(false); }}>{MENU_LABEL[m]}</button>
+              ))}
+            </div>
+            <div className="sheet-body">
+              {menu === 'main' && (
+                <Section title="Game">
+                  <button className="px-btn big primary wide" onClick={closeMenu}>Resume</button>
+                  <button className="px-btn big wide" onClick={saveAndQuit}>Save and quit</button>
+                  {!confirmQuit && <button className="px-btn big danger wide" onClick={() => setConfirmQuit(true)}>Quit without saving</button>}
+                  {confirmQuit && (
+                    <div className="stack">
+                      <p className="hint">Everything since your last save is lost. Quit anyway?</p>
+                      <div className="row">
+                        <button className="px-btn big" style={{ flex: 1 }} onClick={() => setConfirmQuit(false)}>Stay</button>
+                        <button className="px-btn big danger" style={{ flex: 1 }} onClick={onExit}>Quit</button>
+                      </div>
+                    </div>
+                  )}
+                  {note && <p className="hint">{note}</p>}
+                </Section>
+              )}
+              {menu === 'kingdoms' && <KingdomList list={stats ? stats.list : []} onJump={jump} />}
+              {menu === 'history' && <HistoryLog events={log} onJump={jump} />}
+              {menu === 'save' && (
+                <Section title="Save your world">
+                  {['1', '2', '3'].map((s) => (
+                    <button key={s} className="px-btn big wide" onClick={() => { pendingSlot.current = s; post({ type: 'save', slot: s }); }}>Save to slot {s}</button>
+                  ))}
+                  {note && <p className="hint">{note}</p>}
+                </Section>
+              )}
+              {menu === 'settings' && <SettingsPanel settings={localSettings} onChange={applySettings} />}
+            </div>
           </div>
         </div>
       )}
 
-      <div className="toolbar px-panel">
-        <div className="cats">
+      <div className="dock px-panel">
+        <div className="tabs-row">
           {(['god', 'terrain', 'life'] as Cat[]).map((c) => (
-            <button key={c} className={'px-btn' + (cat === c ? ' on' : '')} onClick={() => pick(c, tools[c][0].id)}>{c === 'god' ? 'God' : c === 'terrain' ? 'Terrain' : 'Life'}</button>
+            <button key={c} className={'px-btn' + (cat === c ? ' on' : '')} onClick={() => pick(c, tools[c][0].id)}>{CAT_LABEL[c]}</button>
           ))}
           {['Weather', 'Disasters', 'Influence'].map((n) => (
-            <button key={n} className="px-btn locked" disabled>{n}</button>
+            <button key={n} className="px-btn locked" disabled>
+              <img className="ico sm" src={lockIcon()} alt="" />
+              {n}
+            </button>
           ))}
         </div>
         <div className="tools">
           {cat !== 'god' && (
-            <button className="px-btn sq" onClick={() => setSize((size + 1) % BRUSH_SIZES.length)}>{['S', 'M', 'L'][size]}</button>
+            <button className="px-btn tool" aria-label={'Brush size: ' + BRUSH_NAME[size]} onClick={() => setSize((size + 1) % BRUSH_SIZES.length)}>
+              <span className="brush-dot">
+                <i style={{ width: BRUSH_DOT[size], height: BRUSH_DOT[size] }} />
+              </span>
+              <span>{BRUSH_NAME[size]}</span>
+            </button>
           )}
           {list.map((t) => (
             <button key={t.id} className={'px-btn tool' + (toolId === t.id ? ' on' : '')} onClick={() => pick(cat, t.id)}>

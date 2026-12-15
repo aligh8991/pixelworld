@@ -11,6 +11,7 @@ import type { Settings } from '../save/settings';
 import { Game } from './Game';
 import type { StartConfig } from './Game';
 import { SettingsPanel } from './Panels';
+import { Page, Section, Seg } from './kit';
 
 type Screen = 'title' | 'new' | 'saves' | 'settings' | 'game';
 
@@ -33,19 +34,23 @@ function Preview({ seed, style, size }: { seed: number; style: TerrainStyle; siz
     }
     ctx.putImageData(img, 0, 0);
   }, [seed, style, size]);
-  return <canvas ref={ref} className="preview" />;
+  return (
+    <div className="frame">
+      <canvas ref={ref} className="preview" />
+    </div>
+  );
 }
 
 function Title({ go }: { go: (s: Screen) => void }) {
   return (
-    <div className="screen title">
+    <div className="page title">
       <div className="logo">
         <span>PIXEL</span>
         <span>WORLD</span>
       </div>
       <p className="tag">Be a god. Watch kingdoms rise, build castles and fall.</p>
       <div className="menu">
-        <button className="px-btn big" onClick={() => go('new')}>New World</button>
+        <button className="px-btn big primary" onClick={() => go('new')}>New World</button>
         <button className="px-btn big" onClick={() => go('saves')}>Continue</button>
         <button className="px-btn big" onClick={() => go('settings')}>Settings</button>
       </div>
@@ -58,31 +63,31 @@ function NewWorld({ onStart, onBack }: { onStart: (c: StartConfig) => void; onBa
   const [style, setStyle] = useState<TerrainStyle>('continents');
   const [seedText, setSeedText] = useState(String(Math.floor(Math.random() * 1e6)));
   const seed = parseSeed(seedText);
-  const opt = <T extends string>(list: T[], value: T, set: (v: T) => void) => (
-    <div className="seg">
-      {list.map((v) => (
-        <button key={v} className={'px-btn' + (v === value ? ' on' : '')} onClick={() => set(v)}>{v}</button>
-      ))}
-    </div>
-  );
   return (
-    <div className="screen setup">
-      <h2>New World</h2>
+    <Page
+      title="New World"
+      onBack={onBack}
+      footer={
+        <button className="px-btn big primary" onClick={() => onStart({ mode: 'new', seed, size: MAP_SIZES[size], style })}>
+          Create world
+        </button>
+      }
+    >
       <Preview seed={seed} style={style} size={96} />
-      <label>Map size</label>
-      {opt<MapSizeName>(['small', 'medium', 'large'], size, setSize)}
-      <label>Terrain style</label>
-      {opt<TerrainStyle>(['continents', 'islands', 'pangaea'], style, setStyle)}
-      <label>Seed</label>
-      <div className="row">
-        <input className="px-input" value={seedText} onChange={(e) => setSeedText(e.target.value)} />
-        <button className="px-btn" onClick={() => setSeedText(String(Math.floor(Math.random() * 1e6)))}>Random</button>
-      </div>
-      <div className="row">
-        <button className="px-btn" onClick={onBack}>Back</button>
-        <button className="px-btn big" onClick={() => onStart({ mode: 'new', seed, size: MAP_SIZES[size], style })}>Create</button>
-      </div>
-    </div>
+      <Section title="Map">
+        <label>Size</label>
+        <Seg<MapSizeName> options={['small', 'medium', 'large']} value={size} onChange={setSize} />
+        <label>Terrain</label>
+        <Seg<TerrainStyle> options={['continents', 'islands', 'pangaea']} value={style} onChange={setStyle} />
+      </Section>
+      <Section title="Seed">
+        <div className="row">
+          <input className="px-input" value={seedText} onChange={(e) => setSeedText(e.target.value)} />
+          <button className="px-btn" onClick={() => setSeedText(String(Math.floor(Math.random() * 1e6)))}>Random</button>
+        </div>
+        <p className="hint">The same seed, size and terrain always make the same world.</p>
+      </Section>
+    </Page>
   );
 }
 
@@ -92,10 +97,9 @@ function Saves({ onLoad, onBack }: { onLoad: (d: SaveData) => void; onBack: () =
     listSaves().then(setList).catch(() => setList([]));
   }, []);
   return (
-    <div className="screen setup">
-      <h2>Saved worlds</h2>
-      {list === null && <p>Loading...</p>}
-      {list && list.length === 0 && <p>No saved worlds yet.</p>}
+    <Page title="Saved worlds" onBack={onBack}>
+      {list === null && <p className="empty">Loading...</p>}
+      {list && list.length === 0 && <p className="empty">No saved worlds yet.</p>}
       {list &&
         list.map((m) => (
           <button key={m.slot} className="px-btn slot" onClick={() => getSave(m.slot).then((d) => d && onLoad(d))}>
@@ -104,8 +108,7 @@ function Saves({ onLoad, onBack }: { onLoad: (d: SaveData) => void; onBack: () =
             <span>{new Date(m.savedAt).toLocaleString()}</span>
           </button>
         ))}
-      <button className="px-btn" onClick={onBack}>Back</button>
-    </div>
+    </Page>
   );
 }
 
@@ -128,11 +131,9 @@ export function App() {
   }
   if (screen === 'settings') {
     return (
-      <div className="screen setup">
-        <h2>Settings</h2>
+      <Page title="Settings" onBack={() => setScreen('title')}>
         <SettingsPanel settings={settings} onChange={update} />
-        <button className="px-btn" onClick={() => setScreen('title')}>Back</button>
-      </div>
+      </Page>
     );
   }
   return <Title go={setScreen} />;
