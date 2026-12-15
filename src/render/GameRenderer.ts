@@ -17,6 +17,7 @@ import { flagImg, FLAG_KINDS, FLAG_PAD, FLAG_LEVELS, FLAG_PHASES } from './art/f
 import { windAt } from './wind';
 import { windTuning } from './windTuning';
 import { SwayAtlas } from './swayAtlas';
+import { WaterFx } from './waterFx';
 import type { Img, Sprite as ArtSprite } from './art/img';
 
 export interface RendererCallbacks {
@@ -89,6 +90,7 @@ export class GameRenderer {
   private root = new Container();
   private overviewLayer = new Container();
   private liquidLayer = new Container();
+  private waterLayer = new Container();
   private chunkLayer = new Container();
   private flowerLayer = new Container();
   private flagLayer = new Container();
@@ -136,6 +138,10 @@ export class GameRenderer {
   private swayAtlasTex: Texture | null = null;
   private swayFrames = new Map<ArtSprite, Texture[]>();
   private flagTex = new Map<number, Texture>();
+  private waterFx: WaterFx | null = null;
+  // x, y, dx, dy of every ship in view this frame, for the rings and wakes around them
+  private shipFx: number[] = [];
+  private shipFxN = 0;
   // the wind's own clock: it runs at the wind speed setting, so changing the slider never makes the gusts jump
   private windClock = 0;
   private lastWindAt = 0;
@@ -197,6 +203,7 @@ export class GameRenderer {
     this.app.canvas.style.imageRendering = 'pixelated';
     this.root.addChild(this.overviewLayer);
     this.root.addChild(this.liquidLayer);
+    this.root.addChild(this.waterLayer);
     this.root.addChild(this.chunkLayer);
     this.root.addChild(this.flowerLayer);
     this.root.addChild(this.flagLayer);
@@ -215,6 +222,7 @@ export class GameRenderer {
     this.swayAtlas = new SwayAtlas(SWAY_ATLAS);
     this.swayAtlasTex = Texture.from(this.swayAtlas.canvas);
     this.swayAtlasTex.source.scaleMode = 'nearest';
+    this.waterFx = new WaterFx(this.waterLayer, (img) => this.frameTexture(img));
     for (let code = 1; code <= 6; code++) {
       const t = Texture.from(getBubbleCanvas(code));
       t.source.scaleMode = 'nearest';
@@ -556,6 +564,8 @@ export class GameRenderer {
     this.chunkLayer.alpha = fade;
     this.liquidLayer.visible = showChunks;
     this.liquidLayer.alpha = fade;
+    this.waterLayer.visible = showChunks;
+    this.waterLayer.alpha = fade;
     this.treeLayer.visible = showChunks;
     this.treeLayer.alpha = fade;
     this.flagLayer.visible = showChunks;
@@ -618,6 +628,7 @@ export class GameRenderer {
     }
     this.flushOverview(now);
     this.updateUnits(vx0, vy0, vx1, vy1, now);
+    if (showChunks) (this.waterFx as WaterFx).update(tiles, vx0, vy0, vx1, vy1, this.windClock, clamp01((this.zoom - 0.8) / 0.3), this.shipFx, this.shipFxN);
     this.updatePlants(vx0, vy0, vx1, vy1, this.windClock);
     this.updateFlags(vx0, vy0, vx1, vy1, this.windClock);
     this.updateTrees(vx0, vy0, vx1, vy1, this.windClock);
@@ -642,7 +653,7 @@ export class GameRenderer {
     }
   }
 
-  // one texture for a frame of a swaying plant or a flag: drawn into the shared atlas, or on its own if the atlas is full
+  // one texture for a frame of a swaying plant, a flag or a water effect: drawn into the shared atlas, or on its own if the atlas is full
   private frameTexture(img: Img): Texture {
     const atlas = this.swayAtlas as SwayAtlas;
     const at = atlas.add(img);
@@ -885,6 +896,7 @@ export class GameRenderer {
     const t = Math.max(0, Math.min(1, (now - this.frameTime) / this.frameGap));
     let shown = 0;
     let bshown = 0;
+    this.shipFxN = 0;
     // units fade in with the middle stage, work bubbles with the near stage
     const unitAlpha = clamp01((this.zoom - 0.46) / 0.12);
     const bubbleAlpha = clamp01((this.zoom - (NEAR_ZOOM - 0.1)) / 0.2);
@@ -921,6 +933,12 @@ export class GameRenderer {
           s.position.set(x, y);
           s.visible = true;
           shown++;
+          const o = this.shipFxN * 4;
+          this.shipFx[o] = x;
+          this.shipFx[o + 1] = y;
+          this.shipFx[o + 2] = dx;
+          this.shipFx[o + 3] = dy;
+          this.shipFxN++;
           continue;
         }
         s.anchor.set(0.5, 1);
