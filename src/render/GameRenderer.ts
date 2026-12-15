@@ -1,5 +1,5 @@
 import { Application, Container, Sprite, Texture, Rectangle } from 'pixi.js';
-import { TILE, CHUNK, MAX_UNITS, R, B, T } from '../shared/constants';
+import { TILE, CHUNK, MAX_UNITS, R, B, T, KINGDOM_COLORS } from '../shared/constants';
 import { BX } from '../shared/buildings';
 import type { TileArrays, UnitFrame } from '../shared/protocol';
 import { unitKey } from '../shared/look';
@@ -7,12 +7,13 @@ import { getBubbleCanvas } from './sprites';
 import { UnitAtlas } from './unitAtlas';
 import { unitImage, UNIT_CELL_W, UNIT_CELL_H, NEUTRAL_COLOR } from './art/units';
 import { shipImg, kingdomHex, SHIP_W, SHIP_H, SHIP_AX, SHIP_AY } from './art/ships';
-import { paintChunk, paintOverviewTile, kingdomColors, treeSpriteFor, CHUNK_PX, OV } from './art/chunk';
+import { paintChunk, paintOverviewTile, kingdomColors, treeSpriteFor, flagSpotAt, FLAG_SPOT, CHUNK_PX, OV } from './art/chunk';
 import { paintLiquid, LIQ_FRAMES } from './art/terrain';
 import { imgToCanvas } from './art/dom';
 import { hash2 } from './art/color';
 import { swayOf, swayedImg, SWAY_PAD } from './art/sway';
 import { plantSprite } from './art/plants';
+import { flagImg, FLAG_KINDS, FLAG_PAD, FLAG_LEVELS, FLAG_PHASES } from './art/flags';
 import { windAt } from './wind';
 import { windTuning } from './windTuning';
 import { SwayAtlas } from './swayAtlas';
@@ -47,10 +48,13 @@ const LIQ_ORDER = [0, 1, 2, 1];
 const LIQ_FRAME_MS = 420;
 const MAX_TREES = 6000;
 const MAX_PLANTS = 2500;
+const MAX_FLAGS = 400;
 const MAX_PUFFS = 400;
 const SWAY_ATLAS = 1536;
 // every plant that sways also has this many extra frames each way, for the strong end of the wind slider
 const EXTRA_SWAY = 2;
+// a flag cloth moves on to its next frame this often (ms of wind time)
+const FLAG_FRAME_MS = 190;
 
 interface PlantGround {
   chance: number;
@@ -87,6 +91,7 @@ export class GameRenderer {
   private liquidLayer = new Container();
   private chunkLayer = new Container();
   private flowerLayer = new Container();
+  private flagLayer = new Container();
   private treeLayer = new Container();
   private unitLayer = new Container();
   private smokeLayer = new Container();
@@ -130,12 +135,14 @@ export class GameRenderer {
   private swayAtlas: SwayAtlas | null = null;
   private swayAtlasTex: Texture | null = null;
   private swayFrames = new Map<ArtSprite, Texture[]>();
+  private flagTex = new Map<number, Texture>();
   // the wind's own clock: it runs at the wind speed setting, so changing the slider never makes the gusts jump
   private windClock = 0;
   private lastWindAt = 0;
   private smokeTex: Texture | null = null;
   private treeSprites: Sprite[] = [];
   private plantSprites: Sprite[] = [];
+  private flagSprites: Sprite[] = [];
   private smokeSprites: Sprite[] = [];
   private unitSprites: Sprite[] = [];
   private bubbleSprites: Sprite[] = [];
@@ -192,6 +199,7 @@ export class GameRenderer {
     this.root.addChild(this.liquidLayer);
     this.root.addChild(this.chunkLayer);
     this.root.addChild(this.flowerLayer);
+    this.root.addChild(this.flagLayer);
     this.root.addChild(this.treeLayer);
     this.root.addChild(this.unitLayer);
     this.root.addChild(this.smokeLayer);
@@ -550,6 +558,8 @@ export class GameRenderer {
     this.liquidLayer.alpha = fade;
     this.treeLayer.visible = showChunks;
     this.treeLayer.alpha = fade;
+    this.flagLayer.visible = showChunks;
+    this.flagLayer.alpha = fade;
     // small plants only show once you are close enough to see them
     const plantFade = fade * clamp01((this.zoom - 0.8) / 0.3);
     this.flowerLayer.visible = plantFade > 0;
@@ -609,6 +619,7 @@ export class GameRenderer {
     this.flushOverview(now);
     this.updateUnits(vx0, vy0, vx1, vy1, now);
     this.updatePlants(vx0, vy0, vx1, vy1, this.windClock);
+    this.updateFlags(vx0, vy0, vx1, vy1, this.windClock);
     this.updateTrees(vx0, vy0, vx1, vy1, this.windClock);
     this.updateSmoke(vx0, vy0, vx1, vy1, now);
     this.flushSway();
@@ -631,7 +642,7 @@ export class GameRenderer {
     }
   }
 
-  // one texture for a frame of a swaying plant: drawn into the shared atlas, or on its own if the atlas is full
+  // one texture for a frame of a swaying plant or a flag: drawn into the shared atlas, or on its own if the atlas is full
   private frameTexture(img: Img): Texture {
     const atlas = this.swayAtlas as SwayAtlas;
     const at = atlas.add(img);
@@ -736,6 +747,54 @@ export class GameRenderer {
       }
     }
     for (let i = shown; i < this.plantSprites.length; i++) this.plantSprites[i].visible = false;
+  }
+
+  // one texture of flag cloth for a kind, kingdom color, wind level and wave phase
+  private flagTexture(kind: number, colorIdx: number, level: number, phase: number): Texture {
+    const key = ((kind * 16 + colorIdx) * FLAG_LEVELS + level) * FLAG_PHASES + phase;
+    let tex = this.flagTex.get(key);
+    if (!tex) {
+      tex = this.frameTexture(flagImg(kind, KINGDOM_COLORS[colorIdx], level, phase));
+      this.flagTex.set(key, tex);
+    }
+    return tex;
+  }
+
+  // the waving cloth of the kingdom flags: the wind where the flag stands sets how hard it ripples
+  private updateFlags(vx0: number, vy0: number, vx1: number, vy1: number, wind: number): void {
+    const t = this.tiles as TileArrays;
+    const n = t.size;
+    let shown = 0;
+    if (this.flagLayer.visible) {
+      const x0 = Math.max(0, Math.floor(vx0 / TILE) - 3);
+      const x1 = Math.min(n - 1, Math.floor(vx1 / TILE) + 3);
+      const y0 = Math.max(0, Math.floor(vy0 / TILE) - 1);
+      const y1 = Math.min(n - 1, Math.floor(vy1 / TILE) + 4);
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          if (t.bld[y * n + x] === B.NONE || !flagSpotAt(t, x, y)) continue;
+          if (shown >= MAX_FLAGS) break;
+          const ow = FLAG_SPOT.owner;
+          const colorIdx = ow >= 0 ? (this.kmeta[ow * 2] || 0) % KINGDOM_COLORS.length : 0;
+          const lean = Math.max(0, windAt(FLAG_SPOT.x, FLAG_SPOT.y, wind)) * windTuning.strength;
+          const level = lean < 0.15 ? 0 : lean < 0.55 ? 1 : lean < 1 ? 2 : 3;
+          const phase = (Math.floor(wind / FLAG_FRAME_MS) + ((x * 7 + y * 3) & 3)) & 3;
+          let s = this.flagSprites[shown];
+          if (!s) {
+            s = new Sprite();
+            this.flagLayer.addChild(s);
+            this.flagSprites[shown] = s;
+          }
+          const k = FLAG_KINDS[FLAG_SPOT.kind];
+          s.texture = this.flagTexture(FLAG_SPOT.kind, colorIdx, level, phase);
+          s.anchor.set(FLAG_PAD / (k.w + FLAG_PAD * 2), FLAG_PAD / (k.h + FLAG_PAD * 2));
+          s.position.set(FLAG_SPOT.x, FLAG_SPOT.y);
+          s.visible = true;
+          shown++;
+        }
+      }
+    }
+    for (let i = shown; i < this.flagSprites.length; i++) this.flagSprites[i].visible = false;
   }
 
   // chimney smoke over bigger houses, the brewery, the smithy and the tavern, once you are zoomed in
