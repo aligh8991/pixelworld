@@ -12,12 +12,14 @@ const RAMPS: number[][] = [
   ramp(['#4f8f3f', '#69a94a', '#86bd54', '#9bd065', '#b4e07a']),
   ramp(['#366b36', '#47843f', '#5a9a45', '#6aab4f', '#7bb85a']),
   ramp(['#7d7040', '#968748', '#a99a5c', '#bcad6c', '#d0c282']),
-  ramp(['#4a4658', '#5f5a6c', '#78738a', '#928da0', '#b0abbb']),
+  ramp(['#2b2833', '#3a3744', '#4f4b5c', '#67627a', '#85809a']),
   ramp(['#aab9d4', '#c4d1e6', '#dde6f2', '#eef3f9', '#ffffff']),
   ramp(['#44563a', '#566b46', '#667d4a', '#76905a', '#88a46a']),
   ramp(['#7a1f10', '#b83a14', '#e8541c', '#ff8a22', '#ffcf3a']),
 ];
 const FOAM = hexc('#f4fcff');
+// the pale water next to a beach, lightest at the shore
+const SHALLOW = ramp(['#4fb0d4', '#6cc4de', '#8fd6e8', '#b3e6f0']);
 const FLOWERS = [hexc('#fff3b0'), hexc('#f7a6c6'), hexc('#ffffff'), hexc('#ffc46b')];
 const POOL = hexc('#4f8f8a');
 const SOIL = ramp(['#5a3a22', '#744c2c', '#8c6038', '#a8784a']);
@@ -58,6 +60,39 @@ function ensureTex(): void {
 
 function clampi(v: number, a: number, b: number): number {
   return v < a ? a : v > b ? b : v;
+}
+
+// distance in tiles from every tile of a square grid to the nearest tile of the wanted kind (two-pass chamfer)
+function chamfer(gt: Uint8Array, S: number, wanted: (t: number) => boolean): Float32Array {
+  const d = new Float32Array(S * S);
+  for (let i = 0; i < d.length; i++) d[i] = wanted(gt[i]) ? 0 : 99;
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const i = y * S + x;
+      let v = d[i];
+      if (x > 0) v = Math.min(v, d[i - 1] + 1);
+      if (y > 0) {
+        v = Math.min(v, d[i - S] + 1);
+        if (x > 0) v = Math.min(v, d[i - S - 1] + 1.414);
+        if (x < S - 1) v = Math.min(v, d[i - S + 1] + 1.414);
+      }
+      d[i] = v;
+    }
+  }
+  for (let y = S - 1; y >= 0; y--) {
+    for (let x = S - 1; x >= 0; x--) {
+      const i = y * S + x;
+      let v = d[i];
+      if (x < S - 1) v = Math.min(v, d[i + 1] + 1);
+      if (y < S - 1) {
+        v = Math.min(v, d[i + S] + 1);
+        if (x < S - 1) v = Math.min(v, d[i + S + 1] + 1.414);
+        if (x > 0) v = Math.min(v, d[i + S - 1] + 1.414);
+      }
+      d[i] = v;
+    }
+  }
+  return d;
 }
 
 export function terrainHeight(type: number): number {
@@ -103,6 +138,41 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
       }
     }
   }
+  // how far each point is from the sea, from land and from lava, in tiles (measured from tile centers, so a coast line sits at 0.5)
+  const M = 5;
+  const S = CHUNK + 2 * M;
+  const gx0 = cx * CHUNK - M;
+  const gy0 = cy * CHUNK - M;
+  const gt = new Uint8Array(S * S);
+  let anyWater = false;
+  let anyLand = false;
+  let anyLava = false;
+  for (let gy = 0; gy < S; gy++) {
+    for (let gx = 0; gx < S; gx++) {
+      const tt = type[clampi(gy0 + gy, 0, n - 1) * n + clampi(gx0 + gx, 0, n - 1)];
+      gt[gy * S + gx] = tt;
+      if (tt <= T.OCEAN) anyWater = true;
+      else anyLand = true;
+      if (tt === T.LAVA) anyLava = true;
+    }
+  }
+  const toLand = anyWater && anyLand ? chamfer(gt, S, (tt) => tt > T.OCEAN) : null;
+  const toWater = anyWater && anyLand ? chamfer(gt, S, (tt) => tt <= T.OCEAN) : null;
+  const toLava = anyLava ? chamfer(gt, S, (tt) => tt === T.LAVA) : null;
+  const sample = (f: Float32Array, X: number, Y: number): number => {
+    const u = (X - 8) / TILE - gx0;
+    const v = (Y - 8) / TILE - gy0;
+    const i0 = Math.floor(u);
+    const j0 = Math.floor(v);
+    const fx = u - i0;
+    const fy = v - j0;
+    const a = clampi(i0, 0, S - 1);
+    const b = clampi(i0 + 1, 0, S - 1);
+    const c = clampi(j0, 0, S - 1);
+    const d = clampi(j0 + 1, 0, S - 1);
+    return f[c * S + a] * (1 - fx) * (1 - fy) + f[c * S + b] * fx * (1 - fy) + f[d * S + a] * (1 - fx) * fy + f[d * S + b] * fx * fy;
+  };
+
   const hbuf = new Float32Array(needHeight ? hw * hw : 1);
   if (needHeight) {
     for (let y = 0; y < hw; y++) {
@@ -162,34 +232,24 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
       if (t === T.DEEP || t === T.OCEAN) {
         v = 2 + (s1 - 0.5) * 1.2 + (bayer(X, Y) - 0.5) * 0.8;
         if (s2 > 0.7 && ((X >> 1) + (Y >> 1)) % 2 === 0) v += 1;
-        let d = 99;
-        const tx0 = clampi(tx, 0, n - 1);
-        const ty0 = clampi(ty, 0, n - 1);
-        for (let dy = -1; dy <= 1; dy++) {
-          for (let dx = -1; dx <= 1; dx++) {
-            const nx = tx0 + dx;
-            const ny = ty0 + dy;
-            if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
-            if (type[ny * n + nx] <= T.OCEAN) continue;
-            const rx0 = nx * TILE;
-            const ry0 = ny * TILE;
-            const ddx = Math.max(rx0 - wx, 0, wx - (rx0 + TILE - 1));
-            const ddy = Math.max(ry0 - wy, 0, wy - (ry0 + TILE - 1));
-            const dd = Math.hypot(ddx, ddy);
-            if (dd < d) d = dd;
-          }
-        }
-        if (d < 99) {
-          const dj = d + (s1 - 0.5) * 4;
-          if (dj < 1.6) {
+        if (((X >> 2) + (Y >> 2)) & 1) v += 0.45;
+        let shallow = -1;
+        if (toLand) {
+          // flat bands of water, palest at the beach, with a ragged foam line at the edge
+          const ds = sample(toLand, wx, wy) + (s1 - 0.5) * 0.3 + (bayer(X, Y) - 0.5) * 0.22;
+          if (ds < 0.55 || (ds < 0.66 && bayer(X + 1, Y) > 0.4)) {
             out[o] = FOAM;
             continue;
           }
-          if (dj < 3.4 && (X + Y) % 3 !== 0) v = 4.2;
-          else if (dj < 7) v += 1.5;
-          else if (dj < 11) v += 0.7;
+          if (ds < 1.0) shallow = 3;
+          else if (ds < 1.55) shallow = 2;
+          else if (ds < 2.15) shallow = 1;
+          else if (ds < 2.8) shallow = 0;
+          else if (ds < 3.6) v += 1.3;
+          else if (ds < 4.4) v += 0.6;
         }
-        color = pick(RAMPS[t === T.DEEP ? 0 : 1], Math.round(v));
+        color = shallow >= 0 ? SHALLOW[shallow] : pick(RAMPS[t === T.DEEP ? 0 : 1], Math.round(v));
+        if (shallow >= 0 && r < 0.015) color = mix(color, FOAM, 0.5);
       } else if (t === T.GRASS) {
         if (s2 > 0.66) v -= 1.1;
         if (s1 > 0.78) v += 0.5;
@@ -207,6 +267,18 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
       } else if (t === T.MOUNTAIN) {
         if ((X * 2 + Y + Math.floor(s1 * 9)) % 11 === 0) v -= 1.2;
         color = pick(RAMPS[6], Math.round(v));
+        const hgt = needHeight ? hbuf[hi] : 0.95;
+        // thin dark cracks follow the contour lines of the noise
+        if (Math.abs(s1 - 0.5) < 0.012 || (s1 > 0.38 && Math.abs(s2 - 0.55) < 0.016)) color = RAMPS[6][0];
+        const sn = t1[(((Y + 53) & 127) << 7) | ((X + 29) & 127)];
+        const mossy = s2 * 0.8 + (0.97 - hgt) * 3;
+        if (sn > 0.66) {
+          color = pick(RAMPS[7], Math.round(2.4 + lit * 1.1 + (bayer(X, Y) - 0.5) * 0.9));
+        } else if (sn > 0.62 && bayer(X, Y) > 0.5) {
+          color = RAMPS[7][1];
+        } else if (mossy > 0.85 && s1 < 0.62) {
+          color = pick(RAMPS[4], Math.round(1 + lit * 0.8 + (bayer(X, Y) - 0.5) * 1.2 + (s1 - 0.5)));
+        }
       } else if (t === T.SNOW) {
         if (s2 > 0.7) v -= 0.8;
         color = pick(RAMPS[7], Math.round(v + 0.5));
@@ -217,7 +289,30 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
       } else {
         v = 2 + (s2 - 0.5) * 3 + (bayer(X, Y) - 0.5);
         color = pick(RAMPS[9], Math.round(v));
-        if (s2 > 0.72) color = RAMPS[9][0];
+        if (s2 > 0.66) color = bayer(X, Y) > 0.6 ? RAMPS[9][1] : RAMPS[9][0];
+        if (Math.abs(s1 - 0.5) < 0.03) color = RAMPS[9][4];
+        if (r < 0.004) color = WHITE;
+      }
+
+      if (t > T.OCEAN && t !== T.LAVA) {
+        if (toWater && t !== T.SNOW) {
+          // a beach along every coast: wet sand at the water, dry sand a little further in
+          const dw = sample(toWater, wx, wy) + (s1 - 0.5) * 0.3 + (bayer(X, Y) - 0.5) * 0.2;
+          if (dw < 1.0) {
+            color = dw < 0.72 ? pick(RAMPS[2], 1 + (bayer(X, Y) > 0.7 ? 1 : 0)) : pick(RAMPS[2], Math.round(2.3 + (s1 - 0.5) * 1.5 + (bayer(X, Y) - 0.5) * 0.8));
+          } else if (t === T.SAND && dw < 1.5) {
+            color = pick(RAMPS[2], 3);
+          }
+        }
+        if (toLava) {
+          // ground near lava glows and is scorched, with a few embers
+          const dl = sample(toLava, wx, wy);
+          if (dl < 1.7) {
+            const k = clampi((1.7 - dl) / 1.2, 0, 1);
+            color = mix(color, dl < 1.0 ? RAMPS[9][1] : RAMPS[9][2], 0.4 * k);
+            if (r < 0.012 * k) color = RAMPS[9][4];
+          }
+        }
       }
 
       const ow = owner[tIdx];
