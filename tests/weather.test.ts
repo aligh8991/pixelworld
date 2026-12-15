@@ -36,11 +36,18 @@ describe('weather', () => {
     expect(cloudsOf(w).length).toBe(0);
   });
 
-  it('cools lava, makes grass fertile and drifts across the map', () => {
+  it('drifts across the map', () => {
+    const w = grass(64);
+    applyBrush(w, { kind: 'weather', what: 'rain' }, 30, 30, 2);
+    const startX = cloudsOf(w)[0].x;
+    for (let t = 0; t < 200; t++) step(w);
+    expect(cloudsOf(w)[0].x).toBeGreaterThan(startX + 1);
+  });
+
+  it('cools lava and makes grass fertile', () => {
     const rain = lavaPatch(64);
     const dry = lavaPatch(64);
     applyBrush(rain, { kind: 'weather', what: 'rain' }, 30, 30, 4);
-    const startX = cloudsOf(rain)[0].x;
     for (let t = 0; t < 900; t++) {
       step(rain);
       step(dry);
@@ -49,8 +56,6 @@ describe('weather', () => {
     let fertile = 0;
     for (let i = 0; i < rain.res.length; i++) if (rain.res[i] === R.FERTILE) fertile++;
     expect(fertile).toBeGreaterThan(0);
-    applyBrush(rain, { kind: 'weather', what: 'rain' }, 10, 10, 1);
-    expect(cloudsOf(rain)[0].x).toBeGreaterThan(startX);
   });
 
   it('draws fewer raindrops on weaker devices', () => {

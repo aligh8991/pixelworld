@@ -10,6 +10,7 @@ import { putSave } from '../save/storage';
 import { resolutionCap, saveSettings } from '../save/settings';
 import type { Settings, TimeMode } from '../save/settings';
 import { terrainIcon, treeIcon, unitIcon, smiteIcon, wreckIcon, handIcon, menuIcon, pauseIcon, playIcon, sunIcon, moonIcon, autoIcon, lockIcon } from './icons';
+import { rainIcon, clearSkyIcon } from './weatherIcons';
 import { KingdomList, HistoryLog, SettingsPanel } from './Panels';
 import { Section } from './kit';
 
@@ -22,7 +23,7 @@ interface Tool {
   brush: Brush | null;
 }
 
-type Cat = 'god' | 'terrain' | 'life';
+type Cat = 'god' | 'terrain' | 'life' | 'weather';
 
 function buildTools(): Record<Cat, Tool[]> {
   const terrain: Tool[] = [T.DEEP, T.OCEAN, T.SAND, T.GRASS, T.FOREST, T.HILLS, T.MOUNTAIN, T.SNOW, T.SWAMP, T.LAVA, T.DESERT, T.SAVANNA, T.JUNGLE, T.TAIGA, T.TUNDRA, T.AUTUMN].map((t) => ({
@@ -35,7 +36,11 @@ function buildTools(): Record<Cat, Tool[]> {
   const life: Tool[] = [0, 1, 2, 3, 4, 5, 6].map((k) => ({ id: 'k' + k, label: KIND_NAMES[k], icon: unitIcon(k), brush: { kind: 'spawn', unit: k } as Brush }));
   life.push({ id: 'erase', label: 'Smite', icon: smiteIcon(), brush: { kind: 'erase' } });
   life.push({ id: 'wreck', label: 'Wreck', icon: wreckIcon(), brush: { kind: 'wreck' } });
-  return { god: [{ id: 'inspect', label: 'Inspect', icon: handIcon(), brush: null }], terrain, life };
+  const weather: Tool[] = [
+    { id: 'rain', label: 'Rain', icon: rainIcon(), brush: { kind: 'weather', what: 'rain' } },
+    { id: 'clear', label: 'Clear sky', icon: clearSkyIcon(), brush: { kind: 'weather', what: 'clear' } },
+  ];
+  return { god: [{ id: 'inspect', label: 'Inspect', icon: handIcon(), brush: null }], terrain, life, weather };
 }
 
 // the game speeds you can step through; pause is its own button
@@ -44,7 +49,7 @@ const BRUSH_SIZES = [1, 2, 4];
 const BRUSH_DOT = [8, 16, 28];
 const BRUSH_NAME = ['Small', 'Medium', 'Large'];
 const TOAST_KINDS = ['found', 'fall', 'starve', 'stage', 'predator', 'war', 'peace'];
-const CAT_LABEL: Record<Cat, string> = { god: 'God', terrain: 'Terrain', life: 'Life' };
+const CAT_LABEL: Record<Cat, string> = { god: 'God', terrain: 'Terrain', life: 'Life', weather: 'Weather' };
 // the realms list has its own button on the dock, so it is not one of the menu's tabs
 const MENU_TABS = ['main', 'history', 'save', 'settings'];
 const MENU_LABEL: Record<string, string> = { main: 'Menu', kingdoms: 'Realms', history: 'History', save: 'Save', settings: 'Settings' };
@@ -125,6 +130,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
       } else if (m.type === 'frame') {
         r.applyPatches(m.patches, m.kmeta);
         r.applyFrame(m.units);
+        r.setClouds(m.clouds);
         setYear(m.year);
         if (m.stats) {
           statsRef.current = m.stats;
@@ -401,10 +407,10 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
 
       <div className="dock px-panel">
         <div className="tabs-row">
-          {(['god', 'terrain', 'life'] as Cat[]).map((c) => (
+          {(['god', 'terrain', 'life', 'weather'] as Cat[]).map((c) => (
             <button key={c} className={'px-btn' + (cat === c ? ' on' : '')} onClick={() => pick(c, tools[c][0].id)}>{CAT_LABEL[c]}</button>
           ))}
-          {['Weather', 'Disasters', 'Influence'].map((n) => (
+          {['Disasters', 'Influence'].map((n) => (
             <button key={n} className="px-btn locked" disabled>
               <img className="ico sm" src={lockIcon()} alt="" />
               {n}

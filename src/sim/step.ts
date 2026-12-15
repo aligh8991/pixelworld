@@ -5,6 +5,7 @@ import { updatePorts, updateBoat } from './ports';
 import { updateIndustry } from './industry';
 import { updateWar, isSoldier } from './war';
 import { wreck } from './rebuild';
+import { updateWeather, summonRain, clearWeather } from './weather';
 import { rebuildGrid, touch, yearOf, queryNear, tileOf, countKind } from './world';
 import type { World } from './world';
 import type { Brush, InspectInfo, Stats, KingdomInfo } from '../shared/protocol';
@@ -31,6 +32,7 @@ export function step(w: World): void {
     updateWar(w);
   }
   if (w.tick % 20 === 5) foundingScan(w);
+  updateWeather(w);
   environment(w);
 }
 
@@ -95,6 +97,11 @@ export function applyBrush(w: World, brush: Brush, x: number, y: number, radius:
         if ((tx + 0.5 - x) * (tx + 0.5 - x) + (ty + 0.5 - y) * (ty + 0.5 - y) <= (radius + 0.5) * (radius + 0.5)) wreck(w, tx, ty);
       }
     }
+    return;
+  }
+  if (brush.kind === 'weather') {
+    if (brush.what === 'rain') summonRain(w, x, y, radius);
+    else clearWeather(w, x, y, radius);
     return;
   }
   const r = Math.max(0.5, radius);
