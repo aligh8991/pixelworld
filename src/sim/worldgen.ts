@@ -155,6 +155,9 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle): 
         else if (r < 0.09) res[i] = R.ROCK;
       } else if (t === T.AUTUMN) {
         if (r < 0.8) res[i] = R.TREE;
+      } else if (t === T.SAND) {
+        // a few palms along the beaches
+        if (r < 0.035) res[i] = R.TREE;
       }
     }
   }

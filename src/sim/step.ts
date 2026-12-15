@@ -56,6 +56,7 @@ function decorate(w: World, idx: number, t: number): void {
   const r = w.rng.next();
   if (isForestLike(t) && r < (t === T.FOREST ? 0.9 : 0.8)) w.res[idx] = R.TREE;
   else if ((t === T.GRASS || t === T.SAVANNA) && r < 0.15) w.res[idx] = R.FERTILE;
+  else if (t === T.SAND && r < 0.04) w.res[idx] = R.TREE;
   else if (t === T.TUNDRA && r < 0.06) w.res[idx] = R.ROCK;
   else if (t === T.MOUNTAIN && r < 0.3) w.res[idx] = R.ROCK;
   else if (t === T.HILLS && r < 0.12) w.res[idx] = R.ROCK;
@@ -102,7 +103,8 @@ export function applyBrush(w: World, brush: Brush, x: number, y: number, radius:
       if ((tx - cx) * (tx - cx) + (ty - cy) * (ty - cy) > r * r) continue;
       const idx = ty * n + tx;
       if (brush.kind === 'tree') {
-        if (w.type[idx] > T.SAND && w.type[idx] !== T.MOUNTAIN && w.type[idx] !== T.LAVA && w.bld[idx] === B.NONE) {
+        // trees grow on any land, beaches included (palms)
+        if (w.type[idx] >= T.SAND && w.type[idx] !== T.MOUNTAIN && w.type[idx] !== T.LAVA && w.bld[idx] === B.NONE) {
           w.res[idx] = R.TREE;
           touch(w, idx);
         }
