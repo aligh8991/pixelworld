@@ -33,7 +33,6 @@ const LEAVES = ramp(['#c8452a', '#e0702a', '#e8a030', '#b83a22']);
 const FOAM = hexc('#f4fcff');
 // the pale water next to a beach, lightest at the shore
 const SHALLOW = ramp(['#4fb0d4', '#6cc4de', '#8fd6e8', '#b3e6f0']);
-const FLOWERS = [hexc('#fff3b0'), hexc('#f7a6c6'), hexc('#ffffff'), hexc('#ffc46b')];
 const POOL = hexc('#4f8f8a');
 const SOIL = ramp(['#5a3a22', '#744c2c', '#8c6038', '#a8784a']);
 const CROP_GREEN = ramp(['#3f7a2e', '#5fa03a', '#8cc63f', '#b4e05a']);
@@ -276,7 +275,6 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
         if (s2 > 0.66) v -= 1.1;
         if (s1 > 0.78) v += 0.5;
         color = pick(RAMPS[3], Math.round(v));
-        if (r < 0.004) color = FLOWERS[hash2(X >> 1, Y >> 1) & 3];
       } else if (t === T.FOREST) {
         if (s2 > 0.6) v -= 1;
         color = pick(RAMPS[4], Math.round(v));
