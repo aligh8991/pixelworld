@@ -4,7 +4,7 @@ import { houseFits, insideRing, planMap } from './castle';
 import { popularityBonus } from './bonus';
 import type { World, Kingdom } from './world';
 
-// Economy and army buildings are 2x2 lots with a clear ring, like houses. Ids 9 to 22 (windmill to archer tower).
+// Economy buildings are 2x2 lots with a clear ring, like houses. Ids 9 to 19 (windmill to tavern).
 const FIRST = BX.WINDMILL;
 const LAST = BX.ARCHERTOWER;
 

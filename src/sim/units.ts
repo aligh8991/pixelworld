@@ -1,5 +1,7 @@
 import { DT, YEAR_SEC, ADULT_AGE, T, R, B, ST, JOB, BUB, KIND, KIND_SPEED, KIND_DMG, KIND_HUNGER, WOOD_MUL, STONE_MUL, SOLID, MAX_UNITS } from '../shared/constants';
 import { BX } from '../shared/buildings';
+import { rebuildReady, rebuildFirst } from './rebuild';
+import { soldier, warStats, enemiesOf } from './war';
 import { findPath, isWalkable } from './pathfind';
 import { canBuildAt, UPGRADE } from './castle';
 import { initUnit, touch, pushEvent, tileOf, queryNear } from './world';
@@ -21,6 +23,7 @@ export function spawnUnit(w: World, kind: number, x: number, y: number, kingdom:
   u.tx[i] = 0;
   u.ty[i] = 0;
   seenT[i] = 0;
+  soldier[i] = 0;
   // people placed by the god alternate between men and women, so a spawned group can always start a family
   if (kingdom < 0 && kind < 4) u.sex[i] = i & 1;
   return i;
@@ -55,6 +58,8 @@ export function killUnit(w: World, i: number, cause: string): void {
   if (u.alive[i] === 0) return;
   releaseJob(w, i);
   u.alive[i] = 0;
+  soldier[i] = 0;
+  if (cause === 'war' || cause === 'arrow') warStats.kills++;
   u.path[i] = null;
   u.free.push(i);
   const k = u.kingdom[i];
@@ -164,13 +169,13 @@ function tryAssign(w: World, i: number, kd: Kingdom, job: number): boolean {
     let bd = 1e9;
     for (let p = 0; p < kd.plan.length; p++) {
       const it = kd.plan[p];
-      if (it.st !== 0 || kd.wood < it.w || kd.stone < it.s) continue;
+      if (it.st !== 0 || kd.wood < it.w || kd.stone < it.s || !rebuildReady(w, kd, p)) continue;
       if (!canBuildAt(w, it.x, it.y, it.t, it.v)) {
         it.st = 3;
         continue;
       }
       // houses, fields and upgrades go before wall segments, so a village keeps growing while it builds its wall
-      const d = (it.x - x) * (it.x - x) + (it.y - y) * (it.y - y) + (it.gen ? 0 : 5000);
+      const d = (it.x - x) * (it.x - x) + (it.y - y) * (it.y - y) + (it.gen ? 0 : 5000) + rebuildFirst(w, kd, p);
       if (d < bd) {
         bd = d;
         bi = p;
@@ -335,11 +340,11 @@ function moveAlong(w: World, i: number, speed: number): boolean {
   return false;
 }
 
-// a spot for an idle villager: a shift at a shop (the third number is the shop's plan index), beside a house, or on the village green
+// a spot beside one of the kingdom's houses or on the village green, so idle people have somewhere to be
 function routineSpot(w: World, kd: Kingdom): number[] | null {
   const r = w.rng.next();
   if (r < 0.3) {
-    // stand on the street side of the building and work for a while
+    // a shift at one of the shops: stand on the street side of the building and work for a while
     for (let tries = 0; tries < 6 && kd.plan.length > 0; tries++) {
       const pi = w.rng.int(kd.plan.length);
       const p = kd.plan[pi];
@@ -425,6 +430,91 @@ function unstick(w: World, i: number): void {
   wanderPerson(w, i, u.x[i], u.y[i], 9, kd);
 }
 
+// which tool a villager on a shop shift swings: 1 axe, 2 pick, 3 hoe, 4 hammer
+export function shopRole(w: World, i: number): number {
+  const u = w.units;
+  if (u.target[i] > -2 || u.kingdom[i] < 0) return 0;
+  const p = w.kingdoms[u.kingdom[i]].plan[-2 - u.target[i]];
+  if (!p) return 4;
+  if (p.t === BX.SAWMILL) return 1;
+  if (p.t === BX.QUARRY || p.t === BX.MINE) return 2;
+  if (p.t === BX.WINDMILL || p.t === BX.GRANARY || p.t === BX.BREWERY) return 3;
+  return 4;
+}
+
+function walkableNear(w: World, x: number, y: number, mount: boolean): number[] | null {
+  const n = w.size;
+  for (let r = 0; r <= 6; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        const xx = x + dx;
+        const yy = y + dy;
+        if (xx >= 0 && yy >= 0 && xx < n && yy < n && isWalkable(w, yy * n + xx, mount)) return [xx, yy];
+      }
+    }
+  }
+  return null;
+}
+
+// soldiers walk in short legs of six tiles so they keep up with a moving enemy
+function chase(w: World, i: number, gx: number, gy: number): void {
+  const u = w.units;
+  const mount = u.kind[i] === KIND.DWARF;
+  w.pathBudget--;
+  const goal = walkableNear(w, gx, gy, mount);
+  const path = goal ? findPath(w, Math.floor(u.x[i]), Math.floor(u.y[i]), goal[0], goal[1], mount, 2500) : null;
+  if (path && path.length > 0) {
+    u.job[i] = JOB.WANDER;
+    u.target[i] = -1;
+    setPath(w, i, path.length > 6 ? path.slice(0, 6) : path);
+  } else {
+    u.timer[i] = 1;
+  }
+}
+
+function soldierDecide(w: World, i: number, kd: Kingdom): void {
+  const u = w.units;
+  if (w.pathBudget <= 0) {
+    u.timer[i] = 0.2;
+    return;
+  }
+  const foes = enemiesOf(kd.id);
+  if (foes.length > 0) {
+    let best = -1;
+    let bd = 26 * 26;
+    queryNear(w, u.x[i], u.y[i], 26, (j: number) => {
+      if (u.alive[j] === 0 || u.kind[j] >= 4 || foes.indexOf(u.kingdom[j]) < 0) return;
+      const d = (u.x[j] - u.x[i]) * (u.x[j] - u.x[i]) + (u.y[j] - u.y[i]) * (u.y[j] - u.y[i]);
+      if (d < bd) {
+        bd = d;
+        best = j;
+      }
+    });
+    if (best >= 0) {
+      if (bd < 1.5 * 1.5) hit(w, i, best);
+      else chase(w, i, Math.floor(u.x[best]), Math.floor(u.y[best]));
+      return;
+    }
+    // nobody in sight: march on the nearest enemy village
+    let target: Kingdom | null = null;
+    let td = 1e9;
+    for (const f of foes) {
+      const ek = w.kingdoms[f];
+      const d = Math.hypot(ek.cx - u.x[i], ek.cy - u.y[i]);
+      if (ek.alive && d < td) {
+        td = d;
+        target = ek;
+      }
+    }
+    if (target) {
+      chase(w, i, target.cx, target.cy);
+      return;
+    }
+  }
+  // peacetime: stand guard around the village
+  wanderPerson(w, i, kd.cx, kd.cy, 5, kd);
+}
+
 function decide(w: World, i: number): void {
   const u = w.units;
   if (u.timer[i] > 0) {
@@ -437,6 +527,10 @@ function decide(w: World, i: number): void {
     return;
   }
   const kd = w.kingdoms[k];
+  if (soldier[i] === 1) {
+    soldierDecide(w, i, kd);
+    return;
+  }
   if (u.age[i] < ADULT_AGE) {
     wanderPerson(w, i, kd.cx, kd.cy, 5, kd);
     return;
@@ -489,11 +583,11 @@ function updatePerson(w: World, i: number): void {
         u.state[i] = ST.WORK;
         u.path[i] = null;
         u.moving[i] = 0;
-        u.timer[i] = w.rng.range(7, 15);
+        u.timer[i] = w.rng.range(10, 20);
       } else {
         u.job[i] = JOB.NONE;
         u.state[i] = ST.IDLE;
-        u.timer[i] = w.rng.range(1, 4);
+        u.timer[i] = soldier[i] === 1 ? 0.2 : w.rng.range(1, 4);
       }
     }
   } else if (st === ST.WORK) {
@@ -506,6 +600,10 @@ function updatePerson(w: World, i: number): void {
     else if (job === JOB.STONE) u.bubble[i] = BUB.STONE;
     else if (job === JOB.FARM) u.bubble[i] = BUB.FARM;
     else if (job === JOB.BUILD) u.bubble[i] = BUB.BUILD;
+    else if (job === JOB.WANDER && u.state[i] === ST.WORK) {
+      const role = shopRole(w, i);
+      u.bubble[i] = role === 1 ? BUB.WOOD : role === 2 ? BUB.STONE : role === 3 ? BUB.FARM : BUB.BUILD;
+    }
   }
   if (u.hunger[i] > 75) u.bubble[i] = BUB.HUNGRY;
 }
@@ -552,8 +650,9 @@ function moveDirect(w: World, i: number, tx: number, ty: number, speed: number):
 
 function hit(w: World, a: number, b: number): void {
   const u = w.units;
-  u.hp[b] -= KIND_DMG[u.kind[a]] * DT;
-  u.hp[a] -= KIND_DMG[u.kind[b]] * DT * 0.8;
+  // soldiers hit harder and take less damage
+  u.hp[b] -= KIND_DMG[u.kind[a]] * (soldier[a] === 1 ? 2.2 : 1) * (soldier[b] === 1 ? 0.6 : 1) * DT;
+  u.hp[a] -= KIND_DMG[u.kind[b]] * (soldier[b] === 1 ? 2.2 : 1) * (soldier[a] === 1 ? 0.6 : 1) * DT * 0.8;
   u.bubble[a] = BUB.FIGHT;
   u.bubble[b] = BUB.FIGHT;
   if (u.kind[b] < 4) {
@@ -570,12 +669,12 @@ function hit(w: World, a: number, b: number): void {
     u.ty[b] = u.y[b] + (dy / d) * 6;
   }
   if (u.hp[b] <= 0) {
-    const cause = KIND_DMG[u.kind[a]] > 0 ? (u.kind[a] === KIND.WOLF ? 'wolf' : 'bear') : 'wounds';
+    const cause = u.kind[a] === KIND.WOLF ? 'wolf' : u.kind[a] === KIND.BEAR ? 'bear' : u.kind[a] < 4 ? 'war' : 'wounds';
     killUnit(w, b, cause);
     u.hunger[a] = Math.max(0, u.hunger[a] - 60);
     u.state[a] = ST.IDLE;
     u.target[a] = -1;
-    u.timer[a] = 3;
+    u.timer[a] = u.kind[a] < 4 ? 0.3 : 3;
   }
 }
 

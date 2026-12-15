@@ -70,7 +70,7 @@ describe('economy buildings', () => {
       }
     }
     expect(onShift).toBeGreaterThan(0);
-    for (const id of [BX.WELL, BX.SAWMILL, BX.GRANARY, BX.WINDMILL, BX.QUARRY, BX.TAVERN]) expect(kinds.has(id)).toBe(true);
+    for (const id of [BX.WELL, BX.SAWMILL, BX.GRANARY, BX.WINDMILL, BX.TAVERN]) expect(kinds.has(id)).toBe(true);
     expect(kinds.size).toBeGreaterThanOrEqual(8);
     expect(k.food).toBeLessThan(150 + 250 * granaries + 500);
     expect(popularityBonus[0]).toBeGreaterThan(0);

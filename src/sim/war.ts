@@ -3,11 +3,12 @@ import { BX } from '../shared/buildings';
 import { builtCounts } from './industry';
 import { killUnit, releaseJob } from './units';
 import { pushEvent } from './world';
+import { wreck } from './rebuild';
 import type { World } from './world';
 
 // soldier[i] is 1 for a villager who has joined the army. It is not saved, so a loaded game starts with a civilian army.
 export const soldier = new Uint8Array(MAX_UNITS);
-export const warStats = { declared: 0, peace: 0, tribute: 0, kills: 0 };
+export const warStats = { declared: 0, peace: 0, tribute: 0, kills: 0, wrecked: 0 };
 
 const wars: Map<number, number> = new Map();
 const siege: Map<number, number> = new Map();
@@ -102,6 +103,33 @@ function towers(w: World): void {
   }
 }
 
+// raiders in enemy land now and then knock down a building next to them
+function raid(w: World): void {
+  const u = w.units;
+  const n = w.size;
+  for (let i = 0; i < u.count; i++) {
+    if (u.alive[i] !== 1 || soldier[i] !== 1 || u.kingdom[i] < 0) continue;
+    const foes = enemiesOf(u.kingdom[i]);
+    if (foes.length === 0) continue;
+    const tx = Math.floor(u.x[i]);
+    const ty = Math.floor(u.y[i]);
+    if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue;
+    const ow = w.owner[ty * n + tx];
+    if (ow < 0 || foes.indexOf(ow) < 0 || !w.rng.chance(0.12)) continue;
+    const spots: number[] = [];
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const x = tx + dx;
+        const y = ty + dy;
+        if (x >= 0 && y >= 0 && x < n && y < n && w.bld[y * n + x] !== 0 && w.owner[y * n + x] === ow) spots.push(y * n + x);
+      }
+    }
+    if (spots.length === 0) continue;
+    const pick = spots[w.rng.int(spots.length)];
+    if (wreck(w, pick % n, Math.floor(pick / n)) > 0) warStats.wrecked++;
+  }
+}
+
 export function updateWar(w: World): void {
   if (current !== w) {
     current = w;
@@ -128,6 +156,7 @@ export function updateWar(w: World): void {
   }
   if (w.tick % 100 === 0) train(w);
   towers(w);
+  raid(w);
 
   for (let a = 0; a < K; a++) {
     const ka = w.kingdoms[a];

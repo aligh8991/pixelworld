@@ -4,6 +4,7 @@ import { foundingScan, updateKingdoms } from './kingdom';
 import { updatePorts, updateBoat } from './ports';
 import { updateIndustry } from './industry';
 import { updateWar, isSoldier } from './war';
+import { wreck } from './rebuild';
 import { rebuildGrid, touch, yearOf, queryNear, tileOf, countKind } from './world';
 import type { World } from './world';
 import type { Brush, InspectInfo, Stats, KingdomInfo } from '../shared/protocol';
@@ -81,6 +82,13 @@ export function applyBrush(w: World, brush: Brush, x: number, y: number, radius:
     const u = w.units;
     for (let i = 0; i < u.count; i++) {
       if (u.alive[i] === 1 && Math.hypot(u.x[i] - x, u.y[i] - y) <= radius + 0.5) killUnit(w, i, 'smitten');
+    }
+    // the smite also knocks buildings down; their kingdom rebuilds them after a wait
+    const r2 = Math.ceil(radius + 0.5);
+    for (let ty = Math.max(0, cy - r2); ty <= Math.min(n - 1, cy + r2); ty++) {
+      for (let tx = Math.max(0, cx - r2); tx <= Math.min(n - 1, cx + r2); tx++) {
+        if ((tx + 0.5 - x) * (tx + 0.5 - x) + (ty + 0.5 - y) * (ty + 0.5 - y) <= (radius + 0.5) * (radius + 0.5)) wreck(w, tx, ty);
+      }
     }
     return;
   }
