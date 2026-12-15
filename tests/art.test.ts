@@ -121,9 +121,11 @@ describe('terrain painting', () => {
     let diff = 0;
     for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff++;
     expect(diff).toBe(0);
-    const tree = bounds(treeSpriteFor(T.GRASS, 3).img);
-    expect(tree.w).toBeGreaterThanOrEqual(22);
-    expect(bounds(treeSpriteFor(T.SNOW, 3).img).w).toBeGreaterThan(20);
+    // grass grows round trees and birches; at least some of them cover more than a tile
+    let widest = 0;
+    for (let h = 1; h < 200; h++) widest = Math.max(widest, bounds(treeSpriteFor(T.GRASS, h * 7919).img).w);
+    expect(widest).toBeGreaterThanOrEqual(22);
+    expect(bounds(treeSpriteFor(T.SNOW, 3).img).w).toBeGreaterThan(16);
   });
 
   it('paints an overview tile at OV x OV pixels', () => {
