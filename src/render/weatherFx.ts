@@ -5,8 +5,21 @@ import { hash2 } from './art/color';
 // five numbers per cloud, see FromWorker in shared/protocol.ts
 const STRIDE = 5;
 // how high a cloud floats over the ground, and how far a raindrop falls, in map pixels
-const CLOUD_HEIGHT = 26;
-const FALL = 24;
+const CLOUD_HEIGHT = 28;
+const FALL = 26;
+// the share of a drop's fall after which it has landed and shows a splash
+const LAND = 0.88;
+// how far a falling drop leans toward the way the clouds drift
+const SLANT = 5;
+
+// the sizes and seeds of the cloud puffs: small ones for the edges of a cloud, big ones for its middle
+const PUFFS: number[][] = [
+  [24, 15, 1],
+  [24, 15, 2],
+  [36, 22, 3],
+  [36, 22, 4],
+  [52, 30, 5],
+];
 
 function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void): Texture {
   const c = document.createElement('canvas');
@@ -18,49 +31,122 @@ function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2
   return t;
 }
 
-// Rain clouds made of soft round puffs, a shadow on the ground under each one, and raindrops falling inside it.
+function hexRgb(hex: number): number[] {
+  return [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
+}
+
+function mix(a: number, b: number, t: number): number {
+  const x = hexRgb(a);
+  const y = hexRgb(b);
+  const k = Math.max(0, Math.min(1, t));
+  return (Math.round(x[0] + (y[0] - x[0]) * k) << 16) | (Math.round(x[1] + (y[1] - x[1]) * k) << 8) | Math.round(x[2] + (y[2] - x[2]) * k);
+}
+
+// One puff of cloud drawn pixel by pixel: a few round bumps on top of a flat base, lit from the top left, with a darker underside.
+function puffTexture(w: number, h: number, seed: number): Texture {
+  const base = h - 3;
+  const bumps: number[][] = [];
+  const n = w >= 36 ? 4 : 3;
+  for (let i = 0; i < n; i++) {
+    const r = h * (0.32 + 0.2 * (((seed * 7 + i * 13) % 5) / 4));
+    const cx = w * (0.2 + (0.6 * i) / (n - 1));
+    bumps.push([cx, base - r * 0.85, r]);
+  }
+  const inside = (x: number, y: number): number => {
+    if (y > base) return -1;
+    let best = -1;
+    let bestD = 9;
+    for (let i = 0; i < bumps.length; i++) {
+      const d = Math.hypot(x - bumps[i][0], y - bumps[i][1]) / bumps[i][2];
+      if (d <= 1 && d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    if (best >= 0) return best;
+    // a wide low ellipse fills in the body between the bumps
+    const ex = (x - w / 2) / (w * 0.46);
+    const ey = (y - (base - h * 0.14)) / (h * 0.2);
+    return ex * ex + ey * ey <= 1 ? 0 : -1;
+  };
+  return canvasTexture(w, h, (ctx) => {
+    const img = ctx.createImageData(w, h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const o = inside(x, y);
+        if (o < 0) continue;
+        const b = bumps[o];
+        const s = ((b[1] - y) + (b[0] - x) * 0.5) / b[2];
+        let c = s > 0.35 ? 0xf6f8fd : s > -0.1 ? 0xdde3f1 : s > -0.55 ? 0xbcc5da : 0x9aa6c2;
+        if (y > base - 3) c = 0x8794b2;
+        const edge = inside(x - 1, y) < 0 || inside(x + 1, y) < 0 || inside(x, y - 1) < 0 || inside(x, y + 1) < 0;
+        if (edge) c = s > 0.35 && inside(x, y - 1) < 0 ? 0xd2daec : mix(c, 0x6a7694, 0.55);
+        const i = (y * w + x) * 4;
+        img.data[i] = (c >> 16) & 255;
+        img.data[i + 1] = (c >> 8) & 255;
+        img.data[i + 2] = c & 255;
+        img.data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  });
+}
+
+// Rain clouds made of layered pixel-art puffs, a soft shadow on the ground under each one, and slanted raindrops that splash where they land.
 export class WeatherFx {
-  private puffTex: Texture;
+  private puffTex: Texture[];
   private shadowTex: Texture;
   private dropTex: Texture;
+  private splashTex: Texture;
   private shadowLayer = new Container();
   private dropLayer = new Container();
-  private cloudLayer = new Container();
+  private splashLayer = new Container();
+  private backLayer = new Container();
+  private frontLayer = new Container();
   private shadows: Sprite[] = [];
-  private puffs: Sprite[] = [];
+  private backs: Sprite[] = [];
+  private fronts: Sprite[] = [];
   private drops: Sprite[] = [];
+  private splashes: Sprite[] = [];
 
   constructor(layer: Container) {
-    this.puffTex = canvasTexture(30, 18, (ctx) => {
-      ctx.fillStyle = '#aab3c8';
-      ctx.beginPath();
-      ctx.ellipse(15, 11, 14, 7, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#e9edf7';
-      ctx.beginPath();
-      ctx.ellipse(15, 8, 13, 6.5, 0, 0, Math.PI * 2);
-      ctx.fill();
+    this.puffTex = PUFFS.map((p) => puffTexture(p[0], p[1], p[2]));
+    this.shadowTex = canvasTexture(64, 32, (ctx) => {
+      const g = ctx.createRadialGradient(32, 16, 0, 32, 16, 32);
+      g.addColorStop(0, 'rgba(20,28,50,0.9)');
+      g.addColorStop(0.55, 'rgba(20,28,50,0.5)');
+      g.addColorStop(1, 'rgba(20,28,50,0)');
+      ctx.fillStyle = g;
+      ctx.save();
+      ctx.scale(1, 0.5);
+      ctx.fillRect(0, 0, 64, 64);
+      ctx.restore();
     });
-    this.shadowTex = canvasTexture(32, 16, (ctx) => {
-      ctx.fillStyle = '#141c32';
-      ctx.beginPath();
-      ctx.ellipse(16, 8, 16, 8, 0, 0, Math.PI * 2);
-      ctx.fill();
+    this.dropTex = canvasTexture(1, 5, (ctx) => {
+      for (let i = 0; i < 5; i++) {
+        ctx.fillStyle = 'rgba(176,208,255,' + (0.25 + i * 0.19) + ')';
+        ctx.fillRect(0, i, 1, 1);
+      }
     });
-    this.dropTex = canvasTexture(1, 6, (ctx) => {
-      ctx.fillStyle = '#a9cbff';
-      ctx.fillRect(0, 0, 1, 6);
+    this.splashTex = canvasTexture(7, 3, (ctx) => {
+      ctx.fillStyle = '#d4e6ff';
+      ctx.fillRect(2, 0, 3, 1);
+      ctx.fillRect(0, 1, 1, 1);
+      ctx.fillRect(6, 1, 1, 1);
+      ctx.fillRect(2, 2, 3, 1);
     });
     layer.addChild(this.shadowLayer);
+    layer.addChild(this.splashLayer);
     layer.addChild(this.dropLayer);
-    layer.addChild(this.cloudLayer);
+    layer.addChild(this.backLayer);
+    layer.addChild(this.frontLayer);
   }
 
-  private take(pool: Sprite[], layer: Container, tex: Texture, i: number): Sprite {
+  private take(pool: Sprite[], layer: Container, i: number, anchorY: number): Sprite {
     let s = pool[i];
     if (!s) {
-      s = new Sprite(tex);
-      s.anchor.set(0.5);
+      s = new Sprite(this.dropTex);
+      s.anchor.set(0.5, anchorY);
       layer.addChild(s);
       pool[i] = s;
     }
@@ -71,9 +157,11 @@ export class WeatherFx {
   update(c: Float32Array, now: number, maxDrops: number): void {
     const n = Math.floor(c.length / STRIDE);
     const perCloud = n > 0 ? Math.floor(maxDrops / n) : 0;
-    let ps = 0;
+    let bs = 0;
+    let fs = 0;
     let ss = 0;
     let ds = 0;
+    let ps = 0;
     for (let k = 0; k < n; k++) {
       const cx = c[k * STRIDE] * TILE;
       const cy = c[k * STRIDE + 1] * TILE;
@@ -81,38 +169,76 @@ export class WeatherFx {
       const thick = c[k * STRIDE + 3];
       const id = Math.floor(c[k * STRIDE + 4]);
       if (thick <= 0) continue;
+      // a young or fading cloud is smaller and lighter, and a heavy one is darker
+      const spread = 0.55 + 0.45 * Math.min(1, thick * 1.4);
+      const alpha = 0.5 + 0.5 * Math.min(1, thick * 1.2);
+      const frontTint = mix(0xffffff, 0xc4cce0, thick * 0.7);
+      const backTint = mix(0xdde3f0, 0x8995b2, thick);
+      const baseY = cy - CLOUD_HEIGHT;
 
-      const shadow = this.take(this.shadows, this.shadowLayer, this.shadowTex, ss++);
-      shadow.position.set(cx, cy + 4);
-      shadow.scale.set((r * 1.9) / 32, (r * 1.3) / 16);
-      shadow.alpha = 0.24 * thick;
+      const shadow = this.take(this.shadows, this.shadowLayer, ss++, 0.5);
+      shadow.texture = this.shadowTex;
+      shadow.position.set(cx + 4, cy + 6);
+      shadow.scale.set((r * 2.1 * spread) / 64, (r * 1.5 * spread) / 32);
+      shadow.alpha = 0.3 * thick;
 
-      const count = Math.min(14, 4 + Math.round((r / TILE) * 1.2));
-      for (let j = 0; j < count; j++) {
-        const h = hash2(id * 13 + j * 7, j * 3 + id) >>> 0;
-        const ox = ((h & 255) / 255 - 0.5) * 2 * r * 0.75;
-        const oy = (((h >>> 8) & 255) / 255 - 0.5) * 2 * r * 0.28;
-        const sz = 1.3 + (((h >>> 16) & 7) / 8) * 1.4;
-        const p = this.take(this.puffs, this.cloudLayer, this.puffTex, ps++);
-        p.position.set(cx + ox, cy - CLOUD_HEIGHT + oy);
-        p.scale.set(sz);
-        p.alpha = 0.5 + 0.45 * thick;
+      // the back row sits higher and darker, the front row is lit and overlaps it
+      const nBack = Math.max(3, Math.min(7, Math.round(r / 15)));
+      for (let j = 0; j < nBack; j++) {
+        const t = nBack === 1 ? 0 : (j / (nBack - 1)) * 2 - 1;
+        const h = hash2(id * 17 + j * 5, j * 11 + id) >>> 0;
+        const jit = ((h & 255) / 255 - 0.5) * r * 0.1;
+        const v = Math.abs(t) < 0.4 ? 4 : Math.abs(t) < 0.75 ? 3 : 1;
+        const p = this.take(this.backs, this.backLayer, bs++, 1);
+        p.texture = this.puffTex[v - (h >>> 9 & 1 && v > 1 ? 1 : 0)];
+        const bob = Math.round(Math.sin(now / 1300 + id + j * 1.7));
+        p.position.set(cx + t * r * 0.72 * spread + jit, baseY - 5 - (1 - t * t) * r * 0.16 + bob);
+        p.tint = backTint;
+        p.alpha = alpha;
+      }
+      const nFront = nBack + 1;
+      for (let j = 0; j < nFront; j++) {
+        const t = (j / (nFront - 1)) * 2 - 1;
+        const h = hash2(id * 23 + j * 3, j * 7 + id * 5) >>> 0;
+        const jit = ((h & 255) / 255 - 0.5) * r * 0.1;
+        const v = Math.abs(t) < 0.35 ? 3 + ((h >>> 8) & 1) : Math.abs(t) < 0.7 ? 2 : (h >>> 8) & 1;
+        const p = this.take(this.fronts, this.frontLayer, fs++, 1);
+        p.texture = this.puffTex[v];
+        const bob = Math.round(Math.sin(now / 1100 + id * 2 + j * 1.3));
+        p.position.set(cx + t * r * 0.8 * spread + jit, baseY + 2 - (1 - t * t) * r * 0.1 + bob);
+        p.tint = frontTint;
+        p.alpha = alpha;
       }
 
       const want = Math.floor((r / TILE) * (r / TILE) * 1.6 * thick);
       const dc = Math.min(perCloud, want);
       for (let j = 0; j < dc; j++) {
         const h = hash2(id * 29 + j, j * 5 + 11) >>> 0;
-        const ox = ((h & 255) / 255 - 0.5) * 2 * r * 0.8;
-        const oy = (((h >>> 8) & 255) / 255 - 0.5) * 2 * r * 0.5;
+        const ox = ((h & 255) / 255 - 0.5) * 2 * r * 0.75 * spread;
+        const oy = (((h >>> 8) & 255) / 255 - 0.5) * 2 * r * 0.45 * spread;
         const phase = (now / 520 + ((h >>> 16) & 255) / 255) % 1;
-        const d = this.take(this.drops, this.dropLayer, this.dropTex, ds++);
-        d.position.set(cx + ox, cy + oy - FALL * (1 - phase));
-        d.alpha = 0.35 + 0.4 * thick;
+        const gx = cx + ox;
+        const gy = cy + oy;
+        if (phase < LAND) {
+          const fall = phase / LAND;
+          const d = this.take(this.drops, this.dropLayer, ds++, 1);
+          d.texture = this.dropTex;
+          d.position.set(gx + SLANT * (1 - fall), gy - FALL * (1 - fall));
+          d.alpha = (0.4 + 0.45 * thick) * Math.min(1, fall * 4);
+        } else if (j % 2 === 0) {
+          const age = (phase - LAND) / (1 - LAND);
+          const sp = this.take(this.splashes, this.splashLayer, ps++, 0.5);
+          sp.texture = this.splashTex;
+          sp.position.set(gx, gy);
+          sp.scale.set(0.6 + age * 0.6);
+          sp.alpha = (1 - age) * 0.6 * thick;
+        }
       }
     }
-    for (let i = ps; i < this.puffs.length; i++) this.puffs[i].visible = false;
+    for (let i = bs; i < this.backs.length; i++) this.backs[i].visible = false;
+    for (let i = fs; i < this.fronts.length; i++) this.fronts[i].visible = false;
     for (let i = ss; i < this.shadows.length; i++) this.shadows[i].visible = false;
     for (let i = ds; i < this.drops.length; i++) this.drops[i].visible = false;
+    for (let i = ps; i < this.splashes.length; i++) this.splashes[i].visible = false;
   }
 }
