@@ -22,7 +22,7 @@ interface Tool {
 type Cat = 'god' | 'terrain' | 'life';
 
 function buildTools(): Record<Cat, Tool[]> {
-  const terrain: Tool[] = [T.DEEP, T.OCEAN, T.SAND, T.GRASS, T.FOREST, T.HILLS, T.MOUNTAIN, T.SNOW, T.SWAMP, T.LAVA].map((t) => ({
+  const terrain: Tool[] = [T.DEEP, T.OCEAN, T.SAND, T.GRASS, T.FOREST, T.HILLS, T.MOUNTAIN, T.SNOW, T.SWAMP, T.LAVA, T.DESERT, T.SAVANNA, T.JUNGLE, T.TAIGA, T.TUNDRA, T.AUTUMN].map((t) => ({
     id: 't' + t,
     label: TERRAIN_NAMES[t],
     icon: terrainIcon(t),
