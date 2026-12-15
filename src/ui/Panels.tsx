@@ -6,7 +6,7 @@ import { unitIcon } from './icons';
 import { Seg, Slider, Section } from './kit';
 
 export function SettingsPanel({ settings, onChange }: { settings: Settings; onChange: (s: Settings) => void }) {
-  // wind, water and day changes reach the renderer straight away
+  // wind, water, day and quality changes reach the renderer straight away
   const change = (s: Settings): void => {
     setWindTuning(s);
     onChange(s);
@@ -15,8 +15,10 @@ export function SettingsPanel({ settings, onChange }: { settings: Settings; onCh
   return (
     <div className="stack">
       <Section title="Graphics">
-        <Seg<Settings['quality']> options={['low', 'medium', 'high']} value={settings.quality} onChange={(v) => set('quality', v)} />
-        <p className="hint">Applies the next time a world starts.</p>
+        <Seg<Settings['quality']> options={['low', 'medium', 'high']} labels={['Low', 'Medium', 'High']} value={settings.quality} onChange={(v) => set('quality', v)} />
+        <p className="hint">Applies at once. Low draws fewer flowers, reflections, sparkles and night glows, at a lower resolution, for a smoother game on weaker phones.</p>
+        <label>Frame rate counter</label>
+        <Seg<string> options={['off', 'on']} labels={['Off', 'On']} value={settings.showFps ? 'on' : 'off'} onChange={(v) => set('showFps', v === 'on')} />
       </Section>
       <Section title="Time of day">
         <Seg<TimeMode> options={['auto', 'day', 'night']} labels={['Auto', 'Day', 'Night']} value={settings.timeMode} onChange={(v) => set('timeMode', v)} />

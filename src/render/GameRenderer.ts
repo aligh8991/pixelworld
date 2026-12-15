@@ -16,6 +16,8 @@ import { plantSprite } from './art/plants';
 import { flagImg, FLAG_KINDS, FLAG_PAD, FLAG_LEVELS, FLAG_PHASES } from './art/flags';
 import { windAt } from './wind';
 import { windTuning } from './windTuning';
+import { qualityOf } from './quality';
+import type { QualityProfile } from './quality';
 import { newSky, skyAtDay, layerTint, easeDay, SKY_START } from './sky';
 import { SwayAtlas } from './swayAtlas';
 import { WaterFx, SHIP_FX_STRIDE } from './waterFx';
@@ -48,11 +50,6 @@ const PAINT_BUDGET_MS = 9;
 const LQ = CHUNK_PX / 2;
 const LIQ_ORDER = [0, 1, 2, 1];
 const LIQ_FRAME_MS = 420;
-const MAX_TREES = 6000;
-const MAX_PLANTS = 2500;
-const MAX_FLAGS = 400;
-const MAX_LIGHTS = 900;
-const MAX_PUFFS = 400;
 const SWAY_ATLAS = 1536;
 // every plant that sways also has this many extra frames each way, for the strong end of the wind slider
 const EXTRA_SWAY = 2;
@@ -168,6 +165,9 @@ export class GameRenderer {
   private skyDay = SKY_START;
   private skyShown = SKY_START;
   private sky = newSky();
+  // the quality preset in use, and the resolution cap the screen was last set to
+  private q: QualityProfile = qualityOf('medium');
+  private resApplied = 1;
   private smokeTex: Texture | null = null;
   private treeSprites: Sprite[] = [];
   private plantSprites: Sprite[] = [];
@@ -214,6 +214,7 @@ export class GameRenderer {
 
   async init(host: HTMLElement, maxResolution: number): Promise<void> {
     this.host = host;
+    this.resApplied = maxResolution;
     await this.app.init({
       resizeTo: host,
       background: '#25508f',
@@ -283,6 +284,24 @@ export class GameRenderer {
   // the time of day on screen right now (0-1, see sky.ts), for the clock in the interface
   getDay(): number {
     return this.sky.day;
+  }
+
+  // frames per second the map is drawing right now
+  getFps(): number {
+    return this.app.ticker.FPS;
+  }
+
+  // switches the drawing resolution while the game runs, when the quality preset changes
+  private applyResolution(cap: number): void {
+    this.resApplied = cap;
+    const res = Math.min(window.devicePixelRatio || 1, cap);
+    try {
+      if (this.app.renderer.resolution === res) return;
+      this.app.renderer.resolution = res;
+      this.app.renderer.resize(this.app.screen.width, this.app.screen.height);
+    } catch (err) {
+      // keep the old resolution if the renderer refuses to change it
+    }
   }
 
   // a soft round glow, bright in the middle and fading to nothing at the edge
@@ -594,6 +613,10 @@ export class GameRenderer {
     const tiles = this.tiles;
     if (!tiles) return;
     const now = performance.now();
+    // the quality preset can change at any time from the settings
+    const q = qualityOf(windTuning.quality);
+    this.q = q;
+    if (q.resolution !== this.resApplied) this.applyResolution(q.resolution);
     const dt = this.lastWindAt > 0 ? Math.min(100, now - this.lastWindAt) : 0;
     this.lastWindAt = now;
     this.windClock += dt * windTuning.speed;
@@ -607,8 +630,8 @@ export class GameRenderer {
     const w = this.app.screen.width;
     const h = this.app.screen.height;
     if (Object.keys(this.ptrs).length === 0 && now - this.lastGesture > 250) {
-      const target = Math.min(MAX_ZOOM, this.snapZoom());
-      if (Math.abs(target - this.zoom) > 0.002) this.zoom += (target - this.zoom) * 0.3;
+      const snapped = Math.min(MAX_ZOOM, this.snapZoom());
+      if (Math.abs(snapped - this.zoom) > 0.002) this.zoom += (snapped - this.zoom) * 0.3;
     }
     this.zoom = Math.max(this.minZoom, Math.min(MAX_ZOOM, this.zoom));
     const span = tiles.size * TILE;
@@ -784,7 +807,7 @@ export class GameRenderer {
         for (let x = x0; x <= x1; x++) {
           const idx = y * n + x;
           if (t.res[idx] !== R.TREE || t.bld[idx] !== B.NONE) continue;
-          if (shown >= MAX_TREES) break;
+          if (shown >= this.q.trees) break;
           const h = hash2(x, y);
           const art = treeSpriteFor(t.type[idx], h);
           let s = this.treeSprites[shown];
@@ -801,10 +824,11 @@ export class GameRenderer {
     for (let i = shown; i < this.treeSprites.length; i++) this.treeSprites[i].visible = false;
   }
 
-  // flowers and tufts of grass on free ground, swaying with the same wind as the trees
+  // flowers and tufts of grass on free ground, swaying with the same wind as the trees; lower quality draws fewer of them
   private updatePlants(vx0: number, vy0: number, vx1: number, vy1: number, wind: number): void {
     const t = this.tiles as TileArrays;
     const n = t.size;
+    const density = this.q.plantDensity * 100;
     let shown = 0;
     if (this.flowerLayer.visible) {
       const x0 = Math.max(0, Math.floor(vx0 / TILE) - 1);
@@ -819,7 +843,9 @@ export class GameRenderer {
           if (!ground) continue;
           const h = hash2(x * 31 + 7, y * 17 + 3);
           if (h % 1000 >= ground.chance) continue;
-          if (shown >= MAX_PLANTS) break;
+          // a fixed share of the plants is left out, always the same ones, so they do not flicker when you move
+          if ((h >>> 24) % 100 >= density) continue;
+          if (shown >= this.q.plants) break;
           const art = plantSprite(ground.kinds[(h >>> 10) % ground.kinds.length], (h >>> 14) & 1);
           let s = this.plantSprites[shown];
           if (!s) {
@@ -859,7 +885,7 @@ export class GameRenderer {
       for (let y = y0; y <= y1; y++) {
         for (let x = x0; x <= x1; x++) {
           if (t.bld[y * n + x] === B.NONE || !flagSpotAt(t, x, y)) continue;
-          if (shown >= MAX_FLAGS) break;
+          if (shown >= this.q.flags) break;
           const ow = FLAG_SPOT.owner;
           const colorIdx = ow >= 0 ? (this.kmeta[ow * 2] || 0) % KINGDOM_COLORS.length : 0;
           const lean = Math.max(0, windAt(FLAG_SPOT.x, FLAG_SPOT.y, wind)) * windTuning.strength;
@@ -900,7 +926,7 @@ export class GameRenderer {
             const x = list[k];
             const y = list[k + 1];
             if (x < vx0 - 40 || x > vx1 + 40 || y < vy0 - 40 || y > vy1 + 40) continue;
-            if (shown >= MAX_LIGHTS) break;
+            if (shown >= this.q.lights) break;
             const kind = list[k + 3];
             let s = this.lightSprites[shown];
             if (!s) {
@@ -945,7 +971,7 @@ export class GameRenderer {
           if (!source) continue;
           const h = hash2(x, y);
           for (let k = 0; k < 3; k++) {
-            if (shown >= MAX_PUFFS) break;
+            if (shown >= this.q.puffs) break;
             const p = (now / 2400 + k / 3 + (h & 255) / 255) % 1;
             let s = this.smokeSprites[shown];
             if (!s) {

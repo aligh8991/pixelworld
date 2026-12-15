@@ -76,6 +76,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   const [stats, setStats] = useState<Stats | null>(null);
   const [year, setYear] = useState(0);
   const [period, setPeriod] = useState('');
+  const [fps, setFps] = useState(0);
   const [hudNote, setHudNote] = useState('');
   const [log, setLog] = useState<GameEvent[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -179,6 +180,16 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     }, 800);
     return () => clearInterval(id);
   }, []);
+
+  // the frame rate counter, only while it is switched on
+  useEffect(() => {
+    if (!localSettings.showFps) return;
+    const id = setInterval(() => {
+      const r = rend.current;
+      if (r) setFps(Math.round(r.getFps()));
+    }, 500);
+    return () => clearInterval(id);
+  }, [localSettings.showFps]);
 
   // kingdom name labels: shown on the far map, fading out as you zoom in
   useEffect(() => {
@@ -317,6 +328,12 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
           <img className="ico" src={timeIcon} alt="" />
         </button>
       </div>
+
+      {localSettings.showFps && (
+        <div className="px-panel" style={{ position: 'absolute', right: 8, top: 'calc(env(safe-area-inset-top, 0px) + 80px)', padding: '2px 8px', fontSize: 11, zIndex: 6, pointerEvents: 'none' }}>
+          {fps} fps
+        </div>
+      )}
 
       <div className="toasts">
         {toasts.map((t) => (
