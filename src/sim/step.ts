@@ -1,10 +1,12 @@
 import { T, R, B, DT, KIND_NAMES, TERRAIN_NAMES, BUILDING_NAMES, JOB_NAMES, KIND, ST, isForestLike } from '../shared/constants';
+import { seasonValue, TREE_GROWTH } from '../shared/calendar';
 import { updateUnit, spawnUnit, killUnit, releaseJob } from './units';
 import { foundingScan, updateKingdoms } from './kingdom';
 import { updatePorts, updateBoat } from './ports';
 import { updateIndustry } from './industry';
 import { updateWar, isSoldier } from './war';
 import { wreck } from './rebuild';
+import { census } from './census';
 import { rebuildGrid, touch, yearOf, queryNear, tileOf, countKind } from './world';
 import type { World } from './world';
 import type { Brush, InspectInfo, Stats, KingdomInfo } from '../shared/protocol';
@@ -18,12 +20,18 @@ export function step(w: World): void {
   // start at a different unit every tick so the shared path budget does not always go to the same people
   const total = u.count;
   const offset = total > 0 ? (w.tick * 37) % total : 0;
+  let animals = 0;
   for (let k = 0; k < total; k++) {
     const i = (k + offset) % total;
     if (u.alive[i] === 0) continue;
-    if (u.kind[i] >= KIND.FISHBOAT) updateBoat(w, i);
-    else updateUnit(w, i);
+    if (u.kind[i] >= KIND.FISHBOAT) {
+      updateBoat(w, i);
+    } else {
+      if (u.kind[i] >= KIND.SHEEP) animals++;
+      updateUnit(w, i);
+    }
   }
+  census.animals = animals;
   if (w.tick % 10 === 0) {
     updateKingdoms(w);
     updatePorts(w);
@@ -37,10 +45,12 @@ export function step(w: World): void {
 function environment(w: World): void {
   const n = w.size;
   const samples = Math.max(8, Math.floor((n * n) / 1500));
+  // felled trees grow back quickly in spring and hardly at all in winter
+  const growth = 0.03 * seasonValue(w.tick, TREE_GROWTH);
   for (let s = 0; s < samples; s++) {
     const idx = w.rng.int(n * n);
     const t = w.type[idx];
-    if (isForestLike(t) && w.res[idx] === R.NONE && w.bld[idx] === B.NONE && w.reserved[idx] === 0 && w.rng.chance(0.03)) {
+    if (isForestLike(t) && w.res[idx] === R.NONE && w.bld[idx] === B.NONE && w.reserved[idx] === 0 && w.rng.chance(growth)) {
       w.res[idx] = R.TREE;
       touch(w, idx);
     } else if (t === T.LAVA && w.rng.chance(0.02)) {
