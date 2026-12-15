@@ -16,7 +16,20 @@ const RAMPS: number[][] = [
   ramp(['#aab9d4', '#c4d1e6', '#dde6f2', '#eef3f9', '#ffffff']),
   ramp(['#44563a', '#566b46', '#667d4a', '#76905a', '#88a46a']),
   ramp(['#7a1f10', '#b83a14', '#e8541c', '#ff8a22', '#ffcf3a']),
+  // desert
+  ramp(['#c9a25e', '#dab875', '#e8cb8a', '#f3dc9f', '#fdebb8']),
+  // savanna
+  ramp(['#8a8236', '#a39a40', '#bcb14e', '#d1c563', '#e4d97d']),
+  // jungle
+  ramp(['#14502a', '#1d6a32', '#278439', '#34a044', '#4cbd58']),
+  // taiga
+  ramp(['#2b5646', '#376b56', '#468266', '#5b9a7a', '#7bb391']),
+  // tundra
+  ramp(['#68745c', '#7b886c', '#8f9c7f', '#a5b293', '#bcc8aa']),
+  // autumn forest
+  ramp(['#6e5420', '#8a6a26', '#a8822e', '#c49c3c', '#dab654']),
 ];
+const LEAVES = ramp(['#c8452a', '#e0702a', '#e8a030', '#b83a22']);
 const FOAM = hexc('#f4fcff');
 // the pale water next to a beach, lightest at the shore
 const SHALLOW = ramp(['#4fb0d4', '#6cc4de', '#8fd6e8', '#b3e6f0']);
@@ -26,7 +39,7 @@ const SOIL = ramp(['#5a3a22', '#744c2c', '#8c6038', '#a8784a']);
 const CROP_GREEN = ramp(['#3f7a2e', '#5fa03a', '#8cc63f', '#b4e05a']);
 const CROP_GOLD = ramp(['#a87a1e', '#d4a52f', '#f2d35a', '#ffe98a']);
 
-const TH = [0, 0.08, 0.18, 0.3, 0.34, 0.5, 0.95, 0.42, 0.26, 0.8];
+const TH = [0, 0.08, 0.18, 0.3, 0.34, 0.5, 0.95, 0.42, 0.26, 0.8, 0.3, 0.3, 0.34, 0.36, 0.36, 0.34];
 
 let T1: Float32Array | null = null;
 let T2: Float32Array | null = null;
@@ -288,6 +301,34 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
         } else if (mossy > 0.85 && s1 < 0.62) {
           color = pick(RAMPS[4], Math.round(1 + lit * 0.8 + (bayer(X, Y) - 0.5) * 1.2 + (s1 - 0.5)));
         }
+      } else if (t === T.DESERT) {
+        // slanting dune ridges
+        if ((X + Y * 2 + Math.floor(s1 * 11)) % 9 < 2) v -= 1.0;
+        if (s2 > 0.7 && ((X >> 1) + (Y >> 1)) % 2 === 0) v += 0.5;
+        color = pick(RAMPS[10], Math.round(v));
+        if (r < 0.004) color = RAMPS[10][0];
+      } else if (t === T.SAVANNA) {
+        if (s2 > 0.64) v -= 1;
+        if (s1 > 0.75) v += 0.6;
+        color = pick(RAMPS[11], Math.round(v));
+        if (r < 0.012) color = RAMPS[11][0];
+      } else if (t === T.JUNGLE) {
+        if (s2 > 0.55) v -= 1.2;
+        if (s1 < 0.3) v -= 0.5;
+        color = pick(RAMPS[12], Math.round(v));
+        if (r < 0.01) color = RAMPS[12][4];
+      } else if (t === T.TAIGA) {
+        if (s2 > 0.6) v -= 1;
+        color = pick(RAMPS[13], Math.round(v));
+        if (s2 > 0.76 && ((X + Y) & 1) === 0) color = RAMPS[7][1];
+      } else if (t === T.TUNDRA) {
+        if ((X * 3 + Y + Math.floor(s1 * 7)) % 13 === 0) v -= 1;
+        color = pick(RAMPS[14], Math.round(v));
+        if (s2 > 0.68) color = mix(color, RAMPS[7][2], 0.55);
+      } else if (t === T.AUTUMN) {
+        if (s2 > 0.6) v -= 1;
+        color = pick(RAMPS[15], Math.round(v));
+        if (r < 0.03) color = LEAVES[hash2(X >> 1, Y >> 1) & 3];
       } else if (t === T.SNOW) {
         if (s2 > 0.7) v -= 0.8;
         color = pick(RAMPS[7], Math.round(v + 0.5));
