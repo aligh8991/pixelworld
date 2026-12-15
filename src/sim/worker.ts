@@ -7,6 +7,7 @@ import { TICK_MS, ST, JOB } from '../shared/constants';
 import { stageOf, roleOf, ROLE } from '../shared/look';
 import { isSoldier } from './war';
 import { shopRole } from './units';
+import { cloudsOf, intensity } from './weather';
 import type { ToWorker, FromWorker, UnitFrame, TileArrays, SaveMeta } from '../shared/protocol';
 
 const ctx: any = self;
@@ -84,6 +85,20 @@ function buildUnitFrame(w: World): UnitFrame {
   return f;
 }
 
+function buildClouds(w: World): Float32Array {
+  const list = cloudsOf(w);
+  const a = new Float32Array(list.length * 5);
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i];
+    a[i * 5] = c.x;
+    a[i * 5 + 1] = c.y;
+    a[i * 5 + 2] = c.r;
+    a[i * 5 + 3] = intensity(c);
+    a[i * 5 + 4] = c.id;
+  }
+  return a;
+}
+
 function sendFrame(w: World): void {
   const uf = buildUnitFrame(w);
   const d = w.dirty;
@@ -105,9 +120,10 @@ function sendFrame(w: World): void {
   const stats = metaCount % 10 === 1 || forceFrame ? buildStats(w) : null;
   forceFrame = false;
   const km = kmeta(w);
+  const clouds = buildClouds(w);
   post(
-    { type: 'frame', tick: w.tick, year: yearOf(w), units: uf, patches, kmeta: km, events, stats },
-    [uf.id.buffer, uf.x.buffer, uf.y.buffer, uf.kind.buffer, uf.kingdom.buffer, uf.bubble.buffer, uf.flags.buffer, uf.sex.buffer, uf.look.buffer, uf.stage.buffer, uf.role.buffer, patches.buffer, km.buffer],
+    { type: 'frame', tick: w.tick, year: yearOf(w), units: uf, patches, kmeta: km, clouds, events, stats },
+    [uf.id.buffer, uf.x.buffer, uf.y.buffer, uf.kind.buffer, uf.kingdom.buffer, uf.bubble.buffer, uf.flags.buffer, uf.sex.buffer, uf.look.buffer, uf.stage.buffer, uf.role.buffer, patches.buffer, km.buffer, clouds.buffer],
   );
 }
 

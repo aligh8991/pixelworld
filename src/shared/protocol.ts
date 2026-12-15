@@ -101,7 +101,8 @@ export type Brush =
   | { kind: 'tree' }
   | { kind: 'spawn'; unit: number }
   | { kind: 'erase' }
-  | { kind: 'wreck' };
+  | { kind: 'wreck' }
+  | { kind: 'weather'; what: 'rain' | 'clear' };
 
 export type ToWorker =
   | { type: 'init'; seed: number; size: number; style: TerrainStyle }
@@ -111,8 +112,9 @@ export type ToWorker =
   | { type: 'inspect'; x: number; y: number; req: number }
   | { type: 'save'; slot: string };
 
+// clouds: five numbers per cloud: x, y, radius (tiles), thickness (0 to 1) and an id
 export type FromWorker =
   | { type: 'ready'; tiles: TileArrays; kmeta: Int8Array; seed: number; style: TerrainStyle }
-  | { type: 'frame'; tick: number; year: number; units: UnitFrame; patches: Int32Array; kmeta: Int8Array; events: GameEvent[]; stats: Stats | null }
+  | { type: 'frame'; tick: number; year: number; units: UnitFrame; patches: Int32Array; kmeta: Int8Array; clouds: Float32Array; events: GameEvent[]; stats: Stats | null }
   | { type: 'inspect'; req: number; info: InspectInfo | null }
   | { type: 'saved'; slot: string; data: SaveData; meta: SaveMeta };
