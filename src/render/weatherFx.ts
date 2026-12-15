@@ -5,12 +5,14 @@ import { hash2 } from './art/color';
 // five numbers per cloud, see FromWorker in shared/protocol.ts
 const STRIDE = 5;
 // how high a cloud floats over the ground, and how far a raindrop falls, in map pixels
-const CLOUD_HEIGHT = 28;
+const CLOUD_HEIGHT = 32;
 const FALL = 26;
 // the share of a drop's fall after which it has landed and shows a splash
 const LAND = 0.88;
 // how far a falling drop leans toward the way the clouds drift
 const SLANT = 5;
+// a cloud is drawn at this share of the rain area it covers, so the rain falls around the edges of the cloud and not outside it
+const BODY = 0.9;
 
 // the sizes and seeds of the cloud puffs: small ones for the edges of a cloud, big ones for its middle
 const PUFFS: number[][] = [
@@ -19,6 +21,7 @@ const PUFFS: number[][] = [
   [36, 22, 3],
   [36, 22, 4],
   [52, 30, 5],
+  [64, 38, 6],
 ];
 
 function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void): Texture {
@@ -46,7 +49,7 @@ function mix(a: number, b: number, t: number): number {
 function puffTexture(w: number, h: number, seed: number): Texture {
   const base = h - 3;
   const bumps: number[][] = [];
-  const n = w >= 36 ? 4 : 3;
+  const n = w >= 52 ? 5 : w >= 36 ? 4 : 3;
   for (let i = 0; i < n; i++) {
     const r = h * (0.32 + 0.2 * (((seed * 7 + i * 13) % 5) / 4));
     const cx = w * (0.2 + (0.6 * i) / (n - 1));
@@ -183,16 +186,16 @@ export class WeatherFx {
       shadow.alpha = 0.3 * thick;
 
       // the back row sits higher and darker, the front row is lit and overlaps it
-      const nBack = Math.max(3, Math.min(7, Math.round(r / 15)));
+      const nBack = Math.max(4, Math.min(12, Math.round(r / 17)));
       for (let j = 0; j < nBack; j++) {
-        const t = nBack === 1 ? 0 : (j / (nBack - 1)) * 2 - 1;
+        const t = (j / (nBack - 1)) * 2 - 1;
         const h = hash2(id * 17 + j * 5, j * 11 + id) >>> 0;
-        const jit = ((h & 255) / 255 - 0.5) * r * 0.1;
-        const v = Math.abs(t) < 0.4 ? 4 : Math.abs(t) < 0.75 ? 3 : 1;
+        const jit = ((h & 255) / 255 - 0.5) * r * 0.08;
+        const v = Math.abs(t) < 0.4 ? 5 : Math.abs(t) < 0.75 ? 4 : 2;
         const p = this.take(this.backs, this.backLayer, bs++, 1);
-        p.texture = this.puffTex[v - (h >>> 9 & 1 && v > 1 ? 1 : 0)];
+        p.texture = this.puffTex[v - (((h >>> 9) & 1) === 1 && v > 1 ? 1 : 0)];
         const bob = Math.round(Math.sin(now / 1300 + id + j * 1.7));
-        p.position.set(cx + t * r * 0.72 * spread + jit, baseY - 5 - (1 - t * t) * r * 0.16 + bob);
+        p.position.set(cx + t * r * BODY * 0.8 * spread + jit, baseY - 7 - (1 - t * t) * r * 0.18 + bob);
         p.tint = backTint;
         p.alpha = alpha;
       }
@@ -200,12 +203,12 @@ export class WeatherFx {
       for (let j = 0; j < nFront; j++) {
         const t = (j / (nFront - 1)) * 2 - 1;
         const h = hash2(id * 23 + j * 3, j * 7 + id * 5) >>> 0;
-        const jit = ((h & 255) / 255 - 0.5) * r * 0.1;
-        const v = Math.abs(t) < 0.35 ? 3 + ((h >>> 8) & 1) : Math.abs(t) < 0.7 ? 2 : (h >>> 8) & 1;
+        const jit = ((h & 255) / 255 - 0.5) * r * 0.08;
+        const v = Math.abs(t) < 0.35 ? 4 + ((h >>> 8) & 1) : Math.abs(t) < 0.7 ? 3 : 1 + ((h >>> 8) & 1);
         const p = this.take(this.fronts, this.frontLayer, fs++, 1);
         p.texture = this.puffTex[v];
         const bob = Math.round(Math.sin(now / 1100 + id * 2 + j * 1.3));
-        p.position.set(cx + t * r * 0.8 * spread + jit, baseY + 2 - (1 - t * t) * r * 0.1 + bob);
+        p.position.set(cx + t * r * BODY * 0.88 * spread + jit, baseY + 3 - (1 - t * t) * r * 0.12 + bob);
         p.tint = frontTint;
         p.alpha = alpha;
       }

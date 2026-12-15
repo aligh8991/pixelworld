@@ -34,10 +34,15 @@ export function intensity(c: Cloud): number {
   return Math.max(0, Math.min(1, c.age / 60, (c.life - c.age) / 120));
 }
 
+// the radius in tiles of the cloud a brush of this size paints: 7.5, 10 and 15 tiles
+export function cloudRadius(brush: number): number {
+  return 5 + brush * 2.5;
+}
+
 // the player paints rain: a cloud already over the spot is kept alive and widened instead of stacking another one
 export function summonRain(w: World, x: number, y: number, radius: number): void {
   const list = cloudsOf(w);
-  const r = 3 + radius * 1.5;
+  const r = cloudRadius(radius);
   for (const c of list) {
     if (Math.hypot(c.x - x, c.y - y) < Math.max(c.r, r) * 0.6) {
       c.life = c.age + CLOUD_LIFE;
@@ -73,7 +78,9 @@ export function updateWeather(w: World): void {
     for (const c of list) {
       const k = intensity(c);
       if (k <= 0) continue;
-      for (let s = 0; s < 6; s++) {
+      // a bigger cloud covers more ground, so it gets more samples per round
+      const samples = Math.max(6, Math.round((c.r * c.r) / 12));
+      for (let s = 0; s < samples; s++) {
         const a = w.rng.next() * Math.PI * 2;
         const d = Math.sqrt(w.rng.next()) * c.r;
         const tx = Math.floor(c.x + Math.cos(a) * d);
