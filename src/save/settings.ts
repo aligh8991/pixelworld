@@ -13,10 +13,12 @@ export interface Settings {
   dayMinutes: number;
   // the day runs by itself (auto), or stays day or night
   timeMode: TimeMode;
+  // show the frame rate on the game screen
+  showFps: boolean;
 }
 
 const KEY = 'pixelworld.settings';
-export const DEFAULT_SETTINGS: Settings = { quality: 'medium', autosave: 3, sound: true, windStrength: 1, windSpeed: 1, reflectStrength: 1, dayMinutes: 8, timeMode: 'auto' };
+export const DEFAULT_SETTINGS: Settings = { quality: 'medium', autosave: 3, sound: true, windStrength: 1, windSpeed: 1, reflectStrength: 1, dayMinutes: 8, timeMode: 'auto', showFps: false };
 
 export function loadSettings(): Settings {
   try {
