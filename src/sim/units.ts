@@ -1,12 +1,9 @@
 import { DT, YEAR_SEC, ADULT_AGE, T, R, B, ST, JOB, BUB, KIND, KIND_SPEED, KIND_DMG, KIND_HUNGER, WOOD_MUL, STONE_MUL, SOLID, MAX_UNITS } from '../shared/constants';
-import { seasonValue, CROP_YIELD, BREEDING } from '../shared/calendar';
-import { animalCap } from '../shared/limits';
 import { BX } from '../shared/buildings';
 import { rebuildReady, rebuildFirst } from './rebuild';
 import { soldier, warStats, enemiesOf } from './war';
 import { findPath, isWalkable } from './pathfind';
 import { canBuildAt, UPGRADE } from './castle';
-import { census } from './census';
 import { initUnit, touch, pushEvent, tileOf, queryNear } from './world';
 import type { World, Kingdom } from './world';
 
@@ -295,8 +292,7 @@ function finishWork(w: World, i: number): void {
     touch(w, idx);
     w.reserved[idx] = 0;
   } else if (job === JOB.FARM) {
-    // crops give the most in the autumn harvest and next to nothing in winter
-    kd.food += (w.bvar[idx] === 1 ? 5 : 3) * seasonValue(w.tick, CROP_YIELD);
+    kd.food += w.bvar[idx] === 1 ? 5 : 3;
     w.reserved[idx] = 0;
   } else if (job === JOB.BUILD) {
     completeBuild(w, kd, idx);
@@ -740,14 +736,12 @@ function updateAnimal(w: World, i: number): void {
     if (u.timer[i] <= 0) u.state[i] = ST.IDLE;
     return;
   }
-  // animals breed mostly in spring and hardly at all in winter, and stop when the world holds as many as it can
-  const breed = (kind === KIND.SHEEP ? 0.02 : 0.01) * seasonValue(w.tick, BREEDING);
-  if (u.timer[i] <= 0 && st === ST.IDLE && w.tick % 5 === 0 && w.rng.chance(breed) && (kind === KIND.SHEEP || u.hunger[i] < 30)) {
+  if (u.timer[i] <= 0 && st === ST.IDLE && w.tick % 5 === 0 && w.rng.chance(kind === KIND.SHEEP ? 0.02 : 0.01) && (kind === KIND.SHEEP || u.hunger[i] < 30)) {
     let near = 0;
     queryNear(w, u.x[i], u.y[i], 6, (j: number) => {
       if (u.kind[j] === kind) near++;
     });
-    if (near < (kind === KIND.SHEEP ? 8 : 3) && w.units.count - w.units.free.length < 1800 && census.animals < animalCap(w.size)) {
+    if (near < (kind === KIND.SHEEP ? 8 : 3) && w.units.count - w.units.free.length < 1800) {
       spawnUnit(w, kind, u.x[i] + w.rng.range(-1, 1), u.y[i] + w.rng.range(-1, 1), -1, 0);
     }
   }

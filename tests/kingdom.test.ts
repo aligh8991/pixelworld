@@ -44,8 +44,7 @@ interface Run {
   maxOver: number;
 }
 
-// one long run shared by the tests below, because simulating half an hour is slow;
-// it covers several full years of seasons, so a village has lived through winters before it is judged
+// one long run shared by the tests below, because simulating half an hour is slow
 let shared: Run | null = null;
 function grownVillage(): Run {
   if (shared) return shared;
@@ -53,7 +52,7 @@ function grownVillage(): Run {
   founders(w);
   let maxOver = -99;
   let popAt10 = 0;
-  for (let t = 1; t <= 16000; t++) {
+  for (let t = 1; t <= 14000; t++) {
     step(w);
     const k = w.kingdoms[0];
     if (k && k.pop - k.housing > maxOver) maxOver = k.pop - k.housing;

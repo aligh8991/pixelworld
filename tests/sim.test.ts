@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { T, B, KIND } from '../src/shared/constants';
-import { CROP_YIELD, BREEDING, TREE_GROWTH } from '../src/shared/calendar';
 import { createRng } from '../src/sim/rng';
 import { generateWorld } from '../src/sim/worldgen';
 import { emptyWorld, createWorld, countKind } from '../src/sim/world';
@@ -15,23 +14,6 @@ import { allRowSets } from '../src/render/spriteData';
 function flatWorld(size: number) {
   const n = size * size;
   return emptyWorld(1, size, 'continents', new Uint8Array(n).fill(T.GRASS), new Uint8Array(n), new Uint8Array(n), new Uint8Array(n), new Int16Array(n).fill(-1));
-}
-
-// Runs a check with the seasonal effects on crops, animals and trees switched flat (every season counts as 1). A test that follows one
-// village on one fixed map to a milestone depends on the exact course of its random events, and a season changes that course;
-// the seasons themselves are tested in calendar.test.ts.
-function withoutSeasonalEffects(run: () => void): void {
-  const saved = [CROP_YIELD.slice(), BREEDING.slice(), TREE_GROWTH.slice()];
-  CROP_YIELD.fill(1);
-  BREEDING.fill(1);
-  TREE_GROWTH.fill(1);
-  try {
-    run();
-  } finally {
-    CROP_YIELD.splice(0, 4, ...saved[0]);
-    BREEDING.splice(0, 4, ...saved[1]);
-    TREE_GROWTH.splice(0, 4, ...saved[2]);
-  }
 }
 
 describe('rng', () => {
@@ -141,37 +123,35 @@ describe('popularity', () => {
 
 describe('kingdom simulation', () => {
   it('founds a kingdom from spawned people and grows a castle', () => {
-    withoutSeasonalEffects(() => {
-      const w = createWorld(12345, 192, 'continents');
-      expect(w.kingdoms.length).toBe(0);
-      let sx = -1;
-      let sy = -1;
-      for (let y = 40; y < 150 && sx < 0; y++) {
-        for (let x = 40; x < 150; x++) {
-          let ok = true;
-          for (let dy = -4; dy <= 4 && ok; dy++) for (let dx = -4; dx <= 4 && ok; dx++) ok = w.type[(y + dy) * 192 + x + dx] === T.GRASS;
-          if (ok) {
-            // a start with some woods around it, so builders find wood on any map
-            let trees = 0;
-            for (let dy = -10; dy <= 10; dy++) for (let dx = -10; dx <= 10; dx++) if (w.res[(y + dy) * 192 + x + dx] === 1) trees++;
-            if (trees >= 25) {
-              sx = x;
-              sy = y;
-              break;
-            }
+    const w = createWorld(12345, 192, 'continents');
+    expect(w.kingdoms.length).toBe(0);
+    let sx = -1;
+    let sy = -1;
+    for (let y = 40; y < 150 && sx < 0; y++) {
+      for (let x = 40; x < 150; x++) {
+        let ok = true;
+        for (let dy = -4; dy <= 4 && ok; dy++) for (let dx = -4; dx <= 4 && ok; dx++) ok = w.type[(y + dy) * 192 + x + dx] === T.GRASS;
+        if (ok) {
+          // a start with some woods around it, so builders find wood on any map
+          let trees = 0;
+          for (let dy = -10; dy <= 10; dy++) for (let dx = -10; dx <= 10; dx++) if (w.res[(y + dy) * 192 + x + dx] === 1) trees++;
+          if (trees >= 25) {
+            sx = x;
+            sy = y;
+            break;
           }
         }
       }
-      expect(sx).toBeGreaterThan(0);
-      applyBrush(w, { kind: 'spawn', unit: KIND.HUMAN }, sx + 0.5, sy + 0.5, 3);
-      for (let t = 0; t < 14000; t++) step(w);
-      expect(w.kingdoms.length).toBeGreaterThan(0);
-      const k = w.kingdoms[0];
-      expect(k.alive).toBe(true);
-      expect(k.pop).toBeGreaterThan(6);
-      expect(k.stageDone).toBeGreaterThanOrEqual(1);
-      expect(k.houses).toBeGreaterThan(0);
-    });
+    }
+    expect(sx).toBeGreaterThan(0);
+    applyBrush(w, { kind: 'spawn', unit: KIND.HUMAN }, sx + 0.5, sy + 0.5, 3);
+    for (let t = 0; t < 9000; t++) step(w);
+    expect(w.kingdoms.length).toBeGreaterThan(0);
+    const k = w.kingdoms[0];
+    expect(k.alive).toBe(true);
+    expect(k.pop).toBeGreaterThan(6);
+    expect(k.stageDone).toBeGreaterThanOrEqual(1);
+    expect(k.houses).toBeGreaterThan(0);
   });
 
   it('survives a save and load round trip', () => {

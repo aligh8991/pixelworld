@@ -15,17 +15,15 @@ export interface QualityProfile {
   reflections: number;
   shipReflections: number;
   glints: number;
-  // the most snowflakes, leaves and petals in the air
-  particles: number;
   // the share of flowers and grass tufts (plantDensity) and of water glints (glintDensity) that is drawn, 0 to 1
   plantDensity: number;
   glintDensity: number;
 }
 
 export const QUALITY: Record<QualityName, QualityProfile> = {
-  low: { resolution: 1, trees: 2500, plants: 600, flags: 150, lights: 250, puffs: 80, reflections: 150, shipReflections: 40, glints: 250, particles: 30, plantDensity: 0.4, glintDensity: 0.5 },
-  medium: { resolution: 1.5, trees: 4500, plants: 1600, flags: 300, lights: 600, puffs: 250, reflections: 450, shipReflections: 80, glints: 600, particles: 70, plantDensity: 0.75, glintDensity: 0.8 },
-  high: { resolution: 2, trees: 6000, plants: 2500, flags: 400, lights: 900, puffs: 400, reflections: 700, shipReflections: 120, glints: 900, particles: 130, plantDensity: 1, glintDensity: 1 },
+  low: { resolution: 1, trees: 2500, plants: 600, flags: 150, lights: 250, puffs: 80, reflections: 150, shipReflections: 40, glints: 250, plantDensity: 0.4, glintDensity: 0.5 },
+  medium: { resolution: 1.5, trees: 4500, plants: 1600, flags: 300, lights: 600, puffs: 250, reflections: 450, shipReflections: 80, glints: 600, plantDensity: 0.75, glintDensity: 0.8 },
+  high: { resolution: 2, trees: 6000, plants: 2500, flags: 400, lights: 900, puffs: 400, reflections: 700, shipReflections: 120, glints: 900, plantDensity: 1, glintDensity: 1 },
 };
 
 export function qualityOf(name: string): QualityProfile {
