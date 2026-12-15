@@ -108,9 +108,25 @@ export function applyBrush(w: World, brush: Brush, x: number, y: number, radius:
         continue;
       }
       const t = brush.terrain;
-      if (w.type[idx] === t) continue;
+      const was = w.type[idx];
+      if (was === t) continue;
       w.type[idx] = t;
-      if (t <= T.OCEAN || t === T.LAVA || t === T.MOUNTAIN) w.bld[idx] = B.NONE;
+      if (w.bld[idx] !== B.NONE) {
+        if (t <= T.OCEAN || t === T.LAVA || t === T.MOUNTAIN) {
+          // a building cannot stand there: it is destroyed like a wreck, and its kingdom plans around it
+          wreck(w, tx, ty);
+          if (w.bld[idx] !== B.NONE) {
+            // the village center cannot be destroyed, so the ground under it stays
+            w.type[idx] = was;
+            continue;
+          }
+        } else {
+          // the building stays; no tree, rock or field grows under it
+          w.res[idx] = R.NONE;
+          touch(w, idx);
+          continue;
+        }
+      }
       decorate(w, idx, t);
       touch(w, idx);
     }

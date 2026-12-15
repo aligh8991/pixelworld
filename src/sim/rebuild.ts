@@ -3,7 +3,8 @@ import { BX } from '../shared/buildings';
 import { touch } from './world';
 import type { World, Kingdom } from './world';
 
-// A destroyed building is queued for the builders again, at half price, after a wait.
+// A destroyed wall, gate or keep is queued for the builders again, at half price, after a wait.
+// Every other building is given up and its kingdom plans a new one elsewhere when it needs one.
 const WAIT_SEC = 60;
 const WALL_WAIT_SEC = 30;
 // hit again within five minutes and the wait doubles
@@ -42,6 +43,11 @@ function isWallTile(b: number): boolean {
   return b === B.PALISADE || b === B.WALL || b === B.GATE;
 }
 
+// walls, gates and the keep are rebuilt on the same spot; every other building is given up and the kingdom plans a new one elsewhere
+function rebuiltInPlace(b: number): boolean {
+  return isWallTile(b) || b === B.KEEP;
+}
+
 // Destroys the building on one tile (a whole 2x2 lot counts as one building). Returns how many tiles were cleared.
 export function wreck(w: World, x: number, y: number): number {
   fresh(w);
@@ -77,6 +83,12 @@ export function wreck(w: World, x: number, y: number): number {
     for (let p = 0; p < kd.plan.length; p++) {
       const it = kd.plan[p];
       if (it.x !== tx || it.y !== ty || it.st !== 2 || it.v === UPGRADE_ITEM || it.t !== old) continue;
+      if (!rebuiltInPlace(old)) {
+        it.st = 3;
+        if (old === B.FARM) kd.farms = Math.max(0, kd.farms - 1);
+        if (old === B.STOCKPILE) kd.hasStockpile = false;
+        break;
+      }
       it.st = 0;
       it.w = Math.max(1, Math.ceil(it.w / 2));
       it.s = Math.ceil(it.s / 2);
@@ -85,7 +97,6 @@ export function wreck(w: World, x: number, y: number): number {
       const again = prev !== undefined && w.tick - prev < REPEAT_TICKS ? 2 : 1;
       readyAt.set(k, w.tick + (isWallTile(old) ? WALL_WAIT_SEC : WAIT_SEC) * 10 * again);
       wrecked.set(k, w.tick);
-      if (old === B.FARM) kd.farms = Math.max(0, kd.farms - 1);
       break;
     }
   }

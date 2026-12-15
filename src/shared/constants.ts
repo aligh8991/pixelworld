@@ -15,7 +15,8 @@ export const TERRAIN_NAMES = ['Deep ocean', 'Ocean', 'Sand', 'Grass', 'Forest', 
 export const R = { NONE: 0, TREE: 1, ROCK: 2, IRON: 3, FERTILE: 4, HOPS: 5 };
 export const B = { NONE: 0, CENTER: 1, HOUSE: 2, FARM: 3, PALISADE: 4, WALL: 5, GATE: 6, KEEP: 7, STOCKPILE: 8, FISHDOCK: 23, HARBOR: 24 };
 export const BUILDING_NAMES = ['', 'Village center', 'House', 'Farm', 'Palisade', 'Stone wall', 'Gate', 'Keep', 'Stockpile', 'Windmill', 'Granary', 'Sawmill', 'Mine', 'Quarry', 'Well', 'Market', 'Brewery', 'Smithy', 'Temple', 'Tavern', 'Barracks', 'Watch tower', 'Archer tower', 'Fishing dock', 'Harbor'];
-export const SOLID = [0, 1, 1, 0, 1, 1, 0, 1, 1];
+// tiles a person cannot walk through, by building id: houses, walls, shops, towers, docks. Fields (3) and gates (6) are open.
+export const SOLID = [0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
 
 export const ST = { IDLE: 0, WALK: 1, WORK: 2, FLEE: 3, FIGHT: 4 };
 export const JOB = { NONE: 0, WOOD: 1, STONE: 2, FARM: 3, BUILD: 4, WANDER: 5 };
