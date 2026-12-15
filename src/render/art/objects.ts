@@ -378,7 +378,9 @@ export function wallSprite(stone: boolean, mask: number): Sprite {
   return { img, ax: 0, ay: WALL_M };
 }
 
-export function gateSprite(stone: boolean, mask: number, colorHex: string): Sprite {
+// The gate of a stone wall carries a flag pole; the kingdom cloth is drawn by the renderer (see art/flags.ts),
+// so the color is not needed here.
+export function gateSprite(stone: boolean, mask: number, _colorHex: string): Sprite {
   const L = stone ? 7 : 9;
   const img = newImg(16, WALL_M + 16);
   const horizontal = (mask & 10) !== 0 && (mask & 5) === 0;
@@ -400,19 +402,17 @@ export function gateSprite(stone: boolean, mask: number, colorHex: string): Spri
   }
   outlineImg(img, 0.32);
   if (stone) {
-    const kc = colorRamp(colorHex);
     const fx = horizontal ? 3 : 7;
     const fy = WALL_M + (horizontal ? 5 : 2) - L - 4 - 6;
     for (let i = 0; i < 6; i++) setPx(img, fx, fy + i, WOOD[1]);
-    for (let y = 0; y < 3; y++) for (let x = 1; x < 6; x++) setPx(img, fx + x, fy + y, pick(kc, 3 - Math.floor(x / 3)));
   }
   return { img, ax: 0, ay: WALL_M };
 }
 
-export function keepSprite(colorHex: string): Sprite {
+// The keep has a flag pole on its roof; the kingdom cloth is drawn by the renderer (see art/flags.ts).
+export function keepSprite(_colorHex: string): Sprite {
   const M = 22;
   const img = newImg(32, M + 32);
-  const kc = colorRamp(colorHex);
   boxPixels(img, M, 1, 6, 5, 10, 22, true);
   boxPixels(img, M, 25, 30, 5, 10, 22, true);
   boxPixels(img, M, 4, 27, 9, 28, 15, true);
@@ -430,10 +430,6 @@ export function keepSprite(colorHex: string): Sprite {
   for (const wx of [8, 23]) fillRect(img, wx, M + 28 - 11, 1, 4, STONE[0]);
   outlineImg(img, 0.32);
   for (let y = roofTop - 10; y < roofTop + 4; y++) setPx(img, 16, y, WOOD[1]);
-  for (let x = 0; x < 9; x++) {
-    const wave = Math.round(Math.sin(x * 0.8) * 1);
-    for (let y = 0; y < 6 - Math.floor(x / 4); y++) setPx(img, 17 + x, roofTop - 10 + y + wave, pick(kc, 3 - Math.floor(x / 4)));
-  }
   return { img, ax: 0, ay: M };
 }
 

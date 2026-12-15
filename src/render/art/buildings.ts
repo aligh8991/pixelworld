@@ -103,12 +103,9 @@ function windowAt(img: Img, x: number, y: number, mat: Mat): void {
   setPx(img, x, y, hexc('#e8f6ff'));
 }
 
-function flag(img: Img, x: number, y: number, h: number, kc: number[]): void {
+// only the pole: the kingdom cloth is drawn by the renderer, so it can wave in the wind (see art/flags.ts)
+function flag(img: Img, x: number, y: number, h: number): void {
   for (let k = 0; k < h; k++) setPx(img, x, y - k, WOOD[1]);
-  for (let i = 0; i < 6; i++) {
-    const wave = Math.round(Math.sin(i * 0.9));
-    for (let j = 0; j < 4 - Math.floor(i / 3); j++) setPx(img, x + 1 + i, y - h + j + wave, pick(kc, 3 - Math.floor(i / 3)));
-  }
 }
 
 function chimney(img: Img, x: number, y: number, h: number, race: number): void {
@@ -169,9 +166,13 @@ function houseSprite(race: number, color: string, o: House): Sprite {
   }
   const eave = wallTop + 1;
   gable(img, cx, eave - o.roofH, eave, Math.floor(o.w / 2) + 3, rr, race, race === 0 && o.tier <= 1);
-  if (race === 3) fillRect(img, cx - 2, eave - o.roofH, 4, 1, kc[3]);
+  if (race === 3) {
+    fillRect(img, cx - 2, eave - o.roofH, 4, 1, kc[3]);
+    // dwarf roofs are slate, so their kingdom shows in a colored trim along the eave
+    for (let x = x0 - 2; x < x0 + o.w + 2; x++) setPx(img, x, eave, kc[2]);
+  }
   if (o.chimney && race !== 1 && race !== 2) chimney(img, cx + Math.floor(o.w / 4), eave - o.roofH + 2, Math.floor(o.roofH * 0.7), race);
-  if (o.extra === 'banner') flag(img, x0 - 2, base, o.wallH + o.roofH - 2, kc);
+  if (o.extra === 'banner') flag(img, x0 - 2, base, o.wallH + o.roofH - 2);
   if (o.extra === 'sign') {
     fillRect(img, x0 + o.w, wallTop + 4, 1, 4, WOOD[1]);
     fillRect(img, x0 + o.w + 1, wallTop + 4, 5, 4, WOOD[3]);
@@ -242,7 +243,7 @@ function towerSprite(race: number, color: string, w: number, h: number, stone: b
   } else {
     fillRect(img, x0 - 1, base - h - 2, w + 2, 3, mat.ramp[3]);
     for (let x = x0 - 1; x < x0 + w + 1; x += 4) fillRect(img, x, base - h - 5, 2, 3, mat.ramp[3]);
-    flag(img, cx, base - h - 5, 7, kc);
+    flag(img, cx, base - h - 5, 7);
     if (race === 2) for (let x = x0; x < x0 + w; x += 4) fillRect(img, x, base - h - 8, 1, 3, hexc('#3a2a24'));
     if (race === 1) for (const dx of [-5, -1, 3, 6]) setPx(img, cx + dx, base - h - 6, hexc('#79c34f'));
     if (race === 3) fillRect(img, x0 - 1, base - h - 2, w + 2, 1, kc[3]);
