@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { T, KIND, KIND_NAMES, TERRAIN_NAMES } from '../shared/constants';
+import { T, KIND, KIND_NAMES, TERRAIN_NAMES, TILE, KINGDOM_COLORS } from '../shared/constants';
 import type { TerrainStyle } from '../shared/constants';
 import type { Brush, FromWorker, GameEvent, InspectInfo, SaveData, Stats } from '../shared/protocol';
 import { GameRenderer } from '../render/GameRenderer';
@@ -49,8 +49,10 @@ interface Toast {
 
 export function Game({ start, settings, onExit }: { start: StartConfig; settings: Settings; onExit: () => void }) {
   const host = useRef<HTMLDivElement>(null);
+  const labelBox = useRef<HTMLDivElement>(null);
   const rend = useRef<GameRenderer | null>(null);
   const sim = useRef<SimClient | null>(null);
+  const statsRef = useRef<Stats | null>(null);
   const [tools] = useState(buildTools);
   const [cat, setCat] = useState<Cat>('god');
   const [toolId, setToolId] = useState('inspect');
@@ -104,7 +106,10 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
         r.applyPatches(m.patches, m.kmeta);
         r.applyFrame(m.units);
         setYear(m.year);
-        if (m.stats) setStats(m.stats);
+        if (m.stats) {
+          statsRef.current = m.stats;
+          setStats(m.stats);
+        }
         if (m.events.length > 0) {
           setLog((l) => l.concat(m.events).slice(-400));
           const fresh = m.events.filter((e) => TOAST_KINDS.indexOf(e.kind) >= 0).slice(0, 3);
@@ -137,6 +142,54 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     };
   }, []);
 
+  // kingdom name labels: shown on the far map, fading out as you zoom in
+  useEffect(() => {
+    if (!ready) return;
+    let raf = 0;
+    const els = new Map<number, HTMLDivElement>();
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      const r = rend.current;
+      const box = labelBox.current;
+      const st = statsRef.current;
+      if (!r || !box || !st) return;
+      const a = r.tileAt(0, 0);
+      const b = r.tileAt(100, 100);
+      const perTile = 100 / (b[0] - a[0]);
+      const zoom = perTile / TILE;
+      const alpha = Math.max(0, Math.min(1, (0.95 - zoom) / 0.35));
+      const seen = new Set<number>();
+      if (alpha > 0) {
+        for (const k of st.list) {
+          if (!k.alive) continue;
+          seen.add(k.id);
+          let el = els.get(k.id);
+          if (!el) {
+            el = document.createElement('div');
+            el.style.cssText = 'position:absolute;left:0;top:0;padding:1px 5px;border:2px solid #fff;border-radius:3px;background:rgba(42,31,45,.78);color:#fff;font:bold 11px sans-serif;white-space:nowrap;pointer-events:none';
+            box.appendChild(el);
+            els.set(k.id, el);
+          }
+          el.textContent = k.name + ' ' + k.pop;
+          el.style.borderColor = KINGDOM_COLORS[k.color % KINGDOM_COLORS.length];
+          el.style.opacity = String(alpha);
+          el.style.transform = 'translate(' + (k.x + 0.5 - a[0]) * perTile + 'px,' + (k.y + 0.5 - a[1]) * perTile + 'px) translate(-50%,-50%)';
+        }
+      }
+      els.forEach((el, id) => {
+        if (!seen.has(id)) {
+          el.remove();
+          els.delete(id);
+        }
+      });
+    };
+    raf = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(raf);
+      els.forEach((el) => el.remove());
+    };
+  }, [ready]);
+
   useEffect(() => {
     if (!ready || settings.autosave <= 0) return;
     const id = setInterval(() => post({ type: 'save', slot: 'auto' }), settings.autosave * 60000);
@@ -168,6 +221,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   return (
     <div className="game">
       <div ref={host} className="map-host" />
+      <div ref={labelBox} style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 1 }} />
       <div className="topbar px-panel">
         <button className="px-btn sq" onClick={() => setMenu(menu ? null : 'main')}>=</button>
         <span className="year">Year {year}</span>
