@@ -21,6 +21,7 @@ import type { QualityProfile } from './quality';
 import { newSky, skyAtDay, layerTint, easeDay, SKY_START } from './sky';
 import { SwayAtlas } from './swayAtlas';
 import { WaterFx, SHIP_FX_STRIDE } from './waterFx';
+import { WeatherFx } from './weatherFx';
 import type { Img, Sprite as ArtSprite } from './art/img';
 
 export interface RendererCallbacks {
@@ -63,6 +64,7 @@ const KEEP_WATER_FX = 0.45;
 const KEEP_FLAGS = 0.25;
 const KEEP_UNITS = 0.3;
 const KEEP_SMOKE = 0.2;
+const KEEP_WEATHER = 0.4;
 
 // the glow of each kind of light: color, and how bright it gets at night (see LIGHT in art/chunk.ts)
 const LIGHT_COLORS = [[255, 200, 110], [255, 120, 45], [255, 170, 70], [225, 235, 255]];
@@ -110,6 +112,7 @@ export class GameRenderer {
   private treeLayer = new Container();
   private unitLayer = new Container();
   private smokeLayer = new Container();
+  private weatherLayer = new Container();
   private lightLayer = new Container();
   private bubbleLayer = new Container();
   private tiles: TileArrays | null = null;
@@ -155,6 +158,9 @@ export class GameRenderer {
   private flagTex = new Map<number, Texture>();
   private lightTex: Texture[] = [];
   private waterFx: WaterFx | null = null;
+  private weatherFx: WeatherFx | null = null;
+  // the rain clouds of the latest frame: five numbers each (see FromWorker in shared/protocol.ts)
+  private clouds = new Float32Array(0);
   // what the water effects need to know about every ship in view this frame (see SHIP_FX_STRIDE in waterFx.ts)
   private shipFx: number[] = [];
   private shipFxN = 0;
@@ -237,6 +243,7 @@ export class GameRenderer {
     this.root.addChild(this.treeLayer);
     this.root.addChild(this.unitLayer);
     this.root.addChild(this.smokeLayer);
+    this.root.addChild(this.weatherLayer);
     this.root.addChild(this.lightLayer);
     this.root.addChild(this.bubbleLayer);
     this.app.stage.addChild(this.root);
@@ -251,6 +258,7 @@ export class GameRenderer {
     this.swayAtlasTex = Texture.from(this.swayAtlas.canvas);
     this.swayAtlasTex.source.scaleMode = 'nearest';
     this.waterFx = new WaterFx(this.waterLayer, (img) => this.frameTexture(img));
+    this.weatherFx = new WeatherFx(this.weatherLayer);
     for (let k = 0; k < LIGHT_KINDS; k++) this.lightTex.push(this.makeLightTexture(LIGHT_COLORS[k]));
     for (let code = 1; code <= 6; code++) {
       const t = Texture.from(getBubbleCanvas(code));
@@ -289,6 +297,11 @@ export class GameRenderer {
   // frames per second the map is drawing right now
   getFps(): number {
     return this.app.ticker.FPS;
+  }
+
+  // the rain clouds of the latest simulation frame
+  setClouds(clouds: Float32Array): void {
+    this.clouds = clouds;
   }
 
   // switches the drawing resolution while the game runs, when the quality preset changes
@@ -651,6 +664,7 @@ export class GameRenderer {
     this.treeLayer.tint = amb;
     this.unitLayer.tint = layerTint(amb, KEEP_UNITS);
     this.smokeLayer.tint = layerTint(amb, KEEP_SMOKE);
+    this.weatherLayer.tint = layerTint(amb, KEEP_WEATHER);
 
     // far stage shows only the overview, the middle stage fades the full map art in over it
     const fade = clamp01((this.zoom - FADE_START) / (FADE_END - FADE_START));
@@ -665,6 +679,8 @@ export class GameRenderer {
     this.treeLayer.alpha = fade;
     this.flagLayer.visible = showChunks;
     this.flagLayer.alpha = fade;
+    // clouds stay visible when you zoom out, so you can see where it rains
+    this.weatherLayer.visible = this.clouds.length > 0;
     this.lightLayer.visible = showChunks && sky.night > 0.1;
     this.lightLayer.alpha = fade;
     // small plants only show once you are close enough to see them
@@ -731,6 +747,7 @@ export class GameRenderer {
     this.updateTrees(vx0, vy0, vx1, vy1, this.windClock);
     this.updateSmoke(vx0, vy0, vx1, vy1, now);
     this.updateLights(vx0, vy0, vx1, vy1, now, sky.night);
+    if (this.weatherLayer.visible || this.clouds.length === 0) (this.weatherFx as WeatherFx).update(this.clouds, now, q.raindrops);
     this.flushSway();
   }
 
