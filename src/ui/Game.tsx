@@ -45,7 +45,8 @@ const BRUSH_DOT = [8, 16, 28];
 const BRUSH_NAME = ['Small', 'Medium', 'Large'];
 const TOAST_KINDS = ['found', 'fall', 'starve', 'stage', 'predator', 'war', 'peace'];
 const CAT_LABEL: Record<Cat, string> = { god: 'God', terrain: 'Terrain', life: 'Life' };
-const MENU_TABS = ['main', 'kingdoms', 'history', 'save', 'settings'];
+// the realms list has its own button on the dock, so it is not one of the menu's tabs
+const MENU_TABS = ['main', 'history', 'save', 'settings'];
 const MENU_LABEL: Record<string, string> = { main: 'Menu', kingdoms: 'Realms', history: 'History', save: 'Save', settings: 'Settings' };
 const TIME_NEXT: Record<TimeMode, TimeMode> = { auto: 'day', day: 'night', night: 'auto' };
 const TIME_NAME: Record<TimeMode, string> = { auto: 'Auto', day: 'Always day', night: 'Always night' };
@@ -340,11 +341,13 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
               <h2 className="sheet-title">{MENU_LABEL[menu]}</h2>
               <button className="px-btn sq" aria-label="Close" onClick={closeMenu}>x</button>
             </div>
-            <div className="seg" role="group">
-              {MENU_TABS.map((m) => (
-                <button key={m} className={'px-btn' + (menu === m ? ' on' : '')} onClick={() => { setMenu(m); setConfirmQuit(false); }}>{MENU_LABEL[m]}</button>
-              ))}
-            </div>
+            {menu !== 'kingdoms' && (
+              <div className="seg" role="group">
+                {MENU_TABS.map((m) => (
+                  <button key={m} className={'px-btn' + (menu === m ? ' on' : '')} onClick={() => { setMenu(m); setConfirmQuit(false); }}>{MENU_LABEL[m]}</button>
+                ))}
+              </div>
+            )}
             <div className="sheet-body">
               {menu === 'main' && (
                 <Section title="Game">
@@ -390,6 +393,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
               {n}
             </button>
           ))}
+          <button className="px-btn" onClick={() => setMenu('kingdoms')}>Realms</button>
         </div>
         <div className="tools">
           {cat !== 'god' && (
