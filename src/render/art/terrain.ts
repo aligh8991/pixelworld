@@ -95,6 +95,60 @@ function chamfer(gt: Uint8Array, S: number, wanted: (t: number) => boolean): Flo
   return d;
 }
 
+interface Fields {
+  gx0: number;
+  gy0: number;
+  S: number;
+  toLand: Float32Array | null;
+  toWater: Float32Array | null;
+  toLava: Float32Array | null;
+}
+
+// how far each point is from land, from the sea and from lava, in tiles, around one chunk (a coast line sits at 0.5)
+function makeFields(type: Uint8Array, n: number, cx: number, cy: number, wantLand: boolean): Fields {
+  const M = 5;
+  const S = CHUNK + 2 * M;
+  const gx0 = cx * CHUNK - M;
+  const gy0 = cy * CHUNK - M;
+  const gt = new Uint8Array(S * S);
+  let anyWater = false;
+  let anyLand = false;
+  let anyLava = false;
+  for (let gy = 0; gy < S; gy++) {
+    for (let gx = 0; gx < S; gx++) {
+      const tt = type[clampi(gy0 + gy, 0, n - 1) * n + clampi(gx0 + gx, 0, n - 1)];
+      gt[gy * S + gx] = tt;
+      if (tt <= T.OCEAN) anyWater = true;
+      else anyLand = true;
+      if (tt === T.LAVA) anyLava = true;
+    }
+  }
+  const both = anyWater && anyLand;
+  return {
+    gx0,
+    gy0,
+    S,
+    toLand: both && wantLand ? chamfer(gt, S, (tt) => tt > T.OCEAN) : null,
+    toWater: both && !wantLand ? chamfer(gt, S, (tt) => tt <= T.OCEAN) : null,
+    toLava: anyLava && !wantLand ? chamfer(gt, S, (tt) => tt === T.LAVA) : null,
+  };
+}
+
+function sampleField(f: Float32Array, fl: Fields, X: number, Y: number): number {
+  const S = fl.S;
+  const u = (X - 8) / TILE - fl.gx0;
+  const v = (Y - 8) / TILE - fl.gy0;
+  const i0 = Math.floor(u);
+  const j0 = Math.floor(v);
+  const fx = u - i0;
+  const fy = v - j0;
+  const a = clampi(i0, 0, S - 1);
+  const b = clampi(i0 + 1, 0, S - 1);
+  const c = clampi(j0, 0, S - 1);
+  const d = clampi(j0 + 1, 0, S - 1);
+  return f[c * S + a] * (1 - fx) * (1 - fy) + f[c * S + b] * fx * (1 - fy) + f[d * S + a] * (1 - fx) * fy + f[d * S + b] * fx * fy;
+}
+
 export function terrainHeight(type: number): number {
   return TH[type];
 }
@@ -138,40 +192,11 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
       }
     }
   }
-  // how far each point is from the sea, from land and from lava, in tiles (measured from tile centers, so a coast line sits at 0.5)
-  const M = 5;
-  const S = CHUNK + 2 * M;
-  const gx0 = cx * CHUNK - M;
-  const gy0 = cy * CHUNK - M;
-  const gt = new Uint8Array(S * S);
-  let anyWater = false;
-  let anyLand = false;
-  let anyLava = false;
-  for (let gy = 0; gy < S; gy++) {
-    for (let gx = 0; gx < S; gx++) {
-      const tt = type[clampi(gy0 + gy, 0, n - 1) * n + clampi(gx0 + gx, 0, n - 1)];
-      gt[gy * S + gx] = tt;
-      if (tt <= T.OCEAN) anyWater = true;
-      else anyLand = true;
-      if (tt === T.LAVA) anyLava = true;
-    }
-  }
-  const toLand = anyWater && anyLand ? chamfer(gt, S, (tt) => tt > T.OCEAN) : null;
-  const toWater = anyWater && anyLand ? chamfer(gt, S, (tt) => tt <= T.OCEAN) : null;
-  const toLava = anyLava ? chamfer(gt, S, (tt) => tt === T.LAVA) : null;
-  const sample = (f: Float32Array, X: number, Y: number): number => {
-    const u = (X - 8) / TILE - gx0;
-    const v = (Y - 8) / TILE - gy0;
-    const i0 = Math.floor(u);
-    const j0 = Math.floor(v);
-    const fx = u - i0;
-    const fy = v - j0;
-    const a = clampi(i0, 0, S - 1);
-    const b = clampi(i0 + 1, 0, S - 1);
-    const c = clampi(j0, 0, S - 1);
-    const d = clampi(j0 + 1, 0, S - 1);
-    return f[c * S + a] * (1 - fx) * (1 - fy) + f[c * S + b] * fx * (1 - fy) + f[d * S + a] * (1 - fx) * fy + f[d * S + b] * fx * fy;
-  };
+  // the sea and lava are not painted here: they are animated and painted by paintLiquid, underneath the land
+  const fl = makeFields(type, n, cx, cy, false);
+  const toWater = fl.toWater;
+  const toLava = fl.toLava;
+  const sample = (f: Float32Array, X: number, Y: number): number => sampleField(f, fl, X, Y);
 
   const hbuf = new Float32Array(needHeight ? hw * hw : 1);
   if (needHeight) {
@@ -223,34 +248,18 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
         continue;
       }
 
+      if (t <= T.OCEAN || t === T.LAVA) {
+        out[o] = 0;
+        continue;
+      }
+
       const hi = (py + 1) * hw + (px + 1);
       const lit = needHeight ? (hbuf[hi + hw + 1] - hbuf[hi - hw - 1]) * 9 : 0;
       let v = 2 + lit * 1.6 + (s1 - 0.5) * 1.5 + (bayer(X, Y) - 0.5) * 0.9;
       const r = hash01(X, Y);
       let color = 0;
 
-      if (t === T.DEEP || t === T.OCEAN) {
-        v = 2 + (s1 - 0.5) * 1.2 + (bayer(X, Y) - 0.5) * 0.8;
-        if (s2 > 0.7 && ((X >> 1) + (Y >> 1)) % 2 === 0) v += 1;
-        if (((X >> 2) + (Y >> 2)) & 1) v += 0.45;
-        let shallow = -1;
-        if (toLand) {
-          // flat bands of water, palest at the beach, with a ragged foam line at the edge
-          const ds = sample(toLand, wx, wy) + (s1 - 0.5) * 0.3 + (bayer(X, Y) - 0.5) * 0.22;
-          if (ds < 0.55 || (ds < 0.66 && bayer(X + 1, Y) > 0.4)) {
-            out[o] = FOAM;
-            continue;
-          }
-          if (ds < 1.0) shallow = 3;
-          else if (ds < 1.55) shallow = 2;
-          else if (ds < 2.15) shallow = 1;
-          else if (ds < 2.8) shallow = 0;
-          else if (ds < 3.6) v += 1.3;
-          else if (ds < 4.4) v += 0.6;
-        }
-        color = shallow >= 0 ? SHALLOW[shallow] : pick(RAMPS[t === T.DEEP ? 0 : 1], Math.round(v));
-        if (shallow >= 0 && r < 0.015) color = mix(color, FOAM, 0.5);
-      } else if (t === T.GRASS) {
+      if (t === T.GRASS) {
         if (s2 > 0.66) v -= 1.1;
         if (s1 > 0.78) v += 0.5;
         color = pick(RAMPS[3], Math.round(v));
@@ -287,11 +296,7 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
         color = pick(RAMPS[8], Math.round(v));
         if (s2 > 0.7 && s1 > 0.45) color = mix(POOL, pick(RAMPS[8], 0), bayer(X, Y) * 0.5);
       } else {
-        v = 2 + (s2 - 0.5) * 3 + (bayer(X, Y) - 0.5);
-        color = pick(RAMPS[9], Math.round(v));
-        if (s2 > 0.66) color = bayer(X, Y) > 0.6 ? RAMPS[9][1] : RAMPS[9][0];
-        if (Math.abs(s1 - 0.5) < 0.03) color = RAMPS[9][4];
-        if (r < 0.004) color = WHITE;
+        color = pick(RAMPS[3], Math.round(v));
       }
 
       if (t > T.OCEAN && t !== T.LAVA) {
@@ -331,6 +336,112 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
       out[o] = color;
     }
   }
+}
+
+// the sea and lava are painted at half size, once for each animation frame
+export const LIQ_FRAMES = 3;
+const LQ = PX / 2;
+
+function hasLiquidNear(type: Uint8Array, n: number, cx: number, cy: number): boolean {
+  for (let ty = Math.max(0, cy * CHUNK - 1); ty <= Math.min(n - 1, cy * CHUNK + CHUNK); ty++) {
+    for (let tx = Math.max(0, cx * CHUNK - 1); tx <= Math.min(n - 1, cx * CHUNK + CHUNK); tx++) {
+      const tt = type[ty * n + tx];
+      if (tt <= T.OCEAN || tt === T.LAVA) return true;
+    }
+  }
+  return false;
+}
+
+// Fills one half-size buffer per animation frame with the water and lava of a chunk. Returns false when the chunk has neither.
+// Ground is painted as sea too, so there is never a hole where the land layer above it is see-through.
+export function paintLiquid(tiles: TileArrays, cx: number, cy: number, outs: Uint32Array[]): boolean {
+  const n = tiles.size;
+  const type = tiles.type;
+  if (!hasLiquidNear(type, n, cx, cy)) return false;
+  ensureTex();
+  const t1 = T1 as Float32Array;
+  const t2 = T2 as Float32Array;
+  const W = n * TILE;
+  const fl = makeFields(type, n, cx, cy, true);
+  const toLand = fl.toLand;
+  const tileAt = (X: number, Y: number): number => type[clampi(Y >> 4, 0, n - 1) * n + clampi(X >> 4, 0, n - 1)];
+
+  for (let by = 0; by < LQ; by++) {
+    for (let bx = 0; bx < LQ; bx++) {
+      const o = by * LQ + bx;
+      const X = cx * PX + bx * 2;
+      const Y = cy * PX + by * 2;
+      if (X >= W || Y >= W) {
+        for (let k = 0; k < LIQ_FRAMES; k++) outs[k][o] = 0;
+        continue;
+      }
+      // lava wins over water if any of the four pixels of this block is lava
+      let lava = false;
+      let deep = false;
+      let wxs = X;
+      let wys = Y;
+      for (let j = 0; j < 2; j++) {
+        for (let i = 0; i < 2; i++) {
+          const PXX = Math.min(X + i, W - 1);
+          const PYY = Math.min(Y + j, W - 1);
+          const q2 = t2[(PYY % 113) * 127 + (PXX % 127)];
+          const q3 = t2[((PYY + 31) % 113) * 127 + ((PXX + 57) % 127)];
+          const qx = clampi(Math.round(PXX + (q2 - 0.5) * 12), 0, W - 1);
+          const qy = clampi(Math.round(PYY + (q3 - 0.5) * 12), 0, W - 1);
+          let tq = tileAt(qx, qy);
+          const qx2 = clampi(Math.round(PXX + (q3 - 0.5) * 22), 0, W - 1);
+          const qy2 = clampi(Math.round(PYY + (q2 - 0.5) * 22), 0, W - 1);
+          const tq3 = tileAt(qx2, qy2);
+          if (tq3 !== tq && ((PXX + PYY) & 1) === 0) tq = tq3;
+          if (tq === T.LAVA) lava = true;
+          else if (tq === T.DEEP) deep = true;
+          if (i === 0 && j === 0) {
+            wxs = qx;
+            wys = qy;
+          }
+        }
+      }
+      const s1 = t1[((Y & 127) << 7) | (X & 127)];
+      const s2 = t2[(Y % 113) * 127 + (X % 127)];
+      const bay = bayer(bx, by);
+      if (lava) {
+        for (let k = 0; k < LIQ_FRAMES; k++) {
+          const f2 = t2[(Y % 113) * 127 + ((X + k * 3) % 127)];
+          const f1 = t1[((Y & 127) << 7) | ((X + k * 2) & 127)];
+          let c = pick(RAMPS[9], Math.round(2 + (f2 - 0.5) * 3 + (bay - 0.5)));
+          if (f2 > 0.66) c = bay > 0.6 ? RAMPS[9][1] : RAMPS[9][0];
+          if (Math.abs(f1 - 0.5) < 0.03 + k * 0.008) c = RAMPS[9][4];
+          if ((hash2(bx * 7 + k * 13, by * 11 + k * 5) & 255) < 3) c = WHITE;
+          outs[k][o] = c;
+        }
+        continue;
+      }
+      let v0 = 2 + (s1 - 0.5) * 1.2 + (bay - 0.5) * 0.8;
+      if (s2 > 0.7 && (bx + by) % 2 === 0) v0 += 1;
+      const ds0 = toLand ? sampleField(toLand, fl, wxs, wys) + (s1 - 0.5) * 0.3 + (bay - 0.5) * 0.22 : 99;
+      for (let k = 0; k < LIQ_FRAMES; k++) {
+        let v = v0 + ((((X >> 2) + (Y >> 2) + k) & 1) !== 0 ? 0.3 : 0);
+        // the shore bands breathe in and out a little from frame to frame
+        const ds = ds0 + (k - 1) * 0.07;
+        let c = 0;
+        if (ds < 0.55 || (ds < 0.66 && bayer(bx + 1, by) > 0.4)) {
+          c = FOAM;
+        } else {
+          let shallow = -1;
+          if (ds < 1.0) shallow = 3;
+          else if (ds < 1.55) shallow = 2;
+          else if (ds < 2.15) shallow = 1;
+          else if (ds < 2.8) shallow = 0;
+          else if (ds < 3.6) v += 1.3;
+          else if (ds < 4.4) v += 0.6;
+          c = shallow >= 0 ? SHALLOW[shallow] : pick(RAMPS[deep ? 0 : 1], Math.round(v));
+          if ((hash2(bx * 3 + k * 11, by * 7 + k * 5) & 127) === 0) c = mix(c, FOAM, 0.55);
+        }
+        outs[k][o] = c;
+      }
+    }
+  }
+  return true;
 }
 
 export function terrainSwatch(type: number, size: number): Uint32Array {

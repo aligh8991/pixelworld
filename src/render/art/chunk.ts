@@ -22,6 +22,13 @@ export function getSprite(key: string, make: () => Sprite): Sprite {
   return lib(key, make);
 }
 
+// Trees are not painted into the map chunks: the renderer draws each one as its own sprite so it can sway in the wind.
+export function treeSpriteFor(t: number, h: number): Sprite {
+  const pine = t === T.SNOW || t === T.HILLS;
+  const snowy = t === T.SNOW;
+  return pine ? lib('pine' + (h % 3) + snowy, () => pineSprite(h % 3, snowy)) : lib('tree' + (h % 6), () => treeSprite(h % 6));
+}
+
 interface Obj {
   sprite: Sprite;
   x: number;
@@ -64,12 +71,7 @@ export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: 
         const r = res[idx];
         const jx = (h % 9) - 4;
         const jy = ((h >> 4) % 7) - 3;
-        if (r === R.TREE) {
-          const pine = t === T.SNOW || t === T.HILLS;
-          const snowy = t === T.SNOW;
-          const s = pine ? lib('pine' + (h % 3) + snowy, () => pineSprite(h % 3, snowy)) : lib('tree' + (h % 6), () => treeSprite(h % 6));
-          add(s, bx + jx, by + jy, by + jy);
-        } else if (r === R.ROCK) {
+        if (r === R.ROCK) {
           add(lib('rock' + (h % 3), () => boulderSprite(h % 3, false)), bx + jx, by + jy, by + jy);
         } else if (r === R.IRON) {
           add(lib('iron' + (h % 3), () => boulderSprite(h % 3, true)), bx + jx, by + jy, by + jy);
