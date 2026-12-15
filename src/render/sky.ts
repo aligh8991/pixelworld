@@ -38,6 +38,14 @@ export function mixRgb(a: number, b: number, t: number): number {
   return (r << 16) | (g << 8) | bl;
 }
 
+// multiplies two 0xRRGGBB colors, channel by channel (white changes nothing); this is how a tint on top of a tint combines
+export function mulRgb(a: number, b: number): number {
+  const r = Math.round((((a >> 16) & 255) * ((b >> 16) & 255)) / 255);
+  const g = Math.round((((a >> 8) & 255) * ((b >> 8) & 255)) / 255);
+  const bl = Math.round(((a & 255) * (b & 255)) / 255);
+  return (r << 16) | (g << 8) | bl;
+}
+
 const NIGHT = 0x4a5ca0;
 const HORIZON = 0xffbe82;
 

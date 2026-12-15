@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DAY_MS, newSky, skyAt, skyAtDay, glitterWeight, GLITTER_PERIOD, sunStripe, layerTint, mixRgb, periodOf, easeDay } from '../src/render/sky';
+import { DAY_MS, newSky, skyAt, skyAtDay, glitterWeight, GLITTER_PERIOD, sunStripe, layerTint, mixRgb, mulRgb, periodOf, easeDay } from '../src/render/sky';
 
 function lum(c: number): number {
   return 0.3 * ((c >> 16) & 255) + 0.59 * ((c >> 8) & 255) + 0.11 * (c & 255);
@@ -70,6 +70,12 @@ describe('light on the land', () => {
     expect(lum(layerTint(night, 0.5))).toBeGreaterThan(lum(night));
     expect(lum(layerTint(night, 0.5))).toBeLessThan(255);
     expect(mixRgb(0x000000, 0xffffff, 0.5)).toBe(0x808080);
+  });
+
+  it('multiplies two tints, where white changes nothing and a darker one darkens', () => {
+    expect(mulRgb(0xffffff, 0xd2e0f2)).toBe(0xd2e0f2);
+    expect(mulRgb(0x808080, 0x808080)).toBe(0x404040);
+    expect(mulRgb(0xff0000, 0x00ff00)).toBe(0);
   });
 });
 
