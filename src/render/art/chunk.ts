@@ -1,6 +1,6 @@
 import { T, R, B, TILE, CHUNK, KINGDOM_COLORS } from '../../shared/constants';
 import type { TileArrays } from '../../shared/protocol';
-import { BUILDING_KEYS, isKitBuilding } from '../../shared/buildings';
+import { BUILDING_KEYS, BX, isKitBuilding } from '../../shared/buildings';
 import { newImg, blit } from './img';
 import type { Img, Sprite } from './img';
 import { hash2, hexc, mix, dark, rgb } from './color';
@@ -77,6 +77,78 @@ interface Obj {
 
 function wallLike(b: number): boolean {
   return b === B.PALISADE || b === B.WALL || b === B.GATE || b === B.KEEP;
+}
+
+// ---- flags: the poles are part of the building art, the waving cloth is drawn by the renderer ----
+
+export interface FlagSpot {
+  // which cloth (see art/flags.ts), the world position of its top-left pixel, and the kingdom it belongs to
+  kind: number;
+  x: number;
+  y: number;
+  owner: number;
+}
+
+export const FLAG_SPOT: FlagSpot = { kind: 0, x: 0, y: 0, owner: -1 };
+
+// a 2x2 lot is drawn once, from its bottom-right tile, and only when all four tiles are built
+function wholeLot(tiles: TileArrays, tx: number, ty: number, b: number): boolean {
+  const n = tiles.size;
+  const bld = tiles.bld;
+  if ((tiles.bvar[ty * n + tx] & 3) !== 3) return false;
+  const hx = tx - 1;
+  const hy = ty - 1;
+  return hx >= 0 && hy >= 0 && bld[hy * n + hx] === b && bld[hy * n + hx + 1] === b && bld[(hy + 1) * n + hx] === b && bld[(hy + 1) * n + hx + 1] === b;
+}
+
+// If the building on this tile flies a flag, fills FLAG_SPOT and returns true. The offsets match where each
+// building sprite is drawn in paintChunk and where its pole stands in the sprite.
+export function flagSpotAt(tiles: TileArrays, tx: number, ty: number): boolean {
+  const n = tiles.size;
+  const idx = ty * n + tx;
+  const bld = tiles.bld;
+  const b = bld[idx];
+  if (b === B.NONE) return false;
+  let kind = -1;
+  let x = 0;
+  let y = 0;
+  if (b === B.CENTER) {
+    kind = 1;
+    x = tx * TILE - 9;
+    y = ty * TILE - 15;
+  } else if (b === BX.BARRACKS && wholeLot(tiles, tx, ty, b)) {
+    kind = 1;
+    x = tx * TILE - 18;
+    y = ty * TILE - 5;
+  } else if (b === BX.ARCHERTOWER && wholeLot(tiles, tx, ty, b)) {
+    kind = 1;
+    x = tx * TILE + 1;
+    y = ty * TILE - 27;
+  } else if (b === B.KEEP) {
+    const complete = tiles.bvar[idx] === 3 && tx > 0 && ty > 0 && bld[idx - 1] === B.KEEP && bld[idx - n] === B.KEEP && bld[idx - n - 1] === B.KEEP;
+    if (complete) {
+      kind = 0;
+      x = (tx - 1) * TILE + 17;
+      y = (ty - 1) * TILE - 16;
+    }
+  } else if (b === B.GATE && tiles.bvar[idx] === 1) {
+    const nb = (dx: number, dy: number): number => {
+      const xx = tx + dx;
+      const yy = ty + dy;
+      return xx < 0 || yy < 0 || xx >= n || yy >= n ? 0 : bld[yy * n + xx];
+    };
+    const mask = (wallLike(nb(0, -1)) ? 1 : 0) | (wallLike(nb(1, 0)) ? 2 : 0) | (wallLike(nb(0, 1)) ? 4 : 0) | (wallLike(nb(-1, 0)) ? 8 : 0);
+    const horizontal = (mask & 10) !== 0 && (mask & 5) === 0;
+    kind = 2;
+    x = tx * TILE + (horizontal ? 4 : 8);
+    y = ty * TILE + (horizontal ? -12 : -15);
+  }
+  if (kind < 0) return false;
+  FLAG_SPOT.kind = kind;
+  FLAG_SPOT.x = x;
+  FLAG_SPOT.y = y;
+  FLAG_SPOT.owner = tiles.owner[idx];
+  return true;
 }
 
 export const CHUNK_PX = PX;
