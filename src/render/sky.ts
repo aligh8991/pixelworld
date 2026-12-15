@@ -70,6 +70,23 @@ export function layerTint(ambient: number, keep: number): number {
   return mixRgb(ambient, 0xffffff, keep);
 }
 
+// the part of the day, for the screen
+export function periodOf(d: number): string {
+  const e = Math.sin((d - 0.25) * Math.PI * 2);
+  if (e > 0.3) return 'Day';
+  if (e < -0.3) return 'Night';
+  return d < 0.5 ? 'Dawn' : 'Dusk';
+}
+
+// Moves the shown time of day toward a target by the shortest way round, at a gentle speed,
+// so switching between day and night sweeps through dusk or dawn instead of jumping.
+export function easeDay(shown: number, target: number, ms: number): number {
+  const diff = ((target - shown + 1.5) % 1) - 0.5;
+  const maxStep = 0.0004 * ms;
+  const step = Math.max(-maxStep, Math.min(maxStep, diff));
+  return (shown + step + 1) % 1;
+}
+
 export const GLITTER_PERIOD = 56;
 const GLITTER_SIGMA = 5;
 

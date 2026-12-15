@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DAY_MS, newSky, skyAt, skyAtDay, glitterWeight, GLITTER_PERIOD, sunStripe, layerTint, mixRgb } from '../src/render/sky';
+import { DAY_MS, newSky, skyAt, skyAtDay, glitterWeight, GLITTER_PERIOD, sunStripe, layerTint, mixRgb, periodOf, easeDay } from '../src/render/sky';
 
 function lum(c: number): number {
   return 0.3 * ((c >> 16) & 255) + 0.59 * ((c >> 8) & 255) + 0.11 * (c & 255);
@@ -70,5 +70,29 @@ describe('light on the land', () => {
     expect(lum(layerTint(night, 0.5))).toBeGreaterThan(lum(night));
     expect(lum(layerTint(night, 0.5))).toBeLessThan(255);
     expect(mixRgb(0x000000, 0xffffff, 0.5)).toBe(0x808080);
+  });
+});
+
+describe('time of day on the screen', () => {
+  it('names the parts of the day', () => {
+    expect(periodOf(0.5)).toBe('Day');
+    expect(periodOf(0)).toBe('Night');
+    expect(periodOf(0.25)).toBe('Dawn');
+    expect(periodOf(0.75)).toBe('Dusk');
+  });
+
+  it('sweeps the shown time toward a target by the shortest way, and arrives', () => {
+    expect(easeDay(0.5, 0.5, 1000)).toBeCloseTo(0.5, 9);
+    // halfway round it can go either way; it must move, but only a little
+    const one = easeDay(0, 0.5, 100);
+    const moved = Math.min(one, 1 - one);
+    expect(moved).toBeGreaterThan(0);
+    expect(moved).toBeLessThan(0.1);
+    let d = 0.95;
+    for (let i = 0; i < 400; i++) d = easeDay(d, 0.05, 100);
+    expect(d).toBeCloseTo(0.05, 6);
+    // from 0.9 to 0.1 the short way goes up through midnight, not down through noon
+    const up = easeDay(0.9, 0.1, 100);
+    expect(up > 0.9 || up < 0.05).toBe(true);
   });
 });

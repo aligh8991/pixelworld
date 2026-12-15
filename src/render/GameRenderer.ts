@@ -16,7 +16,7 @@ import { plantSprite } from './art/plants';
 import { flagImg, FLAG_KINDS, FLAG_PAD, FLAG_LEVELS, FLAG_PHASES } from './art/flags';
 import { windAt } from './wind';
 import { windTuning } from './windTuning';
-import { newSky, skyAtDay, layerTint, SKY_START } from './sky';
+import { newSky, skyAtDay, layerTint, easeDay, SKY_START } from './sky';
 import { SwayAtlas } from './swayAtlas';
 import { WaterFx, SHIP_FX_STRIDE } from './waterFx';
 import type { Img, Sprite as ArtSprite } from './art/img';
@@ -164,8 +164,9 @@ export class GameRenderer {
   // the wind's own clock: it runs at the wind speed setting, so changing the slider never makes the gusts jump
   private windClock = 0;
   private lastWindAt = 0;
-  // the time of day (0-1) and the sky it gives
+  // the time of day (0-1) that runs by itself, the time of day shown (it follows the first one, or a day or night the player chose), and the sky it gives
   private skyDay = SKY_START;
+  private skyShown = SKY_START;
   private sky = newSky();
   private smokeTex: Texture | null = null;
   private treeSprites: Sprite[] = [];
@@ -277,6 +278,11 @@ export class GameRenderer {
     host.appendChild(this.cursor);
     this.attachInput(this.app.canvas as HTMLCanvasElement);
     this.app.ticker.add(() => this.update());
+  }
+
+  // the time of day on screen right now (0-1, see sky.ts), for the clock in the interface
+  getDay(): number {
+    return this.sky.day;
   }
 
   // a soft round glow, bright in the middle and fading to nothing at the edge
@@ -591,9 +597,13 @@ export class GameRenderer {
     const dt = this.lastWindAt > 0 ? Math.min(100, now - this.lastWindAt) : 0;
     this.lastWindAt = now;
     this.windClock += dt * windTuning.speed;
-    // the day advances in real time; a day length of 0 keeps it noon
-    if (windTuning.dayMinutes > 0) this.skyDay = (this.skyDay + dt / (windTuning.dayMinutes * 60000)) % 1;
-    const sky = skyAtDay(windTuning.dayMinutes > 0 ? this.skyDay : 0.5, this.sky);
+    // The day runs in real time while the time is on auto. The time shown follows it, or the day or night the player chose,
+    // sweeping through dawn or dusk on the way. A day length of 0 keeps it noon.
+    const mode = windTuning.timeMode;
+    if (mode === 'auto' && windTuning.dayMinutes > 0) this.skyDay = (this.skyDay + dt / (windTuning.dayMinutes * 60000)) % 1;
+    const target = mode === 'day' ? 0.5 : mode === 'night' ? 0 : windTuning.dayMinutes > 0 ? this.skyDay : 0.5;
+    this.skyShown = easeDay(this.skyShown, target, dt);
+    const sky = skyAtDay(this.skyShown, this.sky);
     const w = this.app.screen.width;
     const h = this.app.screen.height;
     if (Object.keys(this.ptrs).length === 0 && now - this.lastGesture > 250) {
