@@ -7,6 +7,7 @@ import { UnitAtlas } from './unitAtlas';
 import { unitImage, UNIT_CELL_W, UNIT_CELL_H, NEUTRAL_COLOR } from './art/units';
 import { shipImg, kingdomHex, SHIP_W, SHIP_H, SHIP_AX, SHIP_AY } from './art/ships';
 import { paintChunk, paintOverviewTile, kingdomColors, CHUNK_PX, OV } from './art/chunk';
+import { Fx } from './fx';
 
 export interface RendererCallbacks {
   onTap: (tx: number, ty: number) => void;
@@ -42,6 +43,9 @@ export class GameRenderer {
   private root = new Container();
   private overviewLayer = new Container();
   private chunkLayer = new Container();
+  private fxLow = new Container();
+  private fxHigh = new Container();
+  private fx: Fx | null = null;
   private unitLayer = new Container();
   private bubbleLayer = new Container();
   private tiles: TileArrays | null = null;
@@ -126,9 +130,12 @@ export class GameRenderer {
     this.app.canvas.style.imageRendering = 'pixelated';
     this.root.addChild(this.overviewLayer);
     this.root.addChild(this.chunkLayer);
+    this.root.addChild(this.fxLow);
     this.root.addChild(this.unitLayer);
+    this.root.addChild(this.fxHigh);
     this.root.addChild(this.bubbleLayer);
     this.app.stage.addChild(this.root);
+    this.fx = new Fx(this.fxLow, this.fxHigh);
 
     this.atlas = new UnitAtlas(1536, UNIT_CELL_W, UNIT_CELL_H);
     this.atlasTex = Texture.from(this.atlas.canvas);
@@ -151,6 +158,7 @@ export class GameRenderer {
 
   setTiles(tiles: TileArrays, kmeta: Int8Array): void {
     this.tiles = tiles;
+    if (this.fx) this.fx.setTiles(tiles);
     this.kmeta = kmeta;
     this.kcol = kingdomColors(kmeta);
     this.chunksN = Math.ceil(tiles.size / CHUNK);
@@ -398,6 +406,8 @@ export class GameRenderer {
       if (this.liveChunks > MAX_LIVE_CHUNKS) this.evict(now);
     }
     this.flushOverview(now);
+    // glints, foam, embers, smoke and birds fade in with the middle stage, like the units
+    if (this.fx) this.fx.update(now, vx0, vy0, vx1, vy1, clamp01((this.zoom - 0.46) / 0.12));
     this.updateUnits(vx0, vy0, vx1, vy1, now);
   }
 
