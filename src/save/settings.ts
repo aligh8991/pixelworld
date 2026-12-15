@@ -7,10 +7,12 @@ export interface Settings {
   windSpeed: number;
   // how strong the reflections on the water and the sun and moon glitter are (0 = none, 1 = normal, 2 = strong)
   reflectStrength: number;
+  // how many real minutes a day and night last (0 = it stays daytime)
+  dayMinutes: number;
 }
 
 const KEY = 'pixelworld.settings';
-export const DEFAULT_SETTINGS: Settings = { quality: 'medium', autosave: 3, sound: true, windStrength: 1, windSpeed: 1, reflectStrength: 1 };
+export const DEFAULT_SETTINGS: Settings = { quality: 'medium', autosave: 3, sound: true, windStrength: 1, windSpeed: 1, reflectStrength: 1, dayMinutes: 8 };
 
 export function loadSettings(): Settings {
   try {

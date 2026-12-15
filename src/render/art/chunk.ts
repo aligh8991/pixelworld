@@ -179,10 +179,26 @@ export function dockSpotAt(tiles: TileArrays, tx: number, ty: number, kmeta: Int
   return true;
 }
 
+// ---- lights: buildings glow at night; paintChunk lists where, and the renderer draws the glows ----
+
+// the kinds of light: lit windows, a forge, a torch or lantern, and the temple's pale glow
+export const LIGHT = { WINDOW: 0, FORGE: 1, TORCH: 2, TEMPLE: 3 };
+export const LIGHT_KINDS = 4;
+
+function lightKindOf(b: number): number {
+  if (b === BX.SMITHY) return LIGHT.FORGE;
+  if (b === BX.TAVERN || b === BX.BREWERY || b === BX.BARRACKS) return LIGHT.WINDOW;
+  if (b === BX.TEMPLE) return LIGHT.TEMPLE;
+  if (b === BX.MARKET || b === BX.WATCHTOWER || b === BX.ARCHERTOWER) return LIGHT.TORCH;
+  return -1;
+}
+
 export const CHUNK_PX = PX;
 export const OV = 4;
 
-export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: number, kmeta: Int8Array): void {
+// Paints one chunk of the map into out. If lights is given, it gets four numbers for every light in the chunk:
+// x, y and radius in world pixels, and the kind. A building lists its light only in the chunk that holds its anchor tile.
+export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: number, kmeta: Int8Array, lights: number[] | null = null): void {
   paintTerrain(tiles, cx, cy, kmeta, out);
   const n = tiles.size;
   const { type, res, bld, bvar, owner } = tiles;
@@ -193,6 +209,13 @@ export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: 
   const raceOf = (ow: number): number => (ow >= 0 ? kmeta[ow * 2 + 1] || 0 : 0);
   const add = (sprite: Sprite, x: number, y: number, sort: number): void => {
     objs.push({ sprite, x, y, sort });
+  };
+  // a light in the middle of the building's lower body; x and y are where the sprite is drawn (its anchor)
+  const lit = (sprite: Sprite, x: number, y: number, kind: number, tx: number, ty: number): void => {
+    if (!lights || tx < x0 || tx >= x0 + CHUNK || ty < y0 || ty >= y0 + CHUNK) return;
+    const w = sprite.img.w;
+    const h = sprite.img.h;
+    lights.push(x - sprite.ax + w / 2, y - sprite.ay + h * 0.6, Math.max(9, Math.min(26, w * 0.6)), kind);
   };
 
   for (let ty = y0 - 1; ty < y0 + CHUNK + 4; ty++) {
@@ -255,22 +278,35 @@ export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: 
         const south = ty + 1 < n && bld[idx + n] === B.HOUSE;
         if (whole) {
           // a finished house is drawn once, from its bottom-right tile; its other three tiles stay clear
-          if (piece === 3) add(lib('house' + race + '_' + color + '_' + tier, () => buildingSprite('house', race, colHex, tier)), tx * TILE, ty * TILE + TILE - 3, ty * TILE + TILE);
+          if (piece === 3) {
+            const sp = lib('house' + race + '_' + color + '_' + tier, () => buildingSprite('house', race, colHex, tier));
+            add(sp, tx * TILE, ty * TILE + TILE - 3, ty * TILE + TILE);
+            // tents have a little fire; most houses have a lit window
+            if (tier === 0) lit(sp, tx * TILE, ty * TILE + TILE - 3, LIGHT.TORCH, tx, ty);
+            else if (h % 10 < 7) lit(sp, tx * TILE, ty * TILE + TILE - 3, LIGHT.WINDOW, tx, ty);
+          }
         } else if (piece === 0 && !east && !south) {
           // a single-tile house from an older save
-          add(lib('house' + race + '_' + color + '_' + tier, () => buildingSprite('house', race, colHex, tier)), bx, ty * TILE + 15, ty * TILE + 15);
+          const sp = lib('house' + race + '_' + color + '_' + tier, () => buildingSprite('house', race, colHex, tier));
+          add(sp, bx, ty * TILE + 15, ty * TILE + 15);
+          if (tier === 0) lit(sp, bx, ty * TILE + 15, LIGHT.TORCH, tx, ty);
+          else if (h % 10 < 7) lit(sp, bx, ty * TILE + 15, LIGHT.WINDOW, tx, ty);
         } else {
           // part of a house that is still being built
           add(lib('rubble', rubbleSprite), tx * TILE, ty * TILE, ty * TILE + 8);
         }
       } else if (b === B.CENTER) {
-        add(lib('townhall' + race + '_' + color, () => buildingSprite('townhall', race, colHex, 0)), bx, by + 1, by + 1);
+        const sp = lib('townhall' + race + '_' + color, () => buildingSprite('townhall', race, colHex, 0));
+        add(sp, bx, by + 1, by + 1);
+        lit(sp, bx, by + 1, LIGHT.WINDOW, tx, ty);
       } else if (b === B.STOCKPILE) {
         add(lib('stock', stockpileSprite), bx, by, by);
       } else if (isKitBuilding(b)) {
         const key = BUILDING_KEYS[b];
         if (b === B.FISHDOCK || b === B.HARBOR) {
-          add(lib(key + race + '_' + color + '_' + bvar[idx], () => buildingSprite(key, race, colHex, bvar[idx])), bx, by + 1, by + 1);
+          const sp = lib(key + race + '_' + color + '_' + bvar[idx], () => buildingSprite(key, race, colHex, bvar[idx]));
+          add(sp, bx, by + 1, by + 1);
+          lit(sp, bx, by + 1, LIGHT.TORCH, tx, ty);
         } else {
           // shops are 2x2 lots like houses: drawn once from the bottom-right tile, rubble while unfinished
           const piece = bvar[idx] & 3;
@@ -278,7 +314,12 @@ export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: 
           const hy = ty - (piece >> 1);
           const whole = hx >= 0 && hy >= 0 && hx + 1 < n && hy + 1 < n && bld[hy * n + hx] === b && bld[hy * n + hx + 1] === b && bld[(hy + 1) * n + hx] === b && bld[(hy + 1) * n + hx + 1] === b;
           if (whole) {
-            if (piece === 3) add(lib(key + race + '_' + color, () => buildingSprite(key, race, colHex, 0)), tx * TILE, ty * TILE + TILE - 3, ty * TILE + TILE);
+            if (piece === 3) {
+              const sp = lib(key + race + '_' + color, () => buildingSprite(key, race, colHex, 0));
+              add(sp, tx * TILE, ty * TILE + TILE - 3, ty * TILE + TILE);
+              const kind = lightKindOf(b);
+              if (kind >= 0) lit(sp, tx * TILE, ty * TILE + TILE - 3, kind, tx, ty);
+            }
           } else {
             add(lib('rubble', rubbleSprite), tx * TILE, ty * TILE, ty * TILE + 8);
           }
@@ -294,6 +335,8 @@ export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: 
         if (b === B.GATE) {
           const stone = bvar[idx] === 1;
           s = lib('gate' + stone + mask + color, () => gateSprite(stone, mask, colHex));
+          // a torch burns at every stone gate
+          if (stone) lit(s, tx * TILE, ty * TILE, LIGHT.TORCH, tx, ty);
         } else {
           const stone = b === B.WALL;
           s = lib('wall' + stone + mask, () => wallSprite(stone, mask));
@@ -303,7 +346,9 @@ export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: 
         const v = bvar[idx];
         const complete = v === 3 && tx > 0 && ty > 0 && bld[idx - 1] === B.KEEP && bld[idx - n] === B.KEEP && bld[idx - n - 1] === B.KEEP;
         if (complete) {
-          add(lib('keep' + color, () => keepSprite(colHex)), (tx - 1) * TILE, (ty - 1) * TILE, ty * TILE + 16);
+          const sp = lib('keep' + color, () => keepSprite(colHex));
+          add(sp, (tx - 1) * TILE, (ty - 1) * TILE, ty * TILE + 16);
+          lit(sp, (tx - 1) * TILE, (ty - 1) * TILE, LIGHT.WINDOW, tx, ty);
         } else {
           add(lib('rubble', rubbleSprite), tx * TILE, ty * TILE, ty * TILE + 8);
         }

@@ -6,7 +6,8 @@ import { hash2 } from './art/color';
 import { treeSpriteFor, dockSpotAt, DOCK_SPOT } from './art/chunk';
 import { shipImg, kingdomHex, SHIP_AX, SHIP_AY } from './art/ships';
 import { reflectionImg, REFLECT_PAD, REFLECT_PHASES, glintImg, GLINT_FRAMES, ringImg, RING_FRAMES, wakeImg, WAKE_PHASES, WAKE_W, WAKE_H, WAKE_AX, WAKE_AY } from './art/water';
-import { newSky, skyAt, glitterWeight, sunStripe, GLITTER_PERIOD } from './sky';
+import { glitterWeight, sunStripe, GLITTER_PERIOD } from './sky';
+import type { Sky } from './sky';
 import { windTuning } from './windTuning';
 import type { Img, Sprite as ArtSprite } from './art/img';
 
@@ -33,7 +34,6 @@ export class WaterFx {
   private glintSprites: Sprite[] = [];
   private shipSprites: Sprite[] = [];
   private shipReflSprites: Sprite[] = [];
-  private sky = newSky();
 
   constructor(layer: Container, makeTex: (img: Img) => Texture) {
     this.layer = layer;
@@ -89,14 +89,13 @@ export class WaterFx {
     s.visible = true;
   }
 
-  // clock is the wind clock in ms and now the real time; detail (0-1) fades reflections and glints in when zoomed in;
+  // clock is the wind clock in ms and sky the current sun and moon; detail (0-1) fades reflections and glints in when zoomed in;
   // ships holds SHIP_FX_STRIDE numbers for each ship (see above; x and y in world pixels, dx and dy in tiles per frame)
-  update(tiles: TileArrays, kmeta: Int8Array, vx0: number, vy0: number, vx1: number, vy1: number, clock: number, now: number, detail: number, ships: number[], shipN: number): void {
+  update(tiles: TileArrays, kmeta: Int8Array, vx0: number, vy0: number, vx1: number, vy1: number, clock: number, sky: Sky, detail: number, ships: number[], shipN: number): void {
     this.ensureTextures();
     const n = tiles.size;
     const reflect = windTuning.reflect;
     const reflAlpha = Math.min(1, 0.9 * reflect);
-    const sky = skyAt(now, this.sky);
     const sunK = Math.min(1.5, sky.sun * reflect);
     const moonK = Math.min(1.5, sky.moon * reflect);
     const sunOn = sunK > 0.03;

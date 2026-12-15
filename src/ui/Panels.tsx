@@ -5,9 +5,9 @@ import { setWindTuning } from '../render/windTuning';
 import { unitIcon } from './icons';
 
 export function SettingsPanel({ settings, onChange }: { settings: Settings; onChange: (s: Settings) => void }) {
-  // wind and water changes reach the renderer straight away
+  // wind, water and day changes reach the renderer straight away
   const change = (s: Settings): void => {
-    setWindTuning(s.windStrength, s.windSpeed, s.reflectStrength);
+    setWindTuning(s.windStrength, s.windSpeed, s.reflectStrength, s.dayMinutes);
     onChange(s);
   };
   return (
@@ -30,6 +30,9 @@ export function SettingsPanel({ settings, onChange }: { settings: Settings; onCh
       <label>Water reflections: {settings.reflectStrength.toFixed(1)}</label>
       <input type="range" min={0} max={2} step={0.1} value={settings.reflectStrength} style={{ width: '100%' }} onChange={(e) => change({ ...settings, reflectStrength: Number(e.target.value) })} />
       <p className="hint">Reflections of trees, docks and ships, and the sun and moon glitter. 0 turns them off.</p>
+      <label>Day length: {settings.dayMinutes === 0 ? 'always day' : settings.dayMinutes + ' min'}</label>
+      <input type="range" min={0} max={30} step={1} value={settings.dayMinutes} style={{ width: '100%' }} onChange={(e) => change({ ...settings, dayMinutes: Number(e.target.value) })} />
+      <p className="hint">How many real minutes a day and a night last. 0 keeps it daytime for ever.</p>
       <label>Autosave</label>
       <div className="seg">
         {[0, 1, 3, 5].map((m) => (

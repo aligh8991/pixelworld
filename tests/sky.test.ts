@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { DAY_MS, newSky, skyAt, glitterWeight, GLITTER_PERIOD, sunStripe } from '../src/render/sky';
+import { DAY_MS, newSky, skyAt, skyAtDay, glitterWeight, GLITTER_PERIOD, sunStripe, layerTint, mixRgb } from '../src/render/sky';
+
+function lum(c: number): number {
+  return 0.3 * ((c >> 16) & 255) + 0.59 * ((c >> 8) & 255) + 0.11 * (c & 255);
+}
 
 describe('sky', () => {
   it('shines the sun by day and the moon by night, and cycles once a day', () => {
@@ -32,5 +36,39 @@ describe('sky', () => {
     expect(glitterWeight(10 + GLITTER_PERIOD / 2, 10)).toBeLessThan(0.01);
     expect(glitterWeight(12, 10)).toBeCloseTo(glitterWeight(8, 10), 6);
     expect(sunStripe(0.5)).toBeGreaterThan(sunStripe(0.25));
+  });
+});
+
+describe('light on the land', () => {
+  it('is white at noon, dark and blue at midnight, and orange around sunrise and sunset', () => {
+    const noon = skyAtDay(0.5, newSky());
+    expect(noon.ambient).toBe(0xffffff);
+    expect(noon.night).toBe(0);
+    const midnight = skyAtDay(0, newSky());
+    expect(midnight.night).toBe(1);
+    expect(lum(midnight.ambient)).toBeLessThan(lum(noon.ambient) * 0.55);
+    expect(midnight.ambient & 255).toBeGreaterThan((midnight.ambient >> 16) & 255);
+    const dawn = skyAtDay(0.25, newSky());
+    expect((dawn.ambient >> 16) & 255).toBeGreaterThan(dawn.ambient & 255);
+    expect(dawn.night).toBeGreaterThan(0.2);
+    expect(dawn.night).toBeLessThan(0.8);
+  });
+
+  it('darkens and brightens smoothly through the day', () => {
+    let last = skyAtDay(0, newSky()).night;
+    for (let i = 1; i <= 100; i++) {
+      const n = skyAtDay(i / 100, newSky()).night;
+      expect(Math.abs(n - last)).toBeLessThan(0.15);
+      last = n;
+    }
+  });
+
+  it('lets a layer keep part of its own color at night', () => {
+    const night = skyAtDay(0, newSky()).ambient;
+    expect(layerTint(night, 0)).toBe(night);
+    expect(layerTint(night, 1)).toBe(0xffffff);
+    expect(lum(layerTint(night, 0.5))).toBeGreaterThan(lum(night));
+    expect(lum(layerTint(night, 0.5))).toBeLessThan(255);
+    expect(mixRgb(0x000000, 0xffffff, 0.5)).toBe(0x808080);
   });
 });
