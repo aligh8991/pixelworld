@@ -242,6 +242,7 @@ function nearestCenter(w: World, x: number, y: number): number {
   return d;
 }
 
+// a new kingdom needs 34 tiles to its neighbours and may settle up to 8 tiles from where the settlers land
 function landingFor(w: World, i: number): number[] | null {
   const u = w.units;
   const n = w.size;
@@ -251,7 +252,7 @@ function landingFor(w: World, i: number): number[] | null {
     const idx = y * n + x;
     const t = w.type[idx];
     if (t !== T.SAND && t !== T.GRASS && t !== T.FOREST) continue;
-    if (w.owner[idx] >= 0 || w.bld[idx] !== B.NONE || nearestCenter(w, x, y) < 22) continue;
+    if (w.owner[idx] >= 0 || w.bld[idx] !== B.NONE || nearestCenter(w, x, y) < 42) continue;
     let sea = -1;
     for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (seaAt(w, x + d[0], y + d[1])) sea = (y + d[1]) * n + x + d[0];
     if (sea < 0) continue;

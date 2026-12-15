@@ -34,22 +34,31 @@ function buildingTiles(w: World): number {
 }
 
 describe('rebuilding', () => {
-  it('knocks buildings down, waits, then builds them again', () => {
+  it('walls fill their gap again and other buildings are given up', () => {
     const w = village();
     applyBrush(w, { kind: 'spawn', unit: KIND.HUMAN }, 48.5, 48.5, 3);
     for (let t = 0; t < 14000; t++) step(w);
     const had = Array.from(w.bld);
     expect(buildingTiles(w)).toBeGreaterThan(80);
     applyBrush(w, { kind: 'wreck' }, 52.5, 48.5, 7);
+    const isWall = (b: number): boolean => b === B.PALISADE || b === B.WALL || b === B.GATE || b === B.KEEP;
     const lost: number[] = [];
     for (let i = 0; i < had.length; i++) if (had[i] !== B.NONE && w.bld[i] === B.NONE) lost.push(i);
     expect(lost.length).toBeGreaterThan(10);
-    const back = (): number => lost.filter((i) => w.bld[i] !== B.NONE).length;
+    const lostWalls = lost.filter((i) => isWall(had[i]));
+    const lostOther = lost.filter((i) => !isWall(had[i]));
+    expect(lostWalls.length).toBeGreaterThan(0);
+    expect(lostOther.length).toBeGreaterThan(0);
+    const wallsBack = (): number => lostWalls.filter((i) => w.bld[i] === had[i]).length;
     // nothing is rebuilt during the wait
     for (let t = 0; t < 250; t++) step(w);
-    expect(back()).toBeLessThanOrEqual(2);
-    // and most of it is back some minutes later
+    expect(wallsBack()).toBeLessThanOrEqual(2);
+    // the walls fill their gap again
     for (let t = 0; t < 4500; t++) step(w);
-    expect(back()).toBeGreaterThan(lost.length * 0.6);
+    expect(wallsBack()).toBeGreaterThan(lostWalls.length * 0.8);
+    // other buildings were given up where they stood: the plan marks them abandoned instead of queueing them again
+    const kd = w.kingdoms[0];
+    const given = kd.plan.filter((p) => p.st === 3 && !isWall(p.t) && lostOther.indexOf(p.y * w.size + p.x) >= 0).length;
+    expect(given).toBeGreaterThan(0);
   }, 120000);
 });

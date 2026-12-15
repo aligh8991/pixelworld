@@ -53,6 +53,9 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   const rend = useRef<GameRenderer | null>(null);
   const sim = useRef<SimClient | null>(null);
   const statsRef = useRef<Stats | null>(null);
+  const quitAfterSave = useRef(false);
+  const exitRef = useRef(onExit);
+  exitRef.current = onExit;
   const [tools] = useState(buildTools);
   const [cat, setCat] = useState<Cat>('god');
   const [toolId, setToolId] = useState('inspect');
@@ -122,7 +125,17 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
       } else if (m.type === 'inspect') {
         setInfo(m.info);
       } else if (m.type === 'saved') {
-        putSave(m.slot, m.meta, m.data).then(() => setNote('Saved to ' + (m.slot === 'auto' ? 'autosave' : 'slot ' + m.slot)));
+        // leave the game only after the save is really stored; if the browser refuses it, stay and say so
+        putSave(m.slot, m.meta, m.data).then(
+          () => {
+            setNote('Saved to ' + (m.slot === 'auto' ? 'autosave' : 'slot ' + m.slot));
+            if (quitAfterSave.current) exitRef.current();
+          },
+          () => {
+            quitAfterSave.current = false;
+            setNote('Could not save: the browser refused to store it. The game is still open.');
+          },
+        );
       }
     };
     const client = new SimClient(handle);
@@ -216,6 +229,15 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     setToolId(id);
     if (c === 'god') setInfo(null);
   };
+  const saveAndQuit = () => {
+    if (!ready) {
+      onExit();
+      return;
+    }
+    quitAfterSave.current = true;
+    setNote('Saving...');
+    post({ type: 'save', slot: 'auto' });
+  };
   const list = tools[cat];
 
   return (
@@ -261,8 +283,9 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
             {menu === 'main' && (
               <div className="panel-body">
                 <button className="px-btn big" onClick={() => setMenu(null)}>Resume</button>
-                <button className="px-btn big" onClick={() => { post({ type: 'save', slot: 'auto' }); onExit(); }}>Save and quit to title</button>
+                <button className="px-btn big" onClick={saveAndQuit}>Save and quit to title</button>
                 <button className="px-btn big" onClick={onExit}>Quit without saving</button>
+                <p className="hint">{note}</p>
               </div>
             )}
             {menu === 'kingdoms' && <KingdomList list={stats ? stats.list : []} onJump={jump} />}

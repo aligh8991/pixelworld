@@ -143,6 +143,44 @@ function approach(w: World, i: number, idx: number, adjacentOnly: boolean): Int3
   return findPath(w, sx, sy, bx, (best - bx) / n, mount, 3000);
 }
 
+// plan items that builders could not reach: skipped until a tick, and given up after many failures (walls and the keep never are)
+const noRoute = new Map<number, number>();
+const noRouteHits = new Map<number, number>();
+let routeWorld: World | null = null;
+
+function routeKey(kd: Kingdom, p: number): number {
+  return kd.id * 1000000 + p;
+}
+
+function routeBlocked(w: World, kd: Kingdom, p: number): boolean {
+  if (routeWorld !== w) {
+    routeWorld = w;
+    noRoute.clear();
+    noRouteHits.clear();
+  }
+  const until = noRoute.get(routeKey(kd, p));
+  return until !== undefined && w.tick < until;
+}
+
+function clearNoRoute(kd: Kingdom, p: number): void {
+  noRouteHits.delete(routeKey(kd, p));
+}
+
+function markNoRoute(w: World, kd: Kingdom, p: number): void {
+  const k = routeKey(kd, p);
+  const hits = (noRouteHits.get(k) || 0) + 1;
+  noRouteHits.set(k, hits);
+  const t = kd.plan[p].t;
+  const fixed = t === B.PALISADE || t === B.WALL || t === B.GATE || t === B.KEEP;
+  if (hits >= 6 && !fixed) {
+    kd.plan[p].st = 3;
+    noRouteHits.delete(k);
+    noRoute.delete(k);
+  } else {
+    noRoute.set(k, w.tick + 600);
+  }
+}
+
 function tryAssign(w: World, i: number, kd: Kingdom, job: number): boolean {
   const u = w.units;
   if (w.pathBudget <= 0) {
@@ -166,25 +204,33 @@ function tryAssign(w: World, i: number, kd: Kingdom, job: number): boolean {
     if (target < 0) target = findNearest(w, x, y, 1, B.FARM, 22, kd, 0);
   } else if (job === JOB.BUILD) {
     let bi = -1;
-    let bd = 1e9;
-    for (let p = 0; p < kd.plan.length; p++) {
-      const it = kd.plan[p];
-      if (it.st !== 0 || kd.wood < it.w || kd.stone < it.s || !rebuildReady(w, kd, p)) continue;
-      if (!canBuildAt(w, it.x, it.y, it.t, it.v)) {
-        it.st = 3;
-        continue;
+    let path: Int32Array | null = null;
+    // an item nobody can walk to is set aside for a while, so it cannot hold up the rest of the queue
+    for (let attempt = 0; attempt < 3 && !path; attempt++) {
+      bi = -1;
+      let bd = 1e9;
+      for (let p = 0; p < kd.plan.length; p++) {
+        const it = kd.plan[p];
+        if (it.st !== 0 || kd.wood < it.w || kd.stone < it.s || !rebuildReady(w, kd, p) || routeBlocked(w, kd, p)) continue;
+        if (!canBuildAt(w, it.x, it.y, it.t, it.v)) {
+          it.st = 3;
+          continue;
+        }
+        // houses, fields and upgrades go before wall segments, so a village keeps growing while it builds its wall
+        const d = (it.x - x) * (it.x - x) + (it.y - y) * (it.y - y) + (it.gen ? 0 : 5000) + rebuildFirst(w, kd, p);
+        if (d < bd) {
+          bd = d;
+          bi = p;
+        }
       }
-      // houses, fields and upgrades go before wall segments, so a village keeps growing while it builds its wall
-      const d = (it.x - x) * (it.x - x) + (it.y - y) * (it.y - y) + (it.gen ? 0 : 5000) + rebuildFirst(w, kd, p);
-      if (d < bd) {
-        bd = d;
-        bi = p;
-      }
+      if (bi < 0) return false;
+      const cand = kd.plan[bi];
+      path = approach(w, i, cand.y * w.size + cand.x, true);
+      if (path) clearNoRoute(kd, bi);
+      else markNoRoute(w, kd, bi);
     }
-    if (bi < 0) return false;
+    if (!path || bi < 0) return false;
     const it = kd.plan[bi];
-    const path = approach(w, i, it.y * w.size + it.x, true);
-    if (!path) return false;
     it.st = 1;
     kd.wood -= it.w;
     kd.stone -= it.s;

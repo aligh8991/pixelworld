@@ -47,7 +47,14 @@ describe('economy buildings', () => {
         const piece = w.bvar[i] & 3;
         const x0 = x - (piece & 1);
         const y0 = y - (piece >> 1);
-        for (let j = 0; j < 2; j++) for (let a = 0; a < 2; a++) expect(w.bld[(y0 + j) * n + x0 + a]).toBe(b);
+        // a lot is whole, unless its last pieces are still queued or being built
+        for (let j = 0; j < 2; j++) {
+          for (let a = 0; a < 2; a++) {
+            const ti = (y0 + j) * n + x0 + a;
+            const queued = k.plan.some((p) => p.x === x0 + a && p.y === y0 + j && p.t === b && p.st < 2);
+            if (!queued) expect(w.bld[ti]).toBe(b);
+          }
+        }
         if (piece === 0 && b === BX.GRANARY) granaries++;
         for (let dy = -1; dy <= 1; dy++) {
           for (let dx = -1; dx <= 1; dx++) {
