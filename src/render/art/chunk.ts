@@ -7,6 +7,7 @@ import { hash2, hexc, mix, dark, rgb } from './color';
 import { paintTerrain, PX, terrainBaseColor } from './terrain';
 import { treeSprite, pineSprite, boulderSprite, moundSprite, peakSprite, wheatSprite, hopsSprite, stockpileSprite, wallSprite, gateSprite, keepSprite, rubbleSprite } from './objects';
 import { birchSprite, cactusSprite, palmSprite, acaciaSprite, baobabSprite, jungleTreeSprite, spruceSprite, tundraTreeSprite, frostShrubSprite, dryShrubSprite, deadTreeSprite, autumnTreeSprite } from './trees';
+import { setSway } from './sway';
 import { buildingSprite, HOUSE_TIER_COUNT } from './buildings';
 
 const cache: Record<string, Sprite> = {};
@@ -25,45 +26,46 @@ export function getSprite(key: string, make: () => Sprite): Sprite {
 
 // Trees are not painted into the map chunks: the renderer draws each one as its own sprite so it can sway in the wind.
 // Each ground grows its own kinds of tree; h is a hash of the tile, so a place always grows the same trees.
+// The number after each tree is how far its top sways in a gust (0 = stiff); false means a bush that bends from the foot.
 export function treeSpriteFor(t: number, h: number): Sprite {
   const kind = (h >>> 5) % 10;
   if (t === T.SNOW || t === T.HILLS) {
     const snowy = t === T.SNOW;
-    return lib('pine' + (h % 3) + snowy, () => pineSprite(h % 3, snowy));
+    return setSway(lib('pine' + (h % 3) + snowy, () => pineSprite(h % 3, snowy)), 1);
   }
   if (t === T.DESERT) {
-    if (kind < 4) return lib('cactus' + (h % 3), () => cactusSprite(h % 3));
-    if (kind < 7) return lib('palm' + (h % 2), () => palmSprite(h % 2));
-    return lib('shrub' + (h % 3), () => dryShrubSprite(h % 3));
+    if (kind < 4) return setSway(lib('cactus' + (h % 3), () => cactusSprite(h % 3)), 0);
+    if (kind < 7) return setSway(lib('palm' + (h % 2), () => palmSprite(h % 2)), 3);
+    return setSway(lib('shrub' + (h % 3), () => dryShrubSprite(h % 3)), 1, false);
   }
   if (t === T.SAVANNA) {
-    if (kind < 6) return lib('acacia' + (h % 3), () => acaciaSprite(h % 3));
-    if (kind < 7) return lib('baobab' + (h % 2), () => baobabSprite(h % 2));
-    return lib('shrub' + (h % 3), () => dryShrubSprite(h % 3));
+    if (kind < 6) return setSway(lib('acacia' + (h % 3), () => acaciaSprite(h % 3)), 1);
+    if (kind < 7) return setSway(lib('baobab' + (h % 2), () => baobabSprite(h % 2)), 0);
+    return setSway(lib('shrub' + (h % 3), () => dryShrubSprite(h % 3)), 1, false);
   }
   if (t === T.JUNGLE) {
-    if (kind < 6) return lib('jungle' + (h % 2), () => jungleTreeSprite(h % 2));
-    if (kind < 8) return lib('palm' + (h % 2), () => palmSprite(h % 2));
-    return lib('tree' + (h % 6), () => treeSprite(h % 6));
+    if (kind < 6) return setSway(lib('jungle' + (h % 2), () => jungleTreeSprite(h % 2)), 2);
+    if (kind < 8) return setSway(lib('palm' + (h % 2), () => palmSprite(h % 2)), 3);
+    return setSway(lib('tree' + (h % 6), () => treeSprite(h % 6)), 2);
   }
   if (t === T.TAIGA) {
     if (kind < 7) {
       const snowy = (h >>> 9) % 4 === 0;
-      return lib('spruce' + (h % 3) + snowy, () => spruceSprite(h % 3, snowy));
+      return setSway(lib('spruce' + (h % 3) + snowy, () => spruceSprite(h % 3, snowy)), 1);
     }
-    return lib('pine' + (h % 3) + false, () => pineSprite(h % 3, false));
+    return setSway(lib('pine' + (h % 3) + false, () => pineSprite(h % 3, false)), 1);
   }
   if (t === T.TUNDRA) {
-    if (kind < 5) return lib('tundra' + (h % 2), () => tundraTreeSprite(h % 2));
-    return lib('frost' + (h % 2), () => frostShrubSprite(h % 2));
+    if (kind < 5) return setSway(lib('tundra' + (h % 2), () => tundraTreeSprite(h % 2)), 1);
+    return setSway(lib('frost' + (h % 2), () => frostShrubSprite(h % 2)), 1, false);
   }
   if (t === T.AUTUMN) {
     const scheme = (h >>> 3) % 3;
-    return lib('autumn' + (h % 3) + '_' + scheme, () => autumnTreeSprite(h % 3, scheme));
+    return setSway(lib('autumn' + (h % 3) + '_' + scheme, () => autumnTreeSprite(h % 3, scheme)), 2);
   }
-  if (t === T.SWAMP && kind % 3 === 0) return lib('dead' + (h % 2), () => deadTreeSprite(h % 2));
-  if (kind < 2) return lib('birch' + (h % 3), () => birchSprite(h % 3));
-  return lib('tree' + (h % 6), () => treeSprite(h % 6));
+  if (t === T.SWAMP && kind % 3 === 0) return setSway(lib('dead' + (h % 2), () => deadTreeSprite(h % 2)), 1);
+  if (kind < 2) return setSway(lib('birch' + (h % 3), () => birchSprite(h % 3)), 2);
+  return setSway(lib('tree' + (h % 6), () => treeSprite(h % 6)), 2);
 }
 
 interface Obj {
