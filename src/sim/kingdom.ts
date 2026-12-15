@@ -4,6 +4,7 @@ import { farmFits, houseFits, insideRing, planMap, planPalisade, planStone, stag
 import { kingdomName } from './names';
 import { claimArea, spawnUnit, killUnit } from './units';
 import { queryNear, touch, pushEvent, tileOf } from './world';
+import { popularityBonus } from './bonus';
 import type { World, Kingdom, PlanItem } from './world';
 
 // people a house holds per tier: tent, hut, house, stone house, manor
@@ -403,7 +404,7 @@ export function updateKingdoms(w: World): void {
     kd.farms = farms;
     kd.housing = cap;
     const starving = kd.food < 1;
-    kd.popularity = calcPopularity({ foodPerPop: kd.food / kd.pop, housed: kd.pop <= kd.housing, racialBonus: POP_BONUS[kd.race], starving });
+    kd.popularity = Math.min(100, calcPopularity({ foodPerPop: kd.food / kd.pop, housed: kd.pop <= kd.housing, racialBonus: POP_BONUS[kd.race], starving }) + (popularityBonus[kd.id] || 0));
     if (starving && kd.pop > 3 && w.tick - kd.lastWarn > 600) {
       kd.lastWarn = w.tick;
       pushEvent(w, 'starve', kd.name + ' is starving', kd.cx, kd.cy, kd.id);

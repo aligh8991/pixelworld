@@ -1,0 +1,229 @@
+import { B, T, R, JOB, ADULT_AGE } from '../shared/constants';
+import { BX } from '../shared/buildings';
+import { houseFits, insideRing, planMap } from './castle';
+import { popularityBonus } from './bonus';
+import type { World, Kingdom } from './world';
+
+// Economy buildings are 2x2 lots with a clear ring, like houses. Ids 9 to 19 (windmill to tavern).
+const FIRST = BX.WINDMILL;
+const LAST = BX.TAVERN;
+
+// people each building needs before it works at full strength
+const NEED: Record<number, number> = {
+  [BX.WELL]: 1,
+  [BX.GRANARY]: 1,
+  [BX.SAWMILL]: 2,
+  [BX.WINDMILL]: 2,
+  [BX.QUARRY]: 2,
+  [BX.MINE]: 3,
+  [BX.TAVERN]: 2,
+  [BX.MARKET]: 2,
+  [BX.SMITHY]: 2,
+  [BX.BREWERY]: 2,
+  [BX.TEMPLE]: 1,
+};
+
+// wood and stone to build each one
+const COST: Record<number, number[]> = {
+  [BX.WELL]: [10, 4],
+  [BX.GRANARY]: [24, 0],
+  [BX.SAWMILL]: [20, 0],
+  [BX.WINDMILL]: [28, 4],
+  [BX.QUARRY]: [20, 0],
+  [BX.TAVERN]: [30, 6],
+  [BX.MINE]: [24, 8],
+  [BX.MARKET]: [30, 10],
+  [BX.SMITHY]: [20, 12],
+  [BX.BREWERY]: [24, 6],
+  [BX.TEMPLE]: [20, 24],
+};
+
+// food above this rots by 1% of the excess every second; each granary adds room
+const FOOD_ROOM = 150;
+const GRANARY_ROOM = 250;
+
+// in the order a kingdom wants them
+const ORDER = [BX.WELL, BX.SAWMILL, BX.GRANARY, BX.WINDMILL, BX.QUARRY, BX.TAVERN, BX.MINE, BX.MARKET, BX.SMITHY, BX.BREWERY, BX.TEMPLE];
+
+function wanted(id: number, kd: Kingdom, n: number[], harbor: boolean): boolean {
+  const have = n[id];
+  switch (id) {
+    case BX.WELL:
+      return have < (kd.pop >= 80 ? 2 : 1) && kd.pop >= 20;
+    case BX.SAWMILL:
+      return have < (kd.pop >= 120 ? 2 : 1) && kd.pop >= 16 && kd.houses >= 2;
+    case BX.GRANARY:
+      return have < Math.min(4, 1 + Math.floor(kd.pop / 80)) && kd.pop >= 36 && kd.food > FOOD_ROOM * 0.6 + GRANARY_ROOM * have;
+    case BX.WINDMILL:
+      return have < (kd.farms >= 16 && kd.pop >= 150 ? 2 : 1) && kd.farms >= 6 && kd.pop >= 30;
+    case BX.QUARRY:
+      return have < 1 && kd.stageDone >= 1 && kd.pop >= 25;
+    case BX.TAVERN:
+      return have < 1 && kd.pop >= 40;
+    case BX.MINE:
+      return have < 1 && kd.stageDone >= 1 && kd.pop >= 35;
+    case BX.MARKET:
+      return have < 1 && (kd.pop >= 60 || harbor);
+    case BX.SMITHY:
+      return have < 1 && kd.stageDone >= 1 && kd.pop >= 50 && (n[BX.MINE] > 0 || kd.iron >= 5);
+    case BX.BREWERY:
+      return have < 1 && n[BX.TAVERN] > 0 && kd.farms >= 10 && kd.pop >= 70;
+    case BX.TEMPLE:
+      return have < 1 && kd.stageDone >= 2 && kd.pop >= 80;
+    default:
+      return false;
+  }
+}
+
+function countAround(w: World, cx: number, cy: number, r: number, id: number): number {
+  const n = w.size;
+  let c = 0;
+  for (let y = Math.max(0, cy - r); y <= Math.min(n - 1, cy + r); y++) {
+    for (let x = Math.max(0, cx - r); x <= Math.min(n - 1, cx + r); x++) {
+      const i = y * n + x;
+      if (id === BX.SAWMILL) {
+        if (w.res[i] === R.TREE) c++;
+      } else if (id === BX.QUARRY) {
+        if (w.res[i] === R.ROCK || w.type[i] === T.HILLS || w.type[i] === T.MOUNTAIN) c++;
+      } else if (id === BX.MINE) {
+        if (w.res[i] === R.IRON) c += 3;
+        else if (w.type[i] === T.MOUNTAIN) c++;
+      }
+    }
+  }
+  return c;
+}
+
+function farmCenter(w: World, kd: Kingdom): number[] {
+  let sx = 0;
+  let sy = 0;
+  let c = 0;
+  for (const p of kd.plan) {
+    if (p.t === B.FARM && p.st === 2) {
+      sx += p.x;
+      sy += p.y;
+      c++;
+    }
+  }
+  return c > 0 ? [sx / c, sy / c] : [kd.cx, kd.cy];
+}
+
+// the best free lot for this building, or -1
+function pickLot(w: World, kd: Kingdom, id: number, pm: Record<number, number>): number {
+  const n = w.size;
+  const radii = kd.radii;
+  let maxR = 8;
+  if (radii) for (const r of radii) maxR = Math.max(maxR, r);
+  const resource = id === BX.SAWMILL || id === BX.QUARRY || id === BX.MINE;
+  const R2 = resource ? 24 : radii ? Math.ceil(maxR) + 8 : 10;
+  const anchor = id === BX.WINDMILL || id === BX.GRANARY ? farmCenter(w, kd) : [kd.cx, kd.cy];
+  let best = -1;
+  let bestScore = 1e9;
+  for (let dy = -R2; dy <= R2; dy++) {
+    for (let dx = -R2; dx <= R2; dx++) {
+      const x = kd.cx + dx;
+      const y = kd.cy + dy;
+      if (Math.hypot(dx + 0.5, dy + 0.5) < 3 || !houseFits(w, kd, x, y, pm)) continue;
+      let score = Math.hypot(x - anchor[0], y - anchor[1]) * 0.5 + w.rng.next() * 2;
+      if (resource) {
+        const found = countAround(w, x + 1, y + 1, id === BX.MINE ? 7 : 6, id);
+        if (found < 6) continue;
+        score = Math.hypot(dx, dy) * 0.3 - Math.min(found, 60) * 0.3 + w.rng.next();
+      }
+      if (radii) {
+        const inside = insideRing(radii, kd.cx, kd.cy, x, y, 1.5) && insideRing(radii, kd.cx, kd.cy, x + 1, y + 1, 1.5);
+        if (!inside && !resource) score += 40;
+      }
+      if (score < bestScore) {
+        bestScore = score;
+        best = y * n + x;
+      }
+    }
+  }
+  return best;
+}
+
+function builtCounts(w: World, kd: Kingdom): number[] {
+  const out = new Array(25).fill(0);
+  for (const p of kd.plan) {
+    if (p.st === 2 && p.t >= FIRST && p.t <= LAST && (p.v & 3) === 0 && w.bld[p.y * w.size + p.x] === p.t) out[p.t]++;
+  }
+  return out;
+}
+
+function planEconomy(w: World, kd: Kingdom, built: number[], harbor: boolean): void {
+  for (const p of kd.plan) if (p.st < 2 && p.t >= FIRST && p.t <= LAST) return;
+  const pm = planMap(w, kd);
+  for (const id of ORDER) {
+    if (!wanted(id, kd, built, harbor)) continue;
+    const cost = COST[id];
+    if (kd.wood < cost[0] || kd.stone < cost[1]) continue;
+    const spot = pickLot(w, kd, id, pm);
+    if (spot < 0) continue;
+    const x = spot % w.size;
+    const y = (spot - x) / w.size;
+    const wood = Math.ceil(cost[0] / 4);
+    const stone = Math.ceil(cost[1] / 4);
+    for (let p = 0; p < 4; p++) kd.plan.push({ t: id, v: p, x: x + (p & 1), y: y + (p >> 1), w: wood, s: stone, work: 3, st: 0, stage: 0, gen: p === 0 });
+    return;
+  }
+}
+
+// effect of n buildings of one kind: the first counts fully, the second half
+function copies(n: number): number {
+  return n >= 2 ? 1.5 : n;
+}
+
+export function updateIndustry(w: World): void {
+  popularityBonus.length = 0;
+  const u = w.units;
+  const adults: number[] = new Array(w.kingdoms.length).fill(0);
+  for (let i = 0; i < u.count; i++) {
+    if (u.alive[i] === 1 && u.kind[i] < 4 && u.kingdom[i] >= 0 && u.age[i] >= ADULT_AGE) adults[u.kingdom[i]]++;
+  }
+  const relief: number[] = new Array(w.kingdoms.length).fill(0);
+  for (const kd of w.kingdoms) {
+    if (!kd.alive) continue;
+    let harbor = false;
+    for (const p of kd.plan) if (p.t === B.HARBOR && p.st === 2) harbor = true;
+    const built = builtCounts(w, kd);
+    planEconomy(w, kd, built, harbor);
+
+    // food spoils above what the kingdom can store
+    const room = FOOD_ROOM + GRANARY_ROOM * built[BX.GRANARY];
+    if (kd.food > room) kd.food -= (kd.food - room) * 0.01;
+
+    // staffing: the people who are not busy with wood, stone, farms or building run the shops
+    let pool = Math.max(0, adults[kd.id] - kd.workers[JOB.WOOD] - kd.workers[JOB.STONE] - kd.workers[JOB.FARM] - kd.workers[JOB.BUILD]);
+    const eff: number[] = new Array(25).fill(0);
+    for (const id of ORDER) {
+      if (built[id] === 0) continue;
+      const need = NEED[id] * built[id];
+      const got = Math.min(need, pool);
+      pool -= got;
+      eff[id] = got / need;
+    }
+    const tools = built[BX.SMITHY] > 0 && eff[BX.SMITHY] > 0 && kd.iron >= 1 ? 1.3 : 1;
+    if (tools > 1) kd.iron -= 0.04 * eff[BX.SMITHY];
+    kd.wood += 0.2 * kd.workers[JOB.WOOD] * copies(built[BX.SAWMILL]) * eff[BX.SAWMILL] * tools;
+    kd.stone += 0.15 * kd.workers[JOB.STONE] * copies(built[BX.QUARRY]) * eff[BX.QUARRY] * tools;
+    kd.iron += 0.1 * copies(built[BX.MINE]) * eff[BX.MINE];
+    kd.food += 0.15 * kd.workers[JOB.FARM] * copies(built[BX.WINDMILL]) * eff[BX.WINDMILL];
+    if (built[BX.MARKET] > 0 && kd.pop >= 40) {
+      kd.wood += 0.4 * eff[BX.MARKET];
+      kd.stone += 0.2 * eff[BX.MARKET];
+      kd.food += 0.3 * eff[BX.MARKET];
+    }
+    let bonus = 8 * eff[BX.TAVERN] + 8 * eff[BX.TEMPLE] + 2 * Math.min(2, built[BX.WELL]) * eff[BX.WELL];
+    if (built[BX.BREWERY] > 0 && built[BX.TAVERN] > 0 && kd.food > 10) {
+      bonus += 4 * eff[BX.BREWERY];
+      kd.food -= 0.1 * eff[BX.BREWERY];
+    }
+    popularityBonus[kd.id] = Math.min(25, bonus);
+    relief[kd.id] = 0.075 * Math.min(2, built[BX.WELL]) * eff[BX.WELL];
+  }
+  // wells: villagers get hungry a little more slowly
+  for (let i = 0; i < u.count; i++) {
+    if (u.alive[i] === 1 && u.kind[i] < 4 && u.kingdom[i] >= 0 && relief[u.kingdom[i]] > 0) u.hunger[i] = Math.max(0, u.hunger[i] - relief[u.kingdom[i]]);
+  }
+}

@@ -128,7 +128,20 @@ export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: 
         add(lib('stock', stockpileSprite), bx, by, by);
       } else if (isKitBuilding(b)) {
         const key = BUILDING_KEYS[b];
-        add(lib(key + race + '_' + color + '_' + bvar[idx], () => buildingSprite(key, race, colHex, bvar[idx])), bx, by + 1, by + 1);
+        if (b === B.FISHDOCK || b === B.HARBOR) {
+          add(lib(key + race + '_' + color + '_' + bvar[idx], () => buildingSprite(key, race, colHex, bvar[idx])), bx, by + 1, by + 1);
+        } else {
+          // shops are 2x2 lots like houses: drawn once from the bottom-right tile, rubble while unfinished
+          const piece = bvar[idx] & 3;
+          const hx = tx - (piece & 1);
+          const hy = ty - (piece >> 1);
+          const whole = hx >= 0 && hy >= 0 && hx + 1 < n && hy + 1 < n && bld[hy * n + hx] === b && bld[hy * n + hx + 1] === b && bld[(hy + 1) * n + hx] === b && bld[(hy + 1) * n + hx + 1] === b;
+          if (whole) {
+            if (piece === 3) add(lib(key + race + '_' + color, () => buildingSprite(key, race, colHex, 0)), tx * TILE, ty * TILE + TILE - 3, ty * TILE + TILE);
+          } else {
+            add(lib('rubble', rubbleSprite), tx * TILE, ty * TILE, ty * TILE + 8);
+          }
+        }
       } else if (b === B.PALISADE || b === B.WALL || b === B.GATE) {
         const nb = (dx: number, dy: number): number => {
           const xx = tx + dx;

@@ -2,6 +2,7 @@ import { T, R, B, DT, KIND_NAMES, TERRAIN_NAMES, BUILDING_NAMES, JOB_NAMES, KIND
 import { updateUnit, spawnUnit, killUnit, releaseJob } from './units';
 import { foundingScan, updateKingdoms } from './kingdom';
 import { updatePorts, updateBoat } from './ports';
+import { updateIndustry } from './industry';
 import { rebuildGrid, touch, yearOf, queryNear, tileOf, countKind } from './world';
 import type { World } from './world';
 import type { Brush, InspectInfo, Stats, KingdomInfo } from '../shared/protocol';
@@ -24,6 +25,7 @@ export function step(w: World): void {
   if (w.tick % 10 === 0) {
     updateKingdoms(w);
     updatePorts(w);
+    updateIndustry(w);
   }
   if (w.tick % 20 === 5) foundingScan(w);
   environment(w);
