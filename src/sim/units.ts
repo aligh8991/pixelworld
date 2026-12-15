@@ -1,4 +1,5 @@
 import { DT, YEAR_SEC, ADULT_AGE, T, R, B, ST, JOB, BUB, KIND, KIND_SPEED, KIND_DMG, KIND_HUNGER, WOOD_MUL, STONE_MUL, SOLID, MAX_UNITS } from '../shared/constants';
+import { BX } from '../shared/buildings';
 import { findPath, isWalkable } from './pathfind';
 import { canBuildAt, UPGRADE } from './castle';
 import { initUnit, touch, pushEvent, tileOf, queryNear } from './world';
@@ -334,17 +335,25 @@ function moveAlong(w: World, i: number, speed: number): boolean {
   return false;
 }
 
-// a spot beside one of the kingdom's houses or on the village green, so idle people have somewhere to be
+// a spot for an idle villager: a shift at a shop (the third number is the shop's plan index), beside a house, or on the village green
 function routineSpot(w: World, kd: Kingdom): number[] | null {
   const r = w.rng.next();
-  if (r < 0.45) {
+  if (r < 0.3) {
+    // stand on the street side of the building and work for a while
+    for (let tries = 0; tries < 6 && kd.plan.length > 0; tries++) {
+      const pi = w.rng.int(kd.plan.length);
+      const p = kd.plan[pi];
+      if (p.t < BX.WINDMILL || p.t > BX.TAVERN || p.st !== 2 || (p.v & 3) !== 0 || w.bld[p.y * w.size + p.x] !== p.t) continue;
+      return [p.x + w.rng.int(2), p.y + 2, pi];
+    }
+  } else if (r < 0.6) {
     for (let tries = 0; tries < 6 && kd.plan.length > 0; tries++) {
       const p = kd.plan[w.rng.int(kd.plan.length)];
       if (p.t !== B.HOUSE || p.st !== 2 || p.v === UPGRADE || (p.v & 3) !== 0) continue;
       const side = w.rng.int(4);
       return [p.x + (side === 0 ? -1 : side === 1 ? 2 : w.rng.int(2)), p.y + (side === 2 ? -1 : side === 3 ? 2 : w.rng.int(2))];
     }
-  } else if (r < 0.7) {
+  } else if (r < 0.8) {
     return [Math.floor(kd.cx + w.rng.range(-3, 3)), Math.floor(kd.cy + w.rng.range(-3, 3))];
   }
   return null;
@@ -361,11 +370,13 @@ function wanderPerson(w: World, i: number, hx: number, hy: number, r: number, kd
   for (let tries = 0; tries < 4; tries++) {
     let x = Math.floor(hx + w.rng.range(-r, r));
     let y = Math.floor(hy + w.rng.range(-r, r));
+    let shop = -1;
     if (kd && tries < 2) {
       const spot = routineSpot(w, kd);
       if (spot) {
         x = spot[0];
         y = spot[1];
+        if (spot.length > 2) shop = spot[2];
       }
     }
     if (x < 0 || y < 0 || x >= n || y >= n) continue;
@@ -374,6 +385,8 @@ function wanderPerson(w: World, i: number, hx: number, hy: number, r: number, kd
     const path = findPath(w, Math.floor(u.x[i]), Math.floor(u.y[i]), x, y, mount, 500);
     if (path && path.length > 0) {
       u.job[i] = JOB.WANDER;
+      // a shop shift is marked in target as -2 minus the plan index of the shop
+      u.target[i] = shop >= 0 ? -2 - shop : -1;
       setPath(w, i, path);
       return;
     }
@@ -472,7 +485,12 @@ function updatePerson(w: World, i: number): void {
     if (moveAlong(w, i, KIND_SPEED[u.kind[i]])) {
       const job = u.job[i];
       if (job >= JOB.WOOD && job <= JOB.BUILD) startWork(w, i);
-      else {
+      else if (job === JOB.WANDER && u.target[i] <= -2) {
+        u.state[i] = ST.WORK;
+        u.path[i] = null;
+        u.moving[i] = 0;
+        u.timer[i] = w.rng.range(7, 15);
+      } else {
         u.job[i] = JOB.NONE;
         u.state[i] = ST.IDLE;
         u.timer[i] = w.rng.range(1, 4);

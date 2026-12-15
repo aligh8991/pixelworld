@@ -58,6 +58,18 @@ describe('economy buildings', () => {
         }
       }
     }
+    // villagers also take shifts at the shops
+    const u = w.units;
+    let onShift = 0;
+    for (let t = 0; t < 600; t++) {
+      step(w);
+      if (t % 20 === 0) {
+        let now = 0;
+        for (let i = 0; i < u.count; i++) if (u.alive[i] === 1 && u.state[i] === 2 && u.job[i] === 5 && u.target[i] <= -2) now++;
+        onShift = Math.max(onShift, now);
+      }
+    }
+    expect(onShift).toBeGreaterThan(0);
     for (const id of [BX.WELL, BX.SAWMILL, BX.GRANARY, BX.WINDMILL, BX.QUARRY, BX.TAVERN]) expect(kinds.has(id)).toBe(true);
     expect(kinds.size).toBeGreaterThanOrEqual(8);
     expect(k.food).toBeLessThan(150 + 250 * granaries + 500);
