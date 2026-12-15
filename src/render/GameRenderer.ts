@@ -7,7 +7,7 @@ import { UnitAtlas } from './unitAtlas';
 import { unitImage, UNIT_CELL_W, UNIT_CELL_H, NEUTRAL_COLOR } from './art/units';
 import { shipImg, kingdomHex, SHIP_W, SHIP_H, SHIP_AX, SHIP_AY } from './art/ships';
 import { paintChunk, paintOverviewTile, kingdomColors, CHUNK_PX, OV } from './art/chunk';
-import { Fx } from './fx';
+import { AmbientLayer } from './ambientLayer';
 
 export interface RendererCallbacks {
   onTap: (tx: number, ty: number) => void;
@@ -43,9 +43,8 @@ export class GameRenderer {
   private root = new Container();
   private overviewLayer = new Container();
   private chunkLayer = new Container();
-  private fxLow = new Container();
-  private fxHigh = new Container();
-  private fx: Fx | null = null;
+  private ambientBox = new Container();
+  private ambient: AmbientLayer | null = null;
   private unitLayer = new Container();
   private bubbleLayer = new Container();
   private tiles: TileArrays | null = null;
@@ -130,12 +129,10 @@ export class GameRenderer {
     this.app.canvas.style.imageRendering = 'pixelated';
     this.root.addChild(this.overviewLayer);
     this.root.addChild(this.chunkLayer);
-    this.root.addChild(this.fxLow);
+    this.root.addChild(this.ambientBox);
     this.root.addChild(this.unitLayer);
-    this.root.addChild(this.fxHigh);
     this.root.addChild(this.bubbleLayer);
     this.app.stage.addChild(this.root);
-    this.fx = new Fx(this.fxLow, this.fxHigh);
 
     this.atlas = new UnitAtlas(1536, UNIT_CELL_W, UNIT_CELL_H);
     this.atlasTex = Texture.from(this.atlas.canvas);
@@ -148,6 +145,12 @@ export class GameRenderer {
       t.source.scaleMode = 'nearest';
       this.bubbleTex[code] = t;
     }
+    // the moving details are only decoration: if they cannot start, the game runs without them
+    try {
+      this.ambient = new AmbientLayer(this.ambientBox);
+    } catch (err) {
+      console.error('ambient layer did not start', err);
+    }
     this.paintData = new ImageData(new Uint8ClampedArray(this.paintBuf.buffer), CHUNK_PX, CHUNK_PX);
     this.cursor = document.createElement('div');
     this.cursor.style.cssText = 'position:absolute;pointer-events:none;border:2px solid rgba(255,255,255,.85);border-radius:50%;display:none;box-sizing:border-box;transform:translate(-50%,-50%);z-index:2';
@@ -158,7 +161,6 @@ export class GameRenderer {
 
   setTiles(tiles: TileArrays, kmeta: Int8Array): void {
     this.tiles = tiles;
-    if (this.fx) this.fx.setTiles(tiles);
     this.kmeta = kmeta;
     this.kcol = kingdomColors(kmeta);
     this.chunksN = Math.ceil(tiles.size / CHUNK);
@@ -406,9 +408,22 @@ export class GameRenderer {
       if (this.liveChunks > MAX_LIVE_CHUNKS) this.evict(now);
     }
     this.flushOverview(now);
-    // glints, foam, embers, smoke and birds fade in with the middle stage, like the units
-    if (this.fx) this.fx.update(now, vx0, vy0, vx1, vy1, clamp01((this.zoom - 0.46) / 0.12));
+    this.runAmbient(vx0, vy0, vx1, vy1, now);
     this.updateUnits(vx0, vy0, vx1, vy1, now);
+  }
+
+  // sparkles, waves, lava glow and smoke; they fade in with the middle zoom stage
+  private runAmbient(vx0: number, vy0: number, vx1: number, vy1: number, now: number): void {
+    const layer = this.ambient;
+    const tiles = this.tiles;
+    if (!layer || !tiles) return;
+    try {
+      layer.update(tiles, vx0, vy0, vx1, vy1, now, clamp01((this.zoom - 0.45) / 0.15), this.zoom < 0.8);
+    } catch (err) {
+      console.error('ambient layer turned off', err);
+      layer.hide();
+      this.ambient = null;
+    }
   }
 
   private evict(now: number): void {
