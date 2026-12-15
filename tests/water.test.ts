@@ -22,21 +22,31 @@ describe('water effects', () => {
     const a = reflectionImg(tree, 0);
     expect(a.w).toBe(tree.img.w + REFLECT_PAD * 2);
     expect(count(a)).toBeGreaterThan(30);
-    let upper = 0;
-    let lower = 0;
+    let upperA = 0;
+    let upperN = 0;
+    let lowerA = 0;
+    let lowerN = 0;
     let blue = 0;
     let all = 0;
     for (let y = 0; y < a.h; y++) {
       for (let x = 0; x < a.w; x++) {
         const c = a.px[y * a.w + x];
         if (c === 0) continue;
-        if (y < a.h / 2) upper += ca(c);
-        else lower += ca(c);
+        // a palm is wide at the top, so its reflection has more pixels at the bottom: compare the average opacity
+        if (y < a.h / 2) {
+          upperA += ca(c);
+          upperN++;
+        } else {
+          lowerA += ca(c);
+          lowerN++;
+        }
         all++;
         if (cb(c) > cr(c)) blue++;
       }
     }
-    expect(upper).toBeGreaterThan(lower);
+    expect(upperN).toBeGreaterThan(0);
+    expect(lowerN).toBeGreaterThan(0);
+    expect(upperA / upperN).toBeGreaterThan(lowerA / lowerN);
     expect(blue / all).toBeGreaterThan(0.4);
     for (let p = 1; p < REFLECT_PHASES; p++) expect(diff(a, reflectionImg(tree, p))).toBeGreaterThan(10);
     expect(count(reflectionImg(jungleTreeSprite(0), 1))).toBeGreaterThan(30);
