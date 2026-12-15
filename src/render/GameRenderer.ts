@@ -1,5 +1,5 @@
 import { Application, Container, Sprite, Texture, Rectangle } from 'pixi.js';
-import { TILE, CHUNK, MAX_UNITS, R, B } from '../shared/constants';
+import { TILE, CHUNK, MAX_UNITS, R, B, T } from '../shared/constants';
 import { BX } from '../shared/buildings';
 import type { TileArrays, UnitFrame } from '../shared/protocol';
 import { unitKey } from '../shared/look';
@@ -11,7 +11,11 @@ import { paintChunk, paintOverviewTile, kingdomColors, treeSpriteFor, CHUNK_PX, 
 import { paintLiquid, LIQ_FRAMES } from './art/terrain';
 import { imgToCanvas } from './art/dom';
 import { hash2 } from './art/color';
-import type { Sprite as ArtSprite } from './art/img';
+import { swayOf, swayedImg, SWAY_PAD } from './art/sway';
+import { plantSprite } from './art/plants';
+import { windAt } from './wind';
+import { SwayAtlas } from './swayAtlas';
+import type { Img, Sprite as ArtSprite } from './art/img';
 
 export interface RendererCallbacks {
   onTap: (tx: number, ty: number) => void;
@@ -41,7 +45,32 @@ const LQ = CHUNK_PX / 2;
 const LIQ_ORDER = [0, 1, 2, 1];
 const LIQ_FRAME_MS = 420;
 const MAX_TREES = 6000;
+const MAX_PLANTS = 2500;
 const MAX_PUFFS = 400;
+const SWAY_ATLAS = 1024;
+
+interface PlantGround {
+  chance: number;
+  kinds: number[];
+}
+
+// what grows on the ground besides trees: chance per tile in thousandths, and the kinds to choose from (see art/plants.ts)
+const GRASS_PLANTS: PlantGround = { chance: 130, kinds: [0, 1, 2, 3, 4, 4, 4] };
+const FOREST_PLANTS: PlantGround = { chance: 60, kinds: [4, 4, 0] };
+const SAVANNA_PLANTS: PlantGround = { chance: 150, kinds: [5, 5, 5, 3] };
+const JUNGLE_PLANTS: PlantGround = { chance: 90, kinds: [7, 9, 7] };
+const AUTUMN_PLANTS: PlantGround = { chance: 90, kinds: [6, 6, 3] };
+const TUNDRA_PLANTS: PlantGround = { chance: 80, kinds: [8, 8, 6] };
+
+function plantsFor(t: number): PlantGround | null {
+  if (t === T.GRASS) return GRASS_PLANTS;
+  if (t === T.FOREST) return FOREST_PLANTS;
+  if (t === T.SAVANNA) return SAVANNA_PLANTS;
+  if (t === T.JUNGLE) return JUNGLE_PLANTS;
+  if (t === T.AUTUMN) return AUTUMN_PLANTS;
+  if (t === T.TUNDRA) return TUNDRA_PLANTS;
+  return null;
+}
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -54,6 +83,7 @@ export class GameRenderer {
   private overviewLayer = new Container();
   private liquidLayer = new Container();
   private chunkLayer = new Container();
+  private flowerLayer = new Container();
   private treeLayer = new Container();
   private unitLayer = new Container();
   private smokeLayer = new Container();
@@ -94,9 +124,12 @@ export class GameRenderer {
   private shipTex = new Map<number, Texture>();
   private shipResets = 0;
   private bubbleTex: Record<number, Texture> = {};
-  private artTex = new Map<ArtSprite, Texture>();
+  private swayAtlas: SwayAtlas | null = null;
+  private swayAtlasTex: Texture | null = null;
+  private swayFrames = new Map<ArtSprite, Texture[]>();
   private smokeTex: Texture | null = null;
   private treeSprites: Sprite[] = [];
+  private plantSprites: Sprite[] = [];
   private smokeSprites: Sprite[] = [];
   private unitSprites: Sprite[] = [];
   private bubbleSprites: Sprite[] = [];
@@ -152,6 +185,7 @@ export class GameRenderer {
     this.root.addChild(this.overviewLayer);
     this.root.addChild(this.liquidLayer);
     this.root.addChild(this.chunkLayer);
+    this.root.addChild(this.flowerLayer);
     this.root.addChild(this.treeLayer);
     this.root.addChild(this.unitLayer);
     this.root.addChild(this.smokeLayer);
@@ -164,6 +198,9 @@ export class GameRenderer {
     this.shipAtlas = new UnitAtlas(1024, SHIP_W, SHIP_H);
     this.shipAtlasTex = Texture.from(this.shipAtlas.canvas);
     this.shipAtlasTex.source.scaleMode = 'nearest';
+    this.swayAtlas = new SwayAtlas(SWAY_ATLAS);
+    this.swayAtlasTex = Texture.from(this.swayAtlas.canvas);
+    this.swayAtlasTex.source.scaleMode = 'nearest';
     for (let code = 1; code <= 6; code++) {
       const t = Texture.from(getBubbleCanvas(code));
       t.source.scaleMode = 'nearest';
@@ -504,6 +541,10 @@ export class GameRenderer {
     this.liquidLayer.alpha = fade;
     this.treeLayer.visible = showChunks;
     this.treeLayer.alpha = fade;
+    // small plants only show once you are close enough to see them
+    const plantFade = fade * clamp01((this.zoom - 0.8) / 0.3);
+    this.flowerLayer.visible = plantFade > 0;
+    this.flowerLayer.alpha = plantFade;
     this.overviewLayer.visible = fade < 1;
     const vx0 = this.camX - w / 2 / this.zoom;
     const vy0 = this.camY - h / 2 / this.zoom;
@@ -558,8 +599,10 @@ export class GameRenderer {
     }
     this.flushOverview(now);
     this.updateUnits(vx0, vy0, vx1, vy1, now);
+    this.updatePlants(vx0, vy0, vx1, vy1, now);
     this.updateTrees(vx0, vy0, vx1, vy1, now);
     this.updateSmoke(vx0, vy0, vx1, vy1, now);
+    this.flushSway();
   }
 
   private evict(now: number): void {
@@ -579,6 +622,47 @@ export class GameRenderer {
     }
   }
 
+  // one texture for a frame of a swaying plant: drawn into the shared atlas, or on its own if the atlas is full
+  private frameTexture(img: Img): Texture {
+    const atlas = this.swayAtlas as SwayAtlas;
+    const at = atlas.add(img);
+    if (at) return new Texture({ source: (this.swayAtlasTex as Texture).source, frame: new Rectangle(at.x, at.y, img.w, img.h) });
+    const t = Texture.from(imgToCanvas(img));
+    t.source.scaleMode = 'nearest';
+    return t;
+  }
+
+  // the sway frames of one plant, from leaning furthest left to furthest right; stiff plants have a single frame
+  private framesFor(art: ArtSprite): Texture[] {
+    let frames = this.swayFrames.get(art);
+    if (frames) return frames;
+    const n = swayOf(art);
+    frames = [];
+    for (let f = -n; f <= n; f++) frames.push(this.frameTexture(swayedImg(art, f)));
+    this.swayFrames.set(art, frames);
+    return frames;
+  }
+
+  private flushSway(): void {
+    const atlas = this.swayAtlas;
+    if (atlas && atlas.added && this.swayAtlasTex) {
+      atlas.added = false;
+      this.swayAtlasTex.source.update();
+    }
+  }
+
+  // puts a plant sprite on screen, leaning with the wind where it stands
+  private placePlant(s: Sprite, art: ArtSprite, px: number, py: number, now: number): void {
+    const frames = this.framesFor(art);
+    const n = (frames.length - 1) / 2;
+    const lean = windAt(px, py, now);
+    const fi = Math.max(-n, Math.min(n, Math.round(lean * n))) + n;
+    s.texture = frames[fi];
+    s.anchor.set((art.ax + SWAY_PAD) / (art.img.w + SWAY_PAD * 2), art.ay / art.img.h);
+    s.position.set(px, py);
+    s.visible = true;
+  }
+
   // every tree is its own sprite, so it can sway a little in the wind
   private updateTrees(vx0: number, vy0: number, vx1: number, vy1: number, now: number): void {
     const t = this.tiles as TileArrays;
@@ -596,28 +680,52 @@ export class GameRenderer {
           if (shown >= MAX_TREES) break;
           const h = hash2(x, y);
           const art = treeSpriteFor(t.type[idx], h);
-          let tex = this.artTex.get(art);
-          if (!tex) {
-            tex = Texture.from(imgToCanvas(art.img));
-            tex.source.scaleMode = 'nearest';
-            this.artTex.set(art, tex);
-          }
           let s = this.treeSprites[shown];
           if (!s) {
             s = new Sprite();
             this.treeLayer.addChild(s);
             this.treeSprites[shown] = s;
           }
-          s.texture = tex;
-          s.anchor.set(art.ax / art.img.w, art.ay / art.img.h);
-          s.position.set(x * TILE + 8 + ((h % 9) - 4), y * TILE + 14 + (((h >> 4) % 7) - 3));
-          s.skew.x = Math.sin(now / 650 + (h & 255) * 0.1) * 0.05;
-          s.visible = true;
+          this.placePlant(s, art, x * TILE + 8 + ((h % 9) - 4), y * TILE + 14 + (((h >> 4) % 7) - 3), now);
           shown++;
         }
       }
     }
     for (let i = shown; i < this.treeSprites.length; i++) this.treeSprites[i].visible = false;
+  }
+
+  // flowers and tufts of grass on free ground, swaying with the same wind as the trees
+  private updatePlants(vx0: number, vy0: number, vx1: number, vy1: number, now: number): void {
+    const t = this.tiles as TileArrays;
+    const n = t.size;
+    let shown = 0;
+    if (this.flowerLayer.visible) {
+      const x0 = Math.max(0, Math.floor(vx0 / TILE) - 1);
+      const x1 = Math.min(n - 1, Math.floor(vx1 / TILE) + 1);
+      const y0 = Math.max(0, Math.floor(vy0 / TILE) - 1);
+      const y1 = Math.min(n - 1, Math.floor(vy1 / TILE) + 2);
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const idx = y * n + x;
+          if (t.bld[idx] !== B.NONE || t.res[idx] !== R.NONE) continue;
+          const ground = plantsFor(t.type[idx]);
+          if (!ground) continue;
+          const h = hash2(x * 31 + 7, y * 17 + 3);
+          if (h % 1000 >= ground.chance) continue;
+          if (shown >= MAX_PLANTS) break;
+          const art = plantSprite(ground.kinds[(h >>> 10) % ground.kinds.length], (h >>> 14) & 1);
+          let s = this.plantSprites[shown];
+          if (!s) {
+            s = new Sprite();
+            this.flowerLayer.addChild(s);
+            this.plantSprites[shown] = s;
+          }
+          this.placePlant(s, art, x * TILE + 2 + ((h >>> 16) % 12), y * TILE + 6 + ((h >>> 20) % 9), now);
+          shown++;
+        }
+      }
+    }
+    for (let i = shown; i < this.plantSprites.length; i++) this.plantSprites[i].visible = false;
   }
 
   // chimney smoke over bigger houses, the brewery, the smithy and the tavern, once you are zoomed in
