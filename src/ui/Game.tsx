@@ -10,7 +10,7 @@ import { putSave } from '../save/storage';
 import { resolutionCap, saveSettings } from '../save/settings';
 import type { Settings, TimeMode } from '../save/settings';
 import { terrainIcon, treeIcon, unitIcon, smiteIcon, wreckIcon, handIcon, menuIcon, pauseIcon, playIcon, sunIcon, moonIcon, autoIcon, lockIcon } from './icons';
-import { rainIcon, clearSkyIcon } from './weatherIcons';
+import { rainIcon, snowIcon, heatIcon, clearSkyIcon } from './weatherIcons';
 import { KingdomList, HistoryLog, SettingsPanel } from './Panels';
 import { Section } from './kit';
 
@@ -38,6 +38,8 @@ function buildTools(): Record<Cat, Tool[]> {
   life.push({ id: 'wreck', label: 'Wreck', icon: wreckIcon(), brush: { kind: 'wreck' } });
   const weather: Tool[] = [
     { id: 'rain', label: 'Rain', icon: rainIcon(), brush: { kind: 'weather', what: 'rain' } },
+    { id: 'snow', label: 'Snow', icon: snowIcon(), brush: { kind: 'weather', what: 'snow' } },
+    { id: 'heat', label: 'Heat', icon: heatIcon(), brush: { kind: 'weather', what: 'heat' } },
     { id: 'clear', label: 'Clear sky', icon: clearSkyIcon(), brush: { kind: 'weather', what: 'clear' } },
   ];
   return { god: [{ id: 'inspect', label: 'Inspect', icon: handIcon(), brush: null }], terrain, life, weather };
