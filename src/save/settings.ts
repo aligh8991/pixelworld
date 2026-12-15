@@ -5,10 +5,12 @@ export interface Settings {
   // how far plants lean in the wind (0 = still, 1 = normal, 2 = strong) and how fast the gusts roll by (0 = frozen)
   windStrength: number;
   windSpeed: number;
+  // how strong the reflections on the water and the sun and moon glitter are (0 = none, 1 = normal, 2 = strong)
+  reflectStrength: number;
 }
 
 const KEY = 'pixelworld.settings';
-export const DEFAULT_SETTINGS: Settings = { quality: 'medium', autosave: 3, sound: true, windStrength: 1, windSpeed: 1 };
+export const DEFAULT_SETTINGS: Settings = { quality: 'medium', autosave: 3, sound: true, windStrength: 1, windSpeed: 1, reflectStrength: 1 };
 
 export function loadSettings(): Settings {
   try {

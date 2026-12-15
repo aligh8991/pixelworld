@@ -5,9 +5,9 @@ import { setWindTuning } from '../render/windTuning';
 import { unitIcon } from './icons';
 
 export function SettingsPanel({ settings, onChange }: { settings: Settings; onChange: (s: Settings) => void }) {
-  // wind changes reach the renderer straight away
+  // wind and water changes reach the renderer straight away
   const change = (s: Settings): void => {
-    setWindTuning(s.windStrength, s.windSpeed);
+    setWindTuning(s.windStrength, s.windSpeed, s.reflectStrength);
     onChange(s);
   };
   return (
@@ -27,6 +27,9 @@ export function SettingsPanel({ settings, onChange }: { settings: Settings; onCh
         <button className="px-btn" onClick={() => change({ ...settings, windStrength: 1, windSpeed: 1 })}>reset wind</button>
       </div>
       <p className="hint">Applies at once. Strength 0 keeps the plants still, speed 0 freezes the gusts.</p>
+      <label>Water reflections: {settings.reflectStrength.toFixed(1)}</label>
+      <input type="range" min={0} max={2} step={0.1} value={settings.reflectStrength} style={{ width: '100%' }} onChange={(e) => change({ ...settings, reflectStrength: Number(e.target.value) })} />
+      <p className="hint">Reflections of trees, docks and ships, and the sun and moon glitter. 0 turns them off.</p>
       <label>Autosave</label>
       <div className="seg">
         {[0, 1, 3, 5].map((m) => (

@@ -29,6 +29,8 @@ export function getSprite(key: string, make: () => Sprite): Sprite {
 // The number after each tree is how far its top sways in a gust (0 = stiff); false means a bush that bends from the foot.
 export function treeSpriteFor(t: number, h: number): Sprite {
   const kind = (h >>> 5) % 10;
+  // beaches grow palms
+  if (t === T.SAND) return setSway(lib('palm' + (h % 2), () => palmSprite(h % 2)), 3);
   if (t === T.SNOW || t === T.HILLS) {
     const snowy = t === T.SNOW;
     return setSway(lib('pine' + (h % 3) + snowy, () => pineSprite(h % 3, snowy)), 1);
@@ -148,6 +150,32 @@ export function flagSpotAt(tiles: TileArrays, tx: number, ty: number): boolean {
   FLAG_SPOT.x = x;
   FLAG_SPOT.y = y;
   FLAG_SPOT.owner = tiles.owner[idx];
+  return true;
+}
+
+// ---- docks: the renderer reflects fish docks and harbors in the water ----
+
+export interface DockSpot {
+  // the dock's sprite and the world position of its anchor, exactly where paintChunk draws it
+  art: Sprite | null;
+  x: number;
+  y: number;
+}
+
+export const DOCK_SPOT: DockSpot = { art: null, x: 0, y: 0 };
+
+export function dockSpotAt(tiles: TileArrays, tx: number, ty: number, kmeta: Int8Array): boolean {
+  const idx = ty * tiles.size + tx;
+  const b = tiles.bld[idx];
+  if (b !== B.FISHDOCK && b !== B.HARBOR) return false;
+  const ow = tiles.owner[idx];
+  const color = ow >= 0 ? (kmeta[ow * 2] || 0) % KINGDOM_COLORS.length : 0;
+  const race = ow >= 0 ? kmeta[ow * 2 + 1] || 0 : 0;
+  const key = BUILDING_KEYS[b];
+  const v = tiles.bvar[idx];
+  DOCK_SPOT.art = lib(key + race + '_' + color + '_' + v, () => buildingSprite(key, race, KINGDOM_COLORS[color], v));
+  DOCK_SPOT.x = tx * TILE + 8;
+  DOCK_SPOT.y = ty * TILE + 15;
   return true;
 }
 

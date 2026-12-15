@@ -2,12 +2,14 @@ import { newImg, setPx } from './img';
 import type { Img, Sprite } from './img';
 import { ca, hexc, mix, rgba } from './color';
 
-// Small water effects: reflections of trees on the shore, twinkling glints on open water, rings and wakes around ships.
+// Small water effects: reflections of trees, ships and docks, twinkling glints on open water, rings and wakes around ships.
 // They are drawn as sprites in a layer between the sea and the land, so the beach always covers the part of a reflection that falls on land.
 
 export const REFLECT_PAD = 3;
 export const REFLECT_PHASES = 3;
-const REFLECT_DEPTH_MAX = 20;
+const REFLECT_DEPTH_MAX = 26;
+// a reflection is a little shorter than the thing it mirrors
+const SQUASH = 0.85;
 const WATER = hexc('#2f6aa8');
 
 // the sprite flipped upside down below its foot, squashed, tinted like water, fading out, with the rows rippling sideways;
@@ -24,21 +26,21 @@ export function reflectionImg(s: Sprite, phase: number): Img {
     }
   }
   const foot = Math.min(src.h - 1, s.ay);
-  const height = Math.max(4, Math.min(REFLECT_DEPTH_MAX, Math.round((foot - top) * 0.7)));
+  const height = Math.max(4, Math.min(REFLECT_DEPTH_MAX, Math.round((foot - top) * SQUASH)));
   const w = src.w + REFLECT_PAD * 2;
   const out = newImg(w, height + 2);
   for (let d = 0; d < height; d++) {
-    const y = foot - Math.round(d / 0.7);
+    const y = foot - Math.round(d / SQUASH);
     if (y < top) break;
-    // broken lines, so the picture looks like moving water
-    if ((d + phase) % 4 === 3) continue;
+    // a few broken lines, so the picture looks like moving water
+    if ((d + phase) % 5 === 4) continue;
     const t = d / height;
     const off = Math.round(Math.sin(d * 0.9 + phase * 2.1) * (0.5 + 1.3 * t));
-    const a = Math.round(255 * 0.62 * (1 - t));
+    const a = Math.round(255 * 0.8 * (1 - t * 0.85));
     for (let x = 0; x < src.w; x++) {
       const p = src.px[y * src.w + x];
       if (p === 0 || ca(p) < 200) continue;
-      const c = mix(p, WATER, 0.5);
+      const c = mix(p, WATER, 0.45);
       setPx(out, x + REFLECT_PAD + off, d, rgba(c & 255, (c >> 8) & 255, (c >> 16) & 255, a));
     }
   }
@@ -47,7 +49,7 @@ export function reflectionImg(s: Sprite, phase: number): Img {
 
 export const GLINT_FRAMES = 3;
 
-// a tiny sparkle on the water: a dot, a plus and a dash, shown one after the other
+// a tiny sparkle on the water: a dot, a plus and a dash, shown one after the other; white, so it can be tinted
 export function glintImg(frame: number): Img {
   const img = newImg(5, 5);
   const px = (x: number, y: number, a: number): void => setPx(img, x, y, rgba(255, 255, 255, a));

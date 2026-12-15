@@ -3,31 +3,37 @@ import type { Container, Texture } from 'pixi.js';
 import { TILE, R, B, T } from '../shared/constants';
 import type { TileArrays } from '../shared/protocol';
 import { hash2 } from './art/color';
-import { treeSpriteFor } from './art/chunk';
+import { treeSpriteFor, dockSpotAt, DOCK_SPOT } from './art/chunk';
+import { shipImg, kingdomHex, SHIP_AX, SHIP_AY } from './art/ships';
 import { reflectionImg, REFLECT_PAD, REFLECT_PHASES, glintImg, GLINT_FRAMES, ringImg, RING_FRAMES, wakeImg, WAKE_PHASES, WAKE_W, WAKE_H, WAKE_AX, WAKE_AY } from './art/water';
+import { newSky, skyAt, glitterWeight, sunStripe, GLITTER_PERIOD } from './sky';
+import { windTuning } from './windTuning';
 import type { Img, Sprite as ArtSprite } from './art/img';
 
-const MAX_REFLECTIONS = 600;
-const MAX_GLINTS = 500;
+const MAX_REFLECTIONS = 700;
+const MAX_GLINTS = 900;
 const MAX_SHIP_FX = 240;
+const MAX_SHIP_REFLECTIONS = 120;
 // how long each glint stays: a few steps of the glint pictures, then a pause
 const GLINT_STEPS = [0, 1, 2, 1, -1, -1, -1, -1];
+// numbers stored for each ship: x, y, dx, dy, flipped, kind, race, color, heading, frame
+export const SHIP_FX_STRIDE = 10;
 
-function clamp01(v: number): number {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
-
-// Reflections of shore trees, glints on the water, and rings and wakes around ships, all as sprites in one layer.
+// Reflections of shore trees, docks and ships, sun and moon glitter, glints on the water, and rings and wakes around ships,
+// all as sprites in one layer.
 export class WaterFx {
   private layer: Container;
   private makeTex: (img: Img) => Texture;
   private reflect = new Map<ArtSprite, Texture[]>();
+  private shipArts = new Map<number, ArtSprite>();
   private glintTex: Texture[] = [];
   private ringTex: Texture[] = [];
   private wakeTex: Texture[][] = [[], []];
   private reflSprites: Sprite[] = [];
   private glintSprites: Sprite[] = [];
   private shipSprites: Sprite[] = [];
+  private shipReflSprites: Sprite[] = [];
+  private sky = newSky();
 
   constructor(layer: Container, makeTex: (img: Img) => Texture) {
     this.layer = layer;
@@ -51,6 +57,17 @@ export class WaterFx {
     return frames;
   }
 
+  // the picture of a ship, the same one the ship sprite shows, so its reflection matches it
+  private shipArt(kind: number, race: number, color: number, heading: number, frame: number): ArtSprite {
+    const key = ((((kind * 4 + race) * 9 + color) * 3 + heading) * 2 + frame) >>> 0;
+    let art = this.shipArts.get(key);
+    if (!art) {
+      art = { img: shipImg(kind, race, heading, frame, kingdomHex(color)), ax: SHIP_AX, ay: SHIP_AY };
+      this.shipArts.set(key, art);
+    }
+    return art;
+  }
+
   private pooled(list: Sprite[], i: number): Sprite {
     let s = list[i];
     if (!s) {
@@ -61,11 +78,31 @@ export class WaterFx {
     return s;
   }
 
-  // clock is the wind clock in ms; detail (0-1) fades reflections and glints in when zoomed in;
-  // ships holds x, y, dx, dy for each ship (world pixels, and tiles moved since the last frame)
-  update(tiles: TileArrays, vx0: number, vy0: number, vx1: number, vy1: number, clock: number, detail: number, ships: number[], shipN: number): void {
+  private placeReflection(list: Sprite[], i: number, art: ArtSprite, phase: number, x: number, y: number, flip: boolean, alpha: number): void {
+    const frames = this.reflectFrames(art);
+    const s = this.pooled(list, i);
+    s.texture = frames[phase % REFLECT_PHASES];
+    s.anchor.set((art.ax + REFLECT_PAD) / (art.img.w + REFLECT_PAD * 2), 0);
+    s.scale.set(flip ? -1 : 1, 1);
+    s.position.set(x, y);
+    s.alpha = alpha;
+    s.visible = true;
+  }
+
+  // clock is the wind clock in ms and now the real time; detail (0-1) fades reflections and glints in when zoomed in;
+  // ships holds SHIP_FX_STRIDE numbers for each ship (see above; x and y in world pixels, dx and dy in tiles per frame)
+  update(tiles: TileArrays, kmeta: Int8Array, vx0: number, vy0: number, vx1: number, vy1: number, clock: number, now: number, detail: number, ships: number[], shipN: number): void {
     this.ensureTextures();
     const n = tiles.size;
+    const reflect = windTuning.reflect;
+    const reflAlpha = Math.min(1, 0.9 * reflect);
+    const sky = skyAt(now, this.sky);
+    const sunK = Math.min(1.5, sky.sun * reflect);
+    const moonK = Math.min(1.5, sky.moon * reflect);
+    const sunOn = sunK > 0.03;
+    const moonOn = moonK > 0.03;
+    const sunC = sunStripe(sky.day);
+    const moonC = sunC + GLITTER_PERIOD / 2;
     let rs = 0;
     let gs = 0;
     if (detail > 0) {
@@ -77,8 +114,41 @@ export class WaterFx {
         for (let x = x0; x <= x1; x++) {
           const idx = y * n + x;
           const t = tiles.type[idx];
+          const bd = tiles.bld[idx];
+          if (bd === B.FISHDOCK || bd === B.HARBOR) {
+            if (rs < MAX_REFLECTIONS && dockSpotAt(tiles, x, y, kmeta) && DOCK_SPOT.art) {
+              this.placeReflection(this.reflSprites, rs, DOCK_SPOT.art, Math.floor(clock / 420) + (x & 3), DOCK_SPOT.x, DOCK_SPOT.y + 1, false, detail * reflAlpha);
+              rs++;
+            }
+            continue;
+          }
           if (t <= T.OCEAN) {
             if (gs >= MAX_GLINTS) continue;
+            if (sunOn || moonOn) {
+              // sun and moon glitter: stripes of denser, tinted sparkles that drift across the water
+              const u = x * 0.8 + y * 0.6;
+              const ws = sunOn ? glitterWeight(u, sunC) * sunK : 0;
+              const wm = moonOn ? glitterWeight(u, moonC) * moonK : 0;
+              const wgt = ws >= wm ? ws : wm;
+              if (wgt > 0.08) {
+                const g = hash2(x * 7 + 1, y * 5 + 9);
+                if (g % 1000 < 380 * wgt) {
+                  const step = GLINT_STEPS[(Math.floor(clock / 170) + (g >>> 12)) % GLINT_STEPS.length];
+                  if (step >= 0) {
+                    const s = this.pooled(this.glintSprites, gs);
+                    s.texture = this.glintTex[step];
+                    s.anchor.set(0.5);
+                    s.tint = ws >= wm ? sky.sunTint : sky.moonTint;
+                    s.scale.set(step === 1 && wgt > 0.5 ? 2 : 1);
+                    s.position.set(x * TILE + 1 + ((g >>> 8) % 14), y * TILE + 1 + ((g >>> 16) % 14));
+                    s.alpha = Math.min(1, detail * Math.min(1, wgt + 0.35));
+                    s.visible = true;
+                    gs++;
+                    continue;
+                  }
+                }
+              }
+            }
             const h = hash2(x * 13 + 5, y * 29 + 11);
             if (h % 1000 >= 45) continue;
             const step = GLINT_STEPS[(Math.floor(clock / 210) + (h >>> 12)) % GLINT_STEPS.length];
@@ -86,22 +156,17 @@ export class WaterFx {
             const s = this.pooled(this.glintSprites, gs);
             s.texture = this.glintTex[step];
             s.anchor.set(0.5);
+            s.tint = 0xffffff;
+            s.scale.set(1);
             s.position.set(x * TILE + 1 + ((h >>> 8) % 14), y * TILE + 1 + ((h >>> 16) % 14));
             s.alpha = 0.9 * detail;
             s.visible = true;
             gs++;
-          } else if (tiles.res[idx] === R.TREE && tiles.bld[idx] === B.NONE && y + 1 < n && tiles.type[idx + n] <= T.OCEAN) {
+          } else if (tiles.res[idx] === R.TREE && bd === B.NONE && y + 1 < n && (tiles.type[idx + n] <= T.OCEAN || (y + 2 < n && tiles.type[idx + 2 * n] <= T.OCEAN))) {
             if (rs >= MAX_REFLECTIONS) continue;
             // the same tree and place as the tree sprite itself (see GameRenderer.updateTrees)
             const h = hash2(x, y);
-            const art = treeSpriteFor(t, h);
-            const frames = this.reflectFrames(art);
-            const s = this.pooled(this.reflSprites, rs);
-            s.texture = frames[(Math.floor(clock / 420) + (h & 3)) % REFLECT_PHASES];
-            s.anchor.set((art.ax + REFLECT_PAD) / (art.img.w + REFLECT_PAD * 2), 0);
-            s.position.set(x * TILE + 8 + ((h % 9) - 4), y * TILE + 14 + (((h >> 4) % 7) - 3) + 1);
-            s.alpha = detail;
-            s.visible = true;
+            this.placeReflection(this.reflSprites, rs, treeSpriteFor(t, h), Math.floor(clock / 420) + (h & 3), x * TILE + 8 + ((h % 9) - 4), y * TILE + 14 + (((h >> 4) % 7) - 3) + 1, false, detail * reflAlpha);
             rs++;
           }
         }
@@ -111,11 +176,18 @@ export class WaterFx {
     for (let i = gs; i < this.glintSprites.length; i++) this.glintSprites[i].visible = false;
 
     let fx = 0;
+    let sr = 0;
     for (let i = 0; i < shipN && fx < MAX_SHIP_FX - 3; i++) {
-      const x = ships[i * 4];
-      const y = ships[i * 4 + 1] + 1;
-      const dx = ships[i * 4 + 2];
-      const dy = ships[i * 4 + 3];
+      const o = i * SHIP_FX_STRIDE;
+      const x = ships[o];
+      const y = ships[o + 1] + 1;
+      const dx = ships[o + 2];
+      const dy = ships[o + 3];
+      if (sr < MAX_SHIP_REFLECTIONS) {
+        const art = this.shipArt(ships[o + 5], ships[o + 6], ships[o + 7], ships[o + 8], ships[o + 9]);
+        this.placeReflection(this.shipReflSprites, sr, art, Math.floor(clock / 420) + i, x, y, ships[o + 4] === 1, reflAlpha);
+        sr++;
+      }
       const moving = Math.hypot(dx, dy) > 0.004;
       if (moving) {
         const vertical = Math.abs(dy) > Math.abs(dx) * 1.4;
@@ -146,7 +218,6 @@ export class WaterFx {
       }
     }
     for (let i = fx; i < this.shipSprites.length; i++) this.shipSprites[i].visible = false;
+    for (let i = sr; i < this.shipReflSprites.length; i++) this.shipReflSprites[i].visible = false;
   }
 }
-
-export { clamp01 };
