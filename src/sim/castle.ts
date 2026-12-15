@@ -219,6 +219,8 @@ export function stageTrigger(stage: number, stageDone: number, pop: number, hous
   if (stage === 1 && stageDone === 1) {
     if ((pop >= 14 && houses >= 3 && stone >= 15) || (attacked && stone >= 10)) return 2;
   }
+  // a big village that has finished its castle builds a second, wider wall around its suburbs
+  if (stage === 2 && stageDone === 2 && pop >= 40 && houses >= 8 && stone >= 40) return 3;
   return 0;
 }
 
@@ -349,5 +351,29 @@ export function planStone(w: World, kd: Kingdom): void {
     const y = (idx - x) / w.size;
     if (idx === kd.gate) kd.plan.push(item(B.GATE, 1, x, y, 0, 4, 6, 2, false));
     else if (w.bld[idx] === B.PALISADE || w.bld[idx] === B.NONE) kd.plan.push(item(B.WALL, 0, x, y, 0, 1, 3.5, 2, false));
+  }
+}
+
+// A second stone wall a few tiles outside the first one. The first wall stays up as an inner wall with its own gate.
+export function planOuterWall(w: World, kd: Kingdom): void {
+  const inner = kd.radii;
+  let maxIn = 9;
+  if (inner) for (const r of inner) maxIn = Math.max(maxIn, r);
+  const baseR = Math.min(19, Math.ceil(maxIn) + 5);
+  const radii = computeRingRadii(w, kd.cx, kd.cy, baseR, w.rng);
+  if (inner) for (let i = 0; i < RAYS; i++) radii[i] = Math.max(radii[i], Math.min(inner[i] + 2, 21));
+  const tiles = ringTiles(w, radii, kd.cx, kd.cy);
+  const gate = pickGate(w, radii, kd.cx, kd.cy, tiles, w.rng);
+  kd.radii = radii;
+  kd.ring = tiles;
+  kd.gate = gate;
+  const gi = tiles.indexOf(gate);
+  for (let k = 0; k < tiles.length; k++) {
+    const idx = tiles[(gi + k) % tiles.length];
+    if (w.bld[idx] !== B.NONE) continue;
+    const x = idx % w.size;
+    const y = (idx - x) / w.size;
+    if (idx === gate) kd.plan.push(item(B.GATE, 1, x, y, 0, 4, 6, 3, false));
+    else kd.plan.push(item(B.WALL, 0, x, y, 0, 1, 3.5, 3, false));
   }
 }

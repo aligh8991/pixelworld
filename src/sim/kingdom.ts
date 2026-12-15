@@ -1,6 +1,6 @@
 import { B, T, R, JOB, KIND, KINGDOM_COLORS, POP_BONUS, KIND_PLURAL, ADULT_AGE } from '../shared/constants';
 import { calcPopularity } from './economy';
-import { ensureGate, farmFits, houseFits, insideRing, planMap, planPalisade, planStone, stageTrigger, UPGRADE } from './castle';
+import { ensureGate, farmFits, houseFits, insideRing, planMap, planOuterWall, planPalisade, planStone, stageTrigger, UPGRADE } from './castle';
 import { kingdomName } from './names';
 import { claimArea, spawnUnit, killUnit } from './units';
 import { queryNear, touch, pushEvent, tileOf } from './world';
@@ -336,6 +336,10 @@ function govern(w: World, kd: Kingdom): void {
     kd.stage = 2;
     planStone(w, kd);
     pushEvent(w, 'stage', kd.name + ' began building a stone keep and walls', kd.cx, kd.cy, kd.id);
+  } else if (next === 3) {
+    kd.stage = 3;
+    planOuterWall(w, kd);
+    pushEvent(w, 'stage', kd.name + ' began building an outer wall', kd.cx, kd.cy, kd.id);
   }
 
   const farmCap = kd.farms * 2;

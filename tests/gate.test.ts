@@ -57,7 +57,7 @@ describe('castle gates', () => {
   it('moves a gate that sits on a corner, as in older saves', () => {
     const w = village(1);
     applyBrush(w, { kind: 'spawn', unit: KIND.HUMAN }, 48.5, 48.5, 3);
-    for (let t = 0; t < 7000; t++) step(w);
+    for (let t = 0; t < 7000 && !(w.kingdoms[0] && w.kingdoms[0].stageDone >= 2); t++) step(w);
     const k = w.kingdoms[0];
     const set = new Set(k.ring);
     const corner = k.ring.find((i) => gateAxis(w, set, i) === 0 && w.bld[i] === B.WALL);
