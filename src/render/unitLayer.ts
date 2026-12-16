@@ -1,0 +1,249 @@
+import { Container, Sprite, Texture, Rectangle } from 'pixi.js';
+import { TILE, MAX_UNITS, BUB } from '../shared/constants';
+import type { UnitFrame } from '../shared/protocol';
+import { unitKey, ROLE } from '../shared/look';
+import { getBubbleCanvas } from './sprites';
+import { UnitAtlas } from './unitAtlas';
+import { unitImage, UNIT_CELL_W, UNIT_CELL_H, NEUTRAL_COLOR } from './art/units';
+import { shipImg, kingdomHex, SHIP_W, SHIP_H, SHIP_AX, SHIP_AY } from './art/ships';
+import { SHIP_FX_STRIDE } from './waterFx';
+import { SWING_MS, swingKindOf, swingPhase } from './swing';
+
+// art pixels walked per walking frame, so feet do not slide
+const STRIDE = 6;
+// unit kinds from this number up are ships
+const FIRST_SHIP = 7;
+// work bubbles show from this zoom (see GameRenderer)
+const NEAR_ZOOM = 1.6;
+// the first part of a swing, in which the one who is hit flashes red
+const FLASH_MS = 90;
+
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+// Everything that moves on the map: people, animals and ships, and the work bubbles above them. It keeps the last two positions of every unit
+// and draws the units between them, so they glide instead of jumping from frame to frame.
+// People walk with a cycle that advances with the distance walked; at work they swing their tool; in a fight they swing it much faster, lunge at the enemy and flash when hit.
+export class UnitLayer {
+  // what the water effects need to know about every ship in view this frame (see SHIP_FX_STRIDE in waterFx.ts)
+  shipFx: number[] = [];
+  shipFxN = 0;
+  private atlas: UnitAtlas;
+  private atlasTex: Texture;
+  private unitTex = new Map<number, Texture>();
+  private atlasResets = 0;
+  private shipAtlas: UnitAtlas;
+  private shipAtlasTex: Texture;
+  private shipTex = new Map<number, Texture>();
+  private shipResets = 0;
+  private bubbleTex: Record<number, Texture> = {};
+  private unitSprites: Sprite[] = [];
+  private bubbleSprites: Sprite[] = [];
+  private walkAcc = new Float32Array(MAX_UNITS);
+  private lastRX = new Float32Array(MAX_UNITS);
+  private lastRY = new Float32Array(MAX_UNITS);
+  private frame: UnitFrame | null = null;
+  private curX = new Float32Array(MAX_UNITS);
+  private curY = new Float32Array(MAX_UNITS);
+  private prevX = new Float32Array(MAX_UNITS);
+  private prevY = new Float32Array(MAX_UNITS);
+  private seen = new Uint8Array(MAX_UNITS);
+  private frameTime = 0;
+  private frameGap = 60;
+
+  constructor(private unitLayer: Container, private bubbleLayer: Container) {
+    this.atlas = new UnitAtlas(1536, UNIT_CELL_W, UNIT_CELL_H);
+    this.atlasTex = Texture.from(this.atlas.canvas);
+    this.atlasTex.source.scaleMode = 'nearest';
+    this.shipAtlas = new UnitAtlas(1024, SHIP_W, SHIP_H);
+    this.shipAtlasTex = Texture.from(this.shipAtlas.canvas);
+    this.shipAtlasTex.source.scaleMode = 'nearest';
+    for (let code = 1; code <= 6; code++) {
+      const t = Texture.from(getBubbleCanvas(code));
+      t.source.scaleMode = 'nearest';
+      this.bubbleTex[code] = t;
+    }
+  }
+
+  // the units of the latest simulation frame
+  applyFrame(f: UnitFrame): void {
+    const now = performance.now();
+    this.frameGap = Math.max(30, Math.min(200, now - this.frameTime));
+    this.frameTime = now;
+    const seenNow = new Uint8Array(MAX_UNITS);
+    for (let k = 0; k < f.n; k++) {
+      const id = f.id[k];
+      if (this.seen[id]) {
+        this.prevX[id] = this.curX[id];
+        this.prevY[id] = this.curY[id];
+      } else {
+        this.prevX[id] = f.x[k];
+        this.prevY[id] = f.y[k];
+      }
+      this.curX[id] = f.x[k];
+      this.curY[id] = f.y[k];
+      seenNow[id] = 1;
+    }
+    this.seen = seenNow;
+    this.frame = f;
+  }
+
+  private unitTexture(kind: number, sex: number, stage: number, role: number, look: number, color: number, frame: number): Texture {
+    const atlas = this.atlas;
+    if (atlas.resets !== this.atlasResets) {
+      this.atlasResets = atlas.resets;
+      this.unitTex.clear();
+    }
+    const key = unitKey(kind, sex, stage, role, look, color, frame);
+    let tex = this.unitTex.get(key);
+    if (!tex) {
+      const cell = atlas.get(key, () => unitImage({ kind, sex, stage, role, look, color, frame }));
+      if (atlas.resets !== this.atlasResets) {
+        this.atlasResets = atlas.resets;
+        this.unitTex.clear();
+      }
+      tex = new Texture({ source: this.atlasTex.source, frame: new Rectangle(cell.x, cell.y, UNIT_CELL_W, UNIT_CELL_H) });
+      this.unitTex.set(key, tex);
+    }
+    return tex;
+  }
+
+  private shipTexture(kind: number, race: number, color: number, heading: number, frame: number): Texture {
+    const atlas = this.shipAtlas;
+    if (atlas.resets !== this.shipResets) {
+      this.shipResets = atlas.resets;
+      this.shipTex.clear();
+    }
+    const key = ((((kind * 4 + race) * 9 + color) * 3 + heading) * 2 + frame) >>> 0;
+    let tex = this.shipTex.get(key);
+    if (!tex) {
+      const cell = atlas.get(key, () => shipImg(kind, race, heading, frame, kingdomHex(color)));
+      if (atlas.resets !== this.shipResets) {
+        this.shipResets = atlas.resets;
+        this.shipTex.clear();
+      }
+      tex = new Texture({ source: this.shipAtlasTex.source, frame: new Rectangle(cell.x, cell.y, SHIP_W, SHIP_H) });
+      this.shipTex.set(key, tex);
+    }
+    return tex;
+  }
+
+  // draws every unit in view; kmeta holds the colour and race of every kingdom
+  update(vx0: number, vy0: number, vx1: number, vy1: number, now: number, zoom: number, kmeta: Int8Array): void {
+    const f = this.frame;
+    const t = Math.max(0, Math.min(1, (now - this.frameTime) / this.frameGap));
+    let shown = 0;
+    let bshown = 0;
+    this.shipFxN = 0;
+    // units fade in with the middle stage, work bubbles with the near stage
+    const unitAlpha = clamp01((zoom - 0.46) / 0.12);
+    const bubbleAlpha = clamp01((zoom - (NEAR_ZOOM - 0.1)) / 0.2);
+    this.unitLayer.alpha = unitAlpha;
+    this.bubbleLayer.alpha = bubbleAlpha;
+    const showUnits = unitAlpha > 0;
+    const showBubbles = bubbleAlpha > 0;
+    if (f && showUnits) {
+      for (let k = 0; k < f.n; k++) {
+        const id = f.id[k];
+        const x = (this.prevX[id] + (this.curX[id] - this.prevX[id]) * t) * TILE;
+        const y = (this.prevY[id] + (this.curY[id] - this.prevY[id]) * t) * TILE;
+        if (x < vx0 - 30 || x > vx1 + 30 || y < vy0 - 30 || y > vy1 + 40) continue;
+        let s = this.unitSprites[shown];
+        if (!s) {
+          s = new Sprite();
+          this.unitLayer.addChild(s);
+          this.unitSprites[shown] = s;
+        }
+        const kind = f.kind[k];
+        const kg = f.kingdom[k];
+        const flags = f.flags[k];
+        if (kind >= FIRST_SHIP) {
+          // ships: kingdom color on the sail, race style from the kingdom, heading from the way they are moving
+          const meta = kg >= 0 ? kg * 2 : -1;
+          const shipColor = meta >= 0 ? kmeta[meta] % 8 : NEUTRAL_COLOR;
+          const race = meta >= 0 ? kmeta[meta + 1] & 3 : 0;
+          const dx = this.curX[id] - this.prevX[id];
+          const dy = this.curY[id] - this.prevY[id];
+          const heading = Math.abs(dy) > Math.abs(dx) * 1.4 && Math.abs(dy) > 0.01 ? (dy < 0 ? 1 : 2) : 0;
+          const shipFrame = (Math.floor(now / 320) + id) & 1;
+          const flip = heading === 0 && flags & 1 ? 1 : 0;
+          s.texture = this.shipTexture(kind, race, shipColor, heading, shipFrame);
+          s.anchor.set(SHIP_AX / SHIP_W, SHIP_AY / SHIP_H);
+          s.scale.x = flip ? -1 : 1;
+          s.tint = 0xffffff;
+          s.position.set(x, y);
+          s.visible = true;
+          shown++;
+          const o = this.shipFxN * SHIP_FX_STRIDE;
+          this.shipFx[o] = x;
+          this.shipFx[o + 1] = y;
+          this.shipFx[o + 2] = dx;
+          this.shipFx[o + 3] = dy;
+          this.shipFx[o + 4] = flip;
+          this.shipFx[o + 5] = kind;
+          this.shipFx[o + 6] = race;
+          this.shipFx[o + 7] = shipColor;
+          this.shipFx[o + 8] = heading;
+          this.shipFx[o + 9] = shipFrame;
+          this.shipFxN++;
+          continue;
+        }
+        s.anchor.set(0.5, 1);
+        const color = kind < 4 && kg >= 0 ? kmeta[kg * 2] % 8 : NEUTRAL_COLOR;
+        const bub = f.bubble[k];
+        const dir = flags & 1 ? -1 : 1;
+        // frames 0-3 walk (the cycle advances with distance walked), 4-5 are the work swing
+        let frame = 0;
+        let lunge = 0;
+        let tint = 0xffffff;
+        if (bub === BUB.FIGHT) {
+          // a fight: people swing their tool or weapon fast (raised, then struck), everyone leans into the blow, and a flash of red comes with each one
+          const type = swingKindOf(kind, f.role[k] === ROLE.SOLDIER);
+          const period = SWING_MS[type];
+          const phase = swingPhase(now, id, period);
+          if (kind < 4) frame = 4 + (phase < period / 2 ? 0 : 1);
+          lunge = Math.round(Math.sin((phase / period) * Math.PI) * 2) * dir;
+          if (phase < FLASH_MS) tint = 0xffb4b4;
+        } else if (flags & 4) {
+          frame = 4 + ((Math.floor(now / 260) + id) & 1);
+        } else if (flags & 2) {
+          const d = Math.min(12, Math.hypot(x - this.lastRX[id], y - this.lastRY[id]));
+          this.walkAcc[id] += d;
+          frame = Math.floor(this.walkAcc[id] / STRIDE) & 3;
+        }
+        this.lastRX[id] = x;
+        this.lastRY[id] = y;
+        s.texture = this.unitTexture(kind, f.sex[k], f.stage[k], f.role[k], f.look[k], color, frame);
+        s.tint = tint;
+        s.visible = true;
+        s.position.set(x + lunge, y + 2);
+        s.scale.x = dir;
+        shown++;
+        if (showBubbles && bub > 0) {
+          let b = this.bubbleSprites[bshown];
+          if (!b) {
+            b = new Sprite();
+            b.anchor.set(0.2, 1);
+            this.bubbleLayer.addChild(b);
+            this.bubbleSprites[bshown] = b;
+          }
+          b.texture = this.bubbleTex[bub];
+          b.visible = true;
+          b.position.set(x, y - (f.stage[k] === 0 ? 9 : 14));
+          bshown++;
+        }
+      }
+    }
+    for (let i = shown; i < this.unitSprites.length; i++) this.unitSprites[i].visible = false;
+    for (let i = bshown; i < this.bubbleSprites.length; i++) this.bubbleSprites[i].visible = false;
+    if (this.atlas.added) {
+      this.atlas.added = false;
+      this.atlasTex.source.update();
+    }
+    if (this.shipAtlas.added) {
+      this.shipAtlas.added = false;
+      this.shipAtlasTex.source.update();
+    }
+  }
+}
