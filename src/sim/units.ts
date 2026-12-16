@@ -2,7 +2,7 @@ import { DT, YEAR_SEC, ADULT_AGE, T, R, B, ST, JOB, BUB, KIND, KIND_SPEED, KIND_
 import { FX } from '../shared/fx';
 import { BX } from '../shared/buildings';
 import { rebuildReady, rebuildFirst } from './rebuild';
-import { soldier, warStats, enemiesOf, generalOf, commandBonus, armyGathered } from './war';
+import { soldier, warStats, enemiesOf, generalOf, commandBonus, armyGathered, isRouting, noteDeath } from './war';
 import { findPath, isWalkable } from './pathfind';
 import { canBuildAt, UPGRADE } from './castle';
 import { initUnit, touch, pushEvent, tileOf, queryNear } from './world';
@@ -64,6 +64,8 @@ export function killUnit(w: World, i: number, cause: string): void {
     const violent = cause === 'war' || cause === 'arrow' || cause === 'wolf' || cause === 'bear' || cause === 'wounds' || cause === 'smitten';
     pushFx(w, FX.DEATH, u.x[i], u.y[i], kdOf ? kdOf.color : 0, (violent ? 1 : 0) | (u.kind[i] >= KIND.SHEEP ? 2 : 0));
   }
+  // a death in battle counts against the kingdom in every war it is fighting
+  if ((cause === 'war' || cause === 'arrow') && u.kingdom[i] >= 0) noteDeath(u.kingdom[i]);
   releaseJob(w, i);
   u.alive[i] = 0;
   soldier[i] = 0;
@@ -545,6 +547,13 @@ function soldierDecide(w: World, i: number, kd: Kingdom): void {
   const u = w.units;
   if (w.pathBudget <= 0) {
     u.timer[i] = 0.2;
+    return;
+  }
+  // an army that lost its general runs for home and does not fight back until it has rallied
+  if (isRouting(w, kd.id)) {
+    const away = Math.hypot(kd.cx - u.x[i], kd.cy - u.y[i]);
+    if (away > 3) chase(w, i, kd.cx, kd.cy);
+    else u.timer[i] = 1;
     return;
   }
   const foes = enemiesOf(kd.id);
