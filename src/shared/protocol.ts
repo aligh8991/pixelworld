@@ -100,7 +100,7 @@ export interface SaveMeta {
 
 // The world laws the player can switch on and off: whether fire spreads, whether weather changes the land and the farms, whether disasters hurt people and animals,
 // whether rulers and taxes shape a kingdom's economy, whether kingdoms make alliances, nurse rivalries and rebel on their own,
-// and whether a kingdom's culture and faith matter.
+// and whether a kingdom's culture, faith and knowledge matter.
 export interface Laws {
   fire: boolean;
   weather: boolean;
@@ -112,8 +112,8 @@ export interface Laws {
 
 // tax: cycles a kingdom's tax level through your orders (low, normal, high) and back to leaving it to its ruler
 // war, peace, ally, unally and rebel act on the nearest other kingdom (see politics.ts), or, for rebel, split the kingdom itself
-// longer and shorter change how long a person may live (the lifespan gene)
-export type EditOp = 'heal' | 'feed' | 'older' | 'younger' | 'longer' | 'shorter' | 'smite' | 'rename' | 'gift' | 'tax' | 'war' | 'peace' | 'ally' | 'unally' | 'rebel';
+// longer and shorter change how long a person may live (the lifespan gene); teach gives a kingdom 30 points of knowledge
+export type EditOp = 'heal' | 'feed' | 'older' | 'younger' | 'longer' | 'shorter' | 'smite' | 'rename' | 'gift' | 'teach' | 'tax' | 'war' | 'peace' | 'ally' | 'unally' | 'rebel';
 
 // resource: paints a resource (see R in constants.ts: rock, iron, copper, gold or gems) on the land, or clears whatever lies there when res is 0
 export type Brush =

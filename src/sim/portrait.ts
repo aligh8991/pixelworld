@@ -2,10 +2,11 @@ import { KIND_NAMES, JOB, JOB_NAMES } from '../shared/constants';
 import { BX } from '../shared/buildings';
 import { builtCounts } from './industry';
 import { isSoldier } from './war';
+import { knowledgeLines } from './knowledge';
 import { CLAN_NAMES, personName, personTraits, clanOf, motherOf, fatherOf, childrenOf, herdAround, kingdomFaith, kingdomCulture, kingdomTongue, moodWord } from './culture';
 import type { World, Kingdom } from './world';
 
-// What the inspect window says about people, animals and kingdoms: names, clans, traits, moods, faith, family and what they carry.
+// What the inspect window says about people, animals and kingdoms: names, clans, traits, moods, faith, family, what they carry and what a kingdom knows.
 export function personTitle(w: World, i: number): string {
   return personName(w, i) + ' (' + KIND_NAMES[w.units.kind[i]] + ')';
 }
@@ -64,7 +65,7 @@ export function animalLines(w: World, i: number): string[] {
   return out;
 }
 
-// the lines about a kingdom's faith, culture, language and biggest clans
+// the lines about a kingdom's faith, culture, language, biggest clans, knowledge and books
 export function kingdomLines(w: World, kd: Kingdom): string[] {
   const out: string[] = [];
   const faith = kingdomFaith(w, kd.id);
@@ -80,6 +81,7 @@ export function kingdomLines(w: World, kd: Kingdom): string[] {
   }
   const top = Object.keys(counts).map((c) => [+c, counts[+c]]).sort((a, b) => b[1] - a[1]).slice(0, 3);
   if (top.length > 0) out.push('Clans: ' + top.map((t) => CLAN_NAMES[t[0]] + ' ' + t[1]).join(', '));
+  for (const l of knowledgeLines(w, kd)) out.push(l);
   return out;
 }
 

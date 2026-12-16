@@ -5,6 +5,7 @@ import { popularityBonus } from './bonus';
 import { lawsOf } from './laws';
 import { courtEffects } from './court';
 import { cultureEffects } from './culture';
+import { knowledgeEffects } from './knowledge';
 import type { World, Kingdom } from './world';
 
 // Economy buildings are 2x2 lots with a clear ring, like houses. Ids 9 to 19 (windmill to tavern).
@@ -258,8 +259,11 @@ export function updateIndustry(w: World): void {
     bonus += Math.min(TREASURE_CAP, (kd.gold || 0) * 0.25 + (kd.gems || 0) * 1.5);
     // taxes and the ruler's mark, when the rulers law is on
     if (lawsOf(w).rulers) bonus += courtEffects(w, kd);
-    // the kingdom's culture, when the culture law is on
-    if (lawsOf(w).culture) bonus += cultureEffects(w, kd);
+    // the kingdom's culture and what it knows, when the culture law is on
+    if (lawsOf(w).culture) {
+      bonus += cultureEffects(w, kd);
+      bonus += knowledgeEffects(w, kd, eff);
+    }
     popularityBonus[kd.id] = Math.min(25, bonus);
     relief[kd.id] = 0.075 * Math.min(2, built[BX.WELL]) * eff[BX.WELL];
   }
