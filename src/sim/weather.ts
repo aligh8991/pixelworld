@@ -1,6 +1,7 @@
 import { T, R, B, isForestLike } from '../shared/constants';
 import { touch } from './world';
 import type { World } from './world';
+import { lawsOf } from './laws';
 
 export const RAIN = 0;
 export const SNOW = 1;
@@ -149,6 +150,7 @@ function sample(w: World, c: Cloud, k: number, idx: number): void {
 }
 
 // Without weather this does nothing and never touches the random numbers, so worlds without it play out exactly as before.
+// With the weather law switched off the clouds still drift and are drawn, but they change nothing on the ground.
 export function updateWeather(w: World): void {
   const list = cloudsOf(w);
   if (list.length === 0) return;
@@ -160,6 +162,7 @@ export function updateWeather(w: World): void {
     c.y += c.vy;
     if (c.age >= c.life || c.x < -c.r || c.y < -c.r || c.x > n + c.r || c.y > n + c.r) list.splice(i, 1);
   }
+  if (!lawsOf(w).weather) return;
   if (w.tick % 5 === 0) {
     for (const c of list) {
       const k = intensity(c);

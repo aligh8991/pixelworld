@@ -4,10 +4,12 @@ import type { World } from './world';
 import { killUnit } from './units';
 import { wreck } from './rebuild';
 import { igniteArea } from './fire';
+import { lawsOf } from './laws';
 
 // Big disasters last a few seconds. A meteor falls for 8 ticks and then hits: it wrecks everything in its crater, turns the middle of it into lava,
 // kills what stands in it, hurts what is near it and sets fire to what can burn around it. An earthquake shakes an area for five seconds: buildings collapse,
-// trees fall, hills rise out of flat land and people are hurt. Disasters are not saved with the world.
+// trees fall, hills rise out of flat land and people are hurt. With the harm law switched off they leave people and animals alone.
+// Disasters are not saved with the world.
 export const METEOR = 0;
 export const QUAKE = 1;
 export const METEOR_FALL = 8;
@@ -73,15 +75,17 @@ function impact(w: World, e: Effect): void {
       touch(w, idx);
     }
   }
-  const u = w.units;
-  for (let i = 0; i < u.count; i++) {
-    if (u.alive[i] === 0 || u.kind[i] >= KIND.FISHBOAT) continue;
-    const d = Math.hypot(u.x[i] - e.x, u.y[i] - e.y);
-    if (d <= r * 1.2) {
-      killUnit(w, i, 'meteor');
-    } else if (d <= r * 2.2) {
-      u.hp[i] -= 40;
-      if (u.hp[i] <= 0) killUnit(w, i, 'meteor');
+  if (lawsOf(w).harm) {
+    const u = w.units;
+    for (let i = 0; i < u.count; i++) {
+      if (u.alive[i] === 0 || u.kind[i] >= KIND.FISHBOAT) continue;
+      const d = Math.hypot(u.x[i] - e.x, u.y[i] - e.y);
+      if (d <= r * 1.2) {
+        killUnit(w, i, 'meteor');
+      } else if (d <= r * 2.2) {
+        u.hp[i] -= 40;
+        if (u.hp[i] <= 0) killUnit(w, i, 'meteor');
+      }
     }
   }
   // what can burn around the crater catches fire
@@ -122,6 +126,7 @@ function shake(w: World, e: Effect): void {
       }
     }
   }
+  if (!lawsOf(w).harm) return;
   const u = w.units;
   for (let i = 0; i < u.count; i++) {
     if (u.alive[i] === 0 || u.kind[i] >= KIND.FISHBOAT) continue;

@@ -62,12 +62,14 @@ export interface UnitFrame {
   role: Uint8Array;
 }
 
+// unit is the id of the person or animal that was inspected, or -1 when it was a building or a tile
 export interface InspectInfo {
   title: string;
   lines: string[];
   x: number;
   y: number;
   kingdom: number;
+  unit: number;
 }
 
 export interface SaveData {
@@ -96,12 +98,22 @@ export interface SaveMeta {
   kingdoms: number;
 }
 
+// The world laws the player can switch on and off: whether fire spreads, whether weather changes the land and the farms, and whether disasters hurt people and animals.
+export interface Laws {
+  fire: boolean;
+  weather: boolean;
+  harm: boolean;
+}
+
+export type EditOp = 'heal' | 'feed' | 'older' | 'younger' | 'smite' | 'rename' | 'gift';
+
 export type Brush =
   | { kind: 'terrain'; terrain: number }
   | { kind: 'tree' }
   | { kind: 'spawn'; unit: number }
   | { kind: 'erase' }
   | { kind: 'wreck' }
+  | { kind: 'magnet'; phase: 'grab' | 'move' | 'drop' }
   | { kind: 'weather'; what: 'rain' | 'snow' | 'heat' | 'clear' }
   | { kind: 'disaster'; what: 'lightning' | 'fire' | 'extinguish' | 'meteor' | 'quake' };
 
@@ -111,6 +123,8 @@ export type ToWorker =
   | { type: 'speed'; value: number }
   | { type: 'apply'; brush: Brush; x: number; y: number; radius: number }
   | { type: 'inspect'; x: number; y: number; req: number }
+  | { type: 'edit'; op: EditOp; unit: number; kingdom: number; name?: string }
+  | { type: 'laws'; laws: Partial<Laws> }
   | { type: 'save'; slot: string };
 
 // clouds: six numbers per cloud: x, y, radius (tiles), thickness (0 to 1), an id and the kind (0 rain, 1 snow, 2 heat wave)

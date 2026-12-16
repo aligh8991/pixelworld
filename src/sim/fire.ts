@@ -5,10 +5,12 @@ import { killUnit } from './units';
 import { wreck } from './rebuild';
 import { cloudsOf, intensity, RAIN, SNOW, HEAT } from './weather';
 import type { Cloud } from './weather';
+import { lawsOf } from './laws';
 
 // Fire burns on trees and wooden buildings (fields, houses, palisades, shops). Stone walls, gates and the keep do not burn, and neither does bare ground.
 // A burning tile lights tiles up to two steps away, hurts anyone standing on it, and burns out: a tree is gone, a building is wrecked and its kingdom rebuilds it.
 // Rain and snow put fire out and keep it from spreading; a heat wave makes it spread faster. Fires are not saved with the world.
+// With the fire law switched off nothing catches fire and burning stops; with the harm law off fire does not hurt people and animals.
 interface Bolt {
   x: number;
   y: number;
@@ -67,7 +69,7 @@ function hotAt(list: Cloud[], x: number, y: number): boolean {
 }
 
 function light(w: World, st: FireState, idx: number, into: number[]): void {
-  if (st.left[idx] !== 0) return;
+  if (st.left[idx] !== 0 || !lawsOf(w).fire) return;
   st.left[idx] = burnSteps(w, idx);
   into.push(idx);
 }
@@ -114,6 +116,7 @@ export function lightning(w: World, x: number, y: number): void {
       if (fuelOf(w, idx) > 0 && (dx === 0 && dy === 0 ? true : w.rng.chance(0.8))) light(w, st, idx, st.active);
     }
   }
+  if (!lawsOf(w).harm) return;
   const u = w.units;
   queryNear(w, x, y, 1.4, (j: number) => {
     if (u.alive[j] === 0 || u.kind[j] >= KIND.FISHBOAT) return;
@@ -143,6 +146,14 @@ export function updateFire(w: World): void {
     for (const b of st.bolts) b.age++;
     st.bolts = st.bolts.filter((b) => b.age < BOLT_LIFE);
   }
+  if (!lawsOf(w).fire) {
+    // with the fire law off every fire goes out
+    if (st && st.active.length > 0) {
+      for (const idx of st.active) st.left[idx] = 0;
+      st.active.length = 0;
+    }
+    return;
+  }
   if (w.tick % 5 !== 0) return;
   const n = w.size;
   if (hasHeat) {
@@ -164,6 +175,7 @@ export function updateFire(w: World): void {
   }
   const fire = stateOf(w, false);
   if (!fire || fire.active.length === 0) return;
+  const harm = lawsOf(w).harm;
   const u = w.units;
   const a = fire.active;
   const born: number[] = [];
@@ -179,11 +191,13 @@ export function updateFire(w: World): void {
       continue;
     }
     // everyone standing in the flames is hurt
-    queryNear(w, x + 0.5, y + 0.5, 0.9, (j: number) => {
-      if (u.alive[j] === 0 || u.kind[j] >= KIND.FISHBOAT) return;
-      u.hp[j] -= 8;
-      if (u.hp[j] <= 0) killUnit(w, j, 'fire');
-    });
+    if (harm) {
+      queryNear(w, x + 0.5, y + 0.5, 0.9, (j: number) => {
+        if (u.alive[j] === 0 || u.kind[j] >= KIND.FISHBOAT) return;
+        u.hp[j] -= 8;
+        if (u.hp[j] <= 0) killUnit(w, j, 'fire');
+      });
+    }
     const hot = hotAt(clouds, x + 0.5, y + 0.5) ? 1.8 : 1;
     for (let dy = -2; dy <= 2; dy++) {
       for (let dx = -2; dx <= 2; dx++) {
