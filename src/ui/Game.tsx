@@ -74,12 +74,13 @@ const LAW_LIST: { key: keyof Laws; label: string; hint: string }[] = [
   { key: 'harm', label: 'Disasters hurt people', hint: 'When off, lightning, fire, meteors and earthquakes leave people and animals unharmed.' },
   { key: 'rulers', label: 'Rulers and taxes matter', hint: 'When off, a ruler\'s trait and the tax level change nothing, and kingdoms play as they did before rulers existed.' },
   { key: 'politics', label: 'Diplomacy and rebellions', hint: 'When off, kingdoms do not form alliances, nurse rivalries or rebel on their own. Your war, peace, alliance and rebellion buttons still work.' },
+  { key: 'culture', label: 'Faith and culture matter', hint: 'When off, a kingdom\'s culture gives no bonus and faith does not change how kingdoms feel about each other. Names, clans, families and faiths still show.' },
 ];
-const LAW_KEYS: (keyof Laws)[] = ['fire', 'weather', 'harm', 'rulers', 'politics'];
+const LAW_KEYS: (keyof Laws)[] = ['fire', 'weather', 'harm', 'rulers', 'politics', 'culture'];
 const LAWS_KEY = 'pixelworld.laws';
 
 function loadLaws(): Laws {
-  const laws: Laws = { fire: true, weather: true, harm: true, rulers: true, politics: true };
+  const laws: Laws = { fire: true, weather: true, harm: true, rulers: true, politics: true, culture: true };
   try {
     const raw = window.localStorage.getItem(LAWS_KEY);
     if (raw) {
