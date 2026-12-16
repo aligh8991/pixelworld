@@ -3,7 +3,7 @@ import { BX } from '../shared/buildings';
 import { touch } from './world';
 import type { World, Kingdom } from './world';
 
-// A destroyed wall, gate or keep is queued for the builders again, at half price, after a wait.
+// A destroyed wall, gate, keep, barracks or tower is queued for the builders again, at half price, after a wait.
 // Every other building is given up and its kingdom plans a new one elsewhere when it needs one.
 const WAIT_SEC = 60;
 const WALL_WAIT_SEC = 30;
@@ -33,7 +33,7 @@ export function rebuildReady(w: World, kd: Kingdom, planIdx: number): boolean {
   return t === undefined || w.tick >= t;
 }
 
-// the gate and walls that were knocked down go to the front of the building queue
+// the gate, walls, barracks and towers that were knocked down go to the front of the building queue
 export function rebuildFirst(w: World, kd: Kingdom, planIdx: number): number {
   fresh(w);
   return wrecked.has(planKey(kd, planIdx)) ? -4000 : 0;
@@ -43,9 +43,14 @@ function isWallTile(b: number): boolean {
   return b === B.PALISADE || b === B.WALL || b === B.GATE;
 }
 
-// walls, gates and the keep are rebuilt on the same spot; every other building is given up and the kingdom plans a new one elsewhere
+// the buildings an army needs: a kingdom whose barracks or towers fall to a raid builds them again, or it could never raise soldiers or shoot arrows again
+function isMilitary(b: number): boolean {
+  return b === BX.BARRACKS || b === BX.WATCHTOWER || b === BX.ARCHERTOWER;
+}
+
+// walls, gates, the keep and the military buildings are rebuilt on the same spot; every other building is given up and the kingdom plans a new one elsewhere
 function rebuiltInPlace(b: number): boolean {
-  return isWallTile(b) || b === B.KEEP;
+  return isWallTile(b) || b === B.KEEP || isMilitary(b);
 }
 
 // Destroys the building on one tile (a whole 2x2 lot counts as one building). Returns how many tiles were cleared.
