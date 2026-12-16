@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { T, R, KIND_NAMES, TERRAIN_NAMES, TILE, KINGDOM_COLORS } from '../shared/constants';
 import type { TerrainStyle } from '../shared/constants';
-import type { Brush, EditOp, FromWorker, GameEvent, InspectInfo, Laws, SaveData, Stats } from '../shared/protocol';
+import type { Brush, EditOp, FromWorker, GameEvent, GenOptions, InspectInfo, Laws, SaveData, Stats } from '../shared/protocol';
 import { GameRenderer } from '../render/GameRenderer';
 import { setFireData } from '../render/weatherFx';
 import { setWindTuning } from '../render/windTuning';
@@ -12,11 +12,11 @@ import { resolutionCap, saveSettings } from '../save/settings';
 import type { Settings, TimeMode } from '../save/settings';
 import { terrainIcon, treeIcon, unitIcon, smiteIcon, wreckIcon, handIcon, menuIcon, pauseIcon, playIcon, sunIcon, moonIcon, autoIcon } from './icons';
 import { rainIcon, snowIcon, heatIcon, clearSkyIcon, lightningIcon, fireIcon, putOutIcon, meteorIcon, quakeIcon } from './weatherIcons';
-import { magnetIcon, editIcon, lawsIcon, boulderIcon, clearResourceIcon } from './influenceIcons';
+import { magnetIcon, editIcon, lawsIcon, boulderIcon, clearResourceIcon, raiseIcon, smoothIcon, islandIcon } from './influenceIcons';
 import { KingdomList, HistoryLog, SettingsPanel } from './Panels';
 import { Section } from './kit';
 
-export type StartConfig = { mode: 'new'; seed: number; size: number; style: TerrainStyle } | { mode: 'load'; data: SaveData };
+export type StartConfig = { mode: 'new'; seed: number; size: number; style: TerrainStyle; options?: GenOptions } | { mode: 'load'; data: SaveData };
 
 interface Tool {
   id: string;
@@ -35,6 +35,11 @@ function buildTools(): Record<Cat, Tool[]> {
     brush: { kind: 'terrain', terrain: t } as Brush,
   }));
   terrain.push({ id: 'tree', label: 'Tree', icon: treeIcon(), brush: { kind: 'tree' } });
+  // the map tools: raise or lower the ground a step, smooth out odd patches, stamp an island into the sea
+  terrain.push({ id: 'm-raise', label: 'Raise', icon: raiseIcon(true), brush: { kind: 'map', op: 'raise' } });
+  terrain.push({ id: 'm-lower', label: 'Lower', icon: raiseIcon(false), brush: { kind: 'map', op: 'lower' } });
+  terrain.push({ id: 'm-smooth', label: 'Smooth', icon: smoothIcon(), brush: { kind: 'map', op: 'smooth' } });
+  terrain.push({ id: 'm-island', label: 'Island', icon: islandIcon(), brush: { kind: 'map', op: 'island' } });
   // ores and stone are painted on the land like trees; the last tool clears whatever lies on the ground
   terrain.push({ id: 'r-rock', label: 'Stone', icon: boulderIcon('#8f8c9a', '#b4b1c0', '#615e6e'), brush: { kind: 'resource', res: R.ROCK } });
   terrain.push({ id: 'r-iron', label: 'Iron ore', icon: boulderIcon('#7a8aa8', '#aab8d0', '#4a5878'), brush: { kind: 'resource', res: R.IRON } });
@@ -227,7 +232,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     rend.current = r;
     r.init(host.current as HTMLElement, resolutionCap(settings.quality)).then(() => {
       if (dead) return;
-      if (start.mode === 'new') client.post({ type: 'init', seed: start.seed, size: start.size, style: start.style });
+      if (start.mode === 'new') client.post({ type: 'init', seed: start.seed, size: start.size, style: start.style, options: start.options });
       else client.post({ type: 'load', data: start.data });
     });
     return () => {
