@@ -3,6 +3,7 @@ import { T, KIND_NAMES, TERRAIN_NAMES, TILE, KINGDOM_COLORS } from '../shared/co
 import type { TerrainStyle } from '../shared/constants';
 import type { Brush, FromWorker, GameEvent, InspectInfo, SaveData, Stats } from '../shared/protocol';
 import { GameRenderer } from '../render/GameRenderer';
+import { setFireData } from '../render/weatherFx';
 import { setWindTuning } from '../render/windTuning';
 import { periodOf } from '../render/sky';
 import { SimClient } from './SimClient';
@@ -10,7 +11,7 @@ import { putSave } from '../save/storage';
 import { resolutionCap, saveSettings } from '../save/settings';
 import type { Settings, TimeMode } from '../save/settings';
 import { terrainIcon, treeIcon, unitIcon, smiteIcon, wreckIcon, handIcon, menuIcon, pauseIcon, playIcon, sunIcon, moonIcon, autoIcon, lockIcon } from './icons';
-import { rainIcon, snowIcon, heatIcon, clearSkyIcon } from './weatherIcons';
+import { rainIcon, snowIcon, heatIcon, clearSkyIcon, lightningIcon, fireIcon, putOutIcon } from './weatherIcons';
 import { KingdomList, HistoryLog, SettingsPanel } from './Panels';
 import { Section } from './kit';
 
@@ -23,7 +24,7 @@ interface Tool {
   brush: Brush | null;
 }
 
-type Cat = 'god' | 'terrain' | 'life' | 'weather';
+type Cat = 'god' | 'terrain' | 'life' | 'weather' | 'disasters';
 
 function buildTools(): Record<Cat, Tool[]> {
   const terrain: Tool[] = [T.DEEP, T.OCEAN, T.SAND, T.GRASS, T.FOREST, T.HILLS, T.MOUNTAIN, T.SNOW, T.SWAMP, T.LAVA, T.DESERT, T.SAVANNA, T.JUNGLE, T.TAIGA, T.TUNDRA, T.AUTUMN].map((t) => ({
@@ -42,7 +43,12 @@ function buildTools(): Record<Cat, Tool[]> {
     { id: 'heat', label: 'Heat', icon: heatIcon(), brush: { kind: 'weather', what: 'heat' } },
     { id: 'clear', label: 'Clear sky', icon: clearSkyIcon(), brush: { kind: 'weather', what: 'clear' } },
   ];
-  return { god: [{ id: 'inspect', label: 'Inspect', icon: handIcon(), brush: null }], terrain, life, weather };
+  const disasters: Tool[] = [
+    { id: 'lightning', label: 'Lightning', icon: lightningIcon(), brush: { kind: 'disaster', what: 'lightning' } },
+    { id: 'fire', label: 'Fire', icon: fireIcon(), brush: { kind: 'disaster', what: 'fire' } },
+    { id: 'putout', label: 'Put out', icon: putOutIcon(), brush: { kind: 'disaster', what: 'extinguish' } },
+  ];
+  return { god: [{ id: 'inspect', label: 'Inspect', icon: handIcon(), brush: null }], terrain, life, weather, disasters };
 }
 
 // the game speeds you can step through; pause is its own button
@@ -51,7 +57,7 @@ const BRUSH_SIZES = [1, 2, 4];
 const BRUSH_DOT = [8, 16, 28];
 const BRUSH_NAME = ['Small', 'Medium', 'Large'];
 const TOAST_KINDS = ['found', 'fall', 'starve', 'stage', 'predator', 'war', 'peace'];
-const CAT_LABEL: Record<Cat, string> = { god: 'God', terrain: 'Terrain', life: 'Life', weather: 'Weather' };
+const CAT_LABEL: Record<Cat, string> = { god: 'God', terrain: 'Terrain', life: 'Life', weather: 'Weather', disasters: 'Disasters' };
 // the realms list has its own button on the dock, so it is not one of the menu's tabs
 const MENU_TABS = ['main', 'history', 'save', 'settings'];
 const MENU_LABEL: Record<string, string> = { main: 'Menu', kingdoms: 'Realms', history: 'History', save: 'Save', settings: 'Settings' };
@@ -133,6 +139,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
         r.applyPatches(m.patches, m.kmeta);
         r.applyFrame(m.units);
         r.setClouds(m.clouds);
+        setFireData(m.fires, m.bolts);
         setYear(m.year);
         if (m.stats) {
           statsRef.current = m.stats;
@@ -175,6 +182,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
       dead = true;
       client.destroy();
       r.destroy();
+      setFireData(new Int32Array(0), new Float32Array(0));
       sim.current = null;
       rend.current = null;
     };
@@ -409,10 +417,10 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
 
       <div className="dock px-panel">
         <div className="tabs-row">
-          {(['god', 'terrain', 'life', 'weather'] as Cat[]).map((c) => (
+          {(['god', 'terrain', 'life', 'weather', 'disasters'] as Cat[]).map((c) => (
             <button key={c} className={'px-btn' + (cat === c ? ' on' : '')} onClick={() => pick(c, tools[c][0].id)}>{CAT_LABEL[c]}</button>
           ))}
-          {['Disasters', 'Influence'].map((n) => (
+          {['Influence'].map((n) => (
             <button key={n} className="px-btn locked" disabled>
               <img className="ico sm" src={lockIcon()} alt="" />
               {n}

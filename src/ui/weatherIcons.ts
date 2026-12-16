@@ -1,4 +1,4 @@
-// Small pixel icons for the weather tools, drawn on a 16 by 16 canvas.
+// Small pixel icons for the weather and disaster tools, drawn on a 16 by 16 canvas.
 function icon(draw: (ctx: CanvasRenderingContext2D) => void): string {
   const c = document.createElement('canvas');
   c.width = 16;
@@ -67,5 +67,54 @@ export function clearSkyIcon(): string {
     ctx.fillRect(4, 6, 8, 4);
     ctx.fillStyle = '#e8a52a';
     ctx.fillRect(6, 9, 4, 1);
+  });
+}
+
+export function lightningIcon(): string {
+  return icon((ctx) => {
+    cloud(ctx, 2, '#8b94ad', '#586078');
+    ctx.fillStyle = '#ffe14a';
+    ctx.fillRect(8, 7, 3, 2);
+    ctx.fillRect(6, 9, 4, 2);
+    ctx.fillRect(7, 11, 3, 2);
+    ctx.fillRect(5, 13, 3, 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(8, 7, 1, 2);
+    ctx.fillRect(7, 9, 1, 2);
+  });
+}
+
+export function fireIcon(): string {
+  return icon((ctx) => {
+    ctx.fillStyle = '#d83a22';
+    ctx.fillRect(7, 1, 2, 2);
+    ctx.fillRect(6, 3, 4, 3);
+    ctx.fillRect(4, 6, 8, 4);
+    ctx.fillRect(3, 9, 10, 4);
+    ctx.fillRect(4, 13, 8, 2);
+    ctx.fillStyle = '#ff8c2a';
+    ctx.fillRect(7, 5, 2, 2);
+    ctx.fillRect(5, 8, 6, 4);
+    ctx.fillRect(5, 12, 6, 2);
+    ctx.fillStyle = '#ffe27a';
+    ctx.fillRect(7, 10, 2, 3);
+    ctx.fillRect(6, 12, 4, 2);
+  });
+}
+
+export function putOutIcon(): string {
+  return icon((ctx) => {
+    ctx.fillStyle = '#2a6fd0';
+    ctx.fillRect(7, 1, 2, 2);
+    ctx.fillRect(6, 3, 4, 3);
+    ctx.fillRect(4, 6, 8, 3);
+    ctx.fillRect(3, 9, 10, 4);
+    ctx.fillRect(4, 13, 8, 2);
+    ctx.fillStyle = '#5aa0ff';
+    ctx.fillRect(7, 4, 2, 2);
+    ctx.fillRect(5, 7, 6, 3);
+    ctx.fillRect(4, 10, 8, 3);
+    ctx.fillStyle = '#d6ebff';
+    ctx.fillRect(5, 9, 2, 3);
   });
 }

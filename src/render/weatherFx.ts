@@ -1,4 +1,4 @@
-import { Container, Sprite, Texture } from 'pixi.js';
+import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { TILE } from '../shared/constants';
 import { hash2 } from './art/color';
 
@@ -13,6 +13,17 @@ const FALL = 26;
 const LAND = 0.88;
 // how far a falling drop leans toward the way the clouds drift
 const SLANT = 5;
+// how long a lightning bolt is drawn, in ticks (see BOLT_LIFE in sim/fire.ts)
+const BOLT_FRAMES = 8;
+
+// the burning tiles (x, y pairs) and lightning bolts (x, y, age triples) of the latest frame
+let fireData = new Int32Array(0);
+let boltData = new Float32Array(0);
+
+export function setFireData(fires: Int32Array, bolts: Float32Array): void {
+  fireData = fires;
+  boltData = bolts;
+}
 
 // the sizes and seeds of the cloud puffs: small ones for the edges of a cloud, big ones for its middle
 const PUFFS: number[][] = [
@@ -118,13 +129,41 @@ function sunTexture(): Texture {
   });
 }
 
+// One frame of a flame, three of them swaying one way and the other: a red outline, an orange body and a yellow core, narrow at the tip.
+function flameTexture(frame: number): Texture {
+  return canvasTexture(12, 16, (ctx) => {
+    const lean = [-1, 0, 1][frame];
+    for (let y = 0; y < 16; y++) {
+      const t = y / 15;
+      const hw = Math.max(1, Math.round(0.5 + t * 5));
+      const sway = Math.round(lean * (1 - t) * 2);
+      ctx.fillStyle = '#d83a22';
+      ctx.fillRect(6 - hw + sway, y, hw * 2, 1);
+      if (y >= 4) {
+        const h2 = Math.max(1, hw - 1);
+        ctx.fillStyle = '#ff8c2a';
+        ctx.fillRect(6 - h2 + sway, y, h2 * 2, 1);
+      }
+      if (y >= 8) {
+        const h3 = Math.max(1, hw - 2);
+        ctx.fillStyle = '#ffe27a';
+        ctx.fillRect(6 - h3 + sway, y, h3 * 2, 1);
+      }
+    }
+  });
+}
+
 // Weather made of several separate small clouds with sky between them, each a pixel-art puff with smaller puffs at its sides and a soft shadow under it.
 // Rain falls from each cloud as slanted drops that splash where they land, snow as drifting flakes.
 // A heat wave has no cloud: a glowing patch of ground, a sun above it and shimmer rising from the ground.
+// Fire and lightning are drawn here too: swaying flames with a warm glow, and a flash and a jagged bolt for every lightning strike.
 export class WeatherFx {
+  private root: Container;
   private puffTex: Texture[];
+  private flameTex: Texture[];
   private shadowTex: Texture;
   private glowTex: Texture;
+  private emberTex: Texture;
   private sunTex: Texture;
   private dropTex: Texture;
   private flakeTex: Texture;
@@ -136,15 +175,21 @@ export class WeatherFx {
   private splashLayer = new Container();
   private backLayer = new Container();
   private frontLayer = new Container();
+  private fireLayer = new Container();
+  private boltGfx = new Graphics();
   private glows: Sprite[] = [];
   private shadows: Sprite[] = [];
   private backs: Sprite[] = [];
   private fronts: Sprite[] = [];
   private drops: Sprite[] = [];
   private splashes: Sprite[] = [];
+  private flames: Sprite[] = [];
+  private embers: Sprite[] = [];
 
   constructor(layer: Container) {
+    this.root = layer;
     this.puffTex = PUFFS.map((p) => puffTexture(p[0], p[1], p[2]));
+    this.flameTex = [0, 1, 2].map((f) => flameTexture(f));
     this.shadowTex = canvasTexture(64, 32, (ctx) => {
       const g = ctx.createRadialGradient(32, 16, 0, 32, 16, 32);
       g.addColorStop(0, 'rgba(20,28,50,0.9)');
@@ -166,6 +211,13 @@ export class WeatherFx {
       ctx.scale(1, 0.5);
       ctx.fillRect(0, 0, 64, 64);
       ctx.restore();
+    });
+    this.emberTex = canvasTexture(32, 32, (ctx) => {
+      const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+      g.addColorStop(0, 'rgba(255,170,60,0.7)');
+      g.addColorStop(1, 'rgba(255,100,20,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 32, 32);
     });
     this.sunTex = sunTexture();
     this.dropTex = canvasTexture(1, 5, (ctx) => {
@@ -189,14 +241,16 @@ export class WeatherFx {
       ctx.fillRect(6, 1, 1, 1);
       ctx.fillRect(2, 2, 3, 1);
     });
-    // the glow of a heat wave adds its light to the ground under it
+    // the glow of a heat wave and of flames adds its light to the ground under it
     this.glowLayer.blendMode = 'add';
     layer.addChild(this.glowLayer);
     layer.addChild(this.shadowLayer);
     layer.addChild(this.splashLayer);
+    layer.addChild(this.fireLayer);
     layer.addChild(this.dropLayer);
     layer.addChild(this.backLayer);
     layer.addChild(this.frontLayer);
+    layer.addChild(this.boltGfx);
   }
 
   private take(pool: Sprite[], layer: Container, i: number, anchorY: number): Sprite {
@@ -210,6 +264,55 @@ export class WeatherFx {
     s.visible = true;
     s.tint = 0xffffff;
     return s;
+  }
+
+  // flames on every burning tile, with a warm glow under each one
+  private updateFire(now: number, cap: number): void {
+    const n = Math.min(Math.floor(fireData.length / 2), cap);
+    for (let i = 0; i < n; i++) {
+      const x = fireData[i * 2];
+      const y = fireData[i * 2 + 1];
+      const h = hash2(x * 5 + 3, y * 7 + 1) >>> 0;
+      const f = this.take(this.flames, this.fireLayer, i, 1);
+      f.texture = this.flameTex[(Math.floor(now / 130) + (h & 3)) % 3];
+      f.position.set(x * TILE + 4 + (h & 7), y * TILE + 15);
+      f.alpha = 0.95;
+      const e = this.take(this.embers, this.glowLayer, i, 0.5);
+      e.texture = this.emberTex;
+      e.position.set(x * TILE + 8, y * TILE + 9);
+      e.scale.set(1.1 + 0.2 * Math.sin(now / 160 + h));
+      e.alpha = 0.5;
+    }
+    for (let i = n; i < this.flames.length; i++) this.flames[i].visible = false;
+    for (let i = n; i < this.embers.length; i++) this.embers[i].visible = false;
+  }
+
+  // a flash on the ground and a jagged bolt falling from the sky, fading over a few frames
+  private updateBolts(): void {
+    const g = this.boltGfx;
+    g.clear();
+    for (let i = 0; i + 2 < boltData.length; i += 3) {
+      const bx = boltData[i] * TILE;
+      const by = boltData[i + 1] * TILE;
+      const fade = Math.max(0, 1 - boltData[i + 2] / BOLT_FRAMES);
+      if (fade <= 0) continue;
+      const top = by - 150;
+      const segs = 9;
+      const pts: number[] = [];
+      for (let s = 0; s <= segs; s++) {
+        const jag = s === 0 || s === segs ? 0 : (((hash2(Math.floor(boltData[i] * 7) + s, Math.floor(boltData[i + 1] * 7) + s * 3) >>> 0) & 15) - 7.5) * 1.6;
+        pts.push(bx + jag, top + ((by - top) * s) / segs);
+      }
+      g.circle(bx, by, 44).fill({ color: 0xfff6c8, alpha: 0.3 * fade });
+      const widths = [6, 2];
+      const colors = [0xfff0a0, 0xffffff];
+      const alphas = [0.5, 1];
+      for (let p = 0; p < 2; p++) {
+        g.moveTo(pts[0], pts[1]);
+        for (let k = 2; k < pts.length; k += 2) g.lineTo(pts[k], pts[k + 1]);
+        g.stroke({ width: widths[p], color: colors[p], alpha: alphas[p] * fade });
+      }
+    }
   }
 
   update(c: Float32Array, now: number, maxDrops: number): void {
@@ -362,5 +465,10 @@ export class WeatherFx {
     for (let i = ss; i < this.shadows.length; i++) this.shadows[i].visible = false;
     for (let i = ds; i < this.drops.length; i++) this.drops[i].visible = false;
     for (let i = ps; i < this.splashes.length; i++) this.splashes[i].visible = false;
+
+    this.updateFire(now, Math.max(100, maxDrops));
+    this.updateBolts();
+    // the map hides this layer when there are no clouds; fire and lightning need it shown
+    if (fireData.length > 0 || boltData.length > 0) this.root.visible = true;
   }
 }
