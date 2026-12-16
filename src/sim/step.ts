@@ -1,10 +1,12 @@
 import { T, R, B, DT, KIND_NAMES, TERRAIN_NAMES, BUILDING_NAMES, JOB_NAMES, RES_NAMES, KIND, ST, isForestLike } from '../shared/constants';
+import { FX } from '../shared/fx';
 import { updateUnit, spawnUnit, killUnit, releaseJob } from './units';
 import { foundingScan, updateKingdoms } from './kingdom';
 import { updatePorts, updateBoat } from './ports';
 import { updateIndustry } from './industry';
 import { updateWar, isSoldier } from './war';
 import { wreck } from './rebuild';
+import { pushFx } from './fx';
 import { updateWeather, summonWeather, clearWeather, WEATHER_KIND } from './weather';
 import { updateFire, igniteArea, extinguishArea, lightning } from './fire';
 import { updateDisasters, summonMeteor, summonQuake } from './disaster';
@@ -225,7 +227,9 @@ export function applyBrush(w: World, brush: Brush, x: number, y: number, radius:
     const r2 = Math.ceil(radius + 0.5);
     for (let ty = Math.max(0, cy - r2); ty <= Math.min(n - 1, cy + r2); ty++) {
       for (let tx = Math.max(0, cx - r2); tx <= Math.min(n - 1, cx + r2); tx++) {
-        if ((tx + 0.5 - x) * (tx + 0.5 - x) + (ty + 0.5 - y) * (ty + 0.5 - y) <= (radius + 0.5) * (radius + 0.5)) wreck(w, tx, ty);
+        if ((tx + 0.5 - x) * (tx + 0.5 - x) + (ty + 0.5 - y) * (ty + 0.5 - y) <= (radius + 0.5) * (radius + 0.5)) {
+          if (wreck(w, tx, ty) > 0) pushFx(w, FX.COLLAPSE, tx + 0.5, ty + 0.5, 0, 0);
+        }
       }
     }
     return;

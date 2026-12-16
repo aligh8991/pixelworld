@@ -3,6 +3,7 @@ import { TILE, KINGDOM_COLORS } from '../shared/constants';
 import type { TerrainStyle } from '../shared/constants';
 import type { Brush, EditOp, FromWorker, GameEvent, GenOptions, InspectInfo, Laws, SaveData, Stats } from '../shared/protocol';
 import { GameRenderer } from '../render/GameRenderer';
+import { CombatFx } from '../render/combatFx';
 import { setFireData } from '../render/weatherFx';
 import { setWindTuning } from '../render/windTuning';
 import { periodOf } from '../render/sky';
@@ -36,6 +37,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   const host = useRef<HTMLDivElement>(null);
   const labelBox = useRef<HTMLDivElement>(null);
   const rend = useRef<GameRenderer | null>(null);
+  const combat = useRef<CombatFx | null>(null);
   const sim = useRef<SimClient | null>(null);
   const statsRef = useRef<Stats | null>(null);
   const quitAfterSave = useRef(false);
@@ -101,6 +103,8 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     const handle = (m: FromWorker) => {
       if (m.type === 'ready') {
         r.setTiles(m.tiles, m.kmeta);
+        // the fight and collapse effects join the map once it exists
+        if (!combat.current) combat.current = new CombatFx(r);
         post({ type: 'speed', value: 1 });
         post({ type: 'laws', laws: lawsRef.current });
         setReady(true);
@@ -109,6 +113,10 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
         r.applyFrame(m.units);
         r.setClouds(m.clouds);
         setFireData(m.fires, m.bolts, m.effects);
+        if (combat.current) {
+          combat.current.setUnits(m.units);
+          combat.current.addEvents(m.fx);
+        }
         setYear(m.year);
         if (m.stats) {
           statsRef.current = m.stats;
@@ -150,6 +158,10 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     return () => {
       dead = true;
       client.destroy();
+      if (combat.current) {
+        combat.current.destroy();
+        combat.current = null;
+      }
       r.destroy();
       setFireData(new Int32Array(0), new Float32Array(0), new Float32Array(0));
       sim.current = null;
