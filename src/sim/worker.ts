@@ -8,6 +8,7 @@ import { stageOf, roleOf, ROLE } from '../shared/look';
 import { isSoldier } from './war';
 import { shopRole } from './units';
 import { cloudsOf, intensity } from './weather';
+import { fireTiles, boltList } from './fire';
 import type { ToWorker, FromWorker, UnitFrame, TileArrays, SaveMeta } from '../shared/protocol';
 
 const ctx: any = self;
@@ -122,9 +123,11 @@ function sendFrame(w: World): void {
   forceFrame = false;
   const km = kmeta(w);
   const clouds = buildClouds(w);
+  const fires = Int32Array.from(fireTiles(w));
+  const bolts = Float32Array.from(boltList(w));
   post(
-    { type: 'frame', tick: w.tick, year: yearOf(w), units: uf, patches, kmeta: km, clouds, events, stats },
-    [uf.id.buffer, uf.x.buffer, uf.y.buffer, uf.kind.buffer, uf.kingdom.buffer, uf.bubble.buffer, uf.flags.buffer, uf.sex.buffer, uf.look.buffer, uf.stage.buffer, uf.role.buffer, patches.buffer, km.buffer, clouds.buffer],
+    { type: 'frame', tick: w.tick, year: yearOf(w), units: uf, patches, kmeta: km, clouds, fires, bolts, events, stats },
+    [uf.id.buffer, uf.x.buffer, uf.y.buffer, uf.kind.buffer, uf.kingdom.buffer, uf.bubble.buffer, uf.flags.buffer, uf.sex.buffer, uf.look.buffer, uf.stage.buffer, uf.role.buffer, patches.buffer, km.buffer, clouds.buffer, fires.buffer, bolts.buffer],
   );
 }
 
