@@ -5,7 +5,8 @@ import { serializeWorld, deserializeWorld } from './serialize';
 import { yearOf } from './world';
 import { TICK_MS, ST, JOB } from '../shared/constants';
 import { stageOf, roleOf, ROLE } from '../shared/look';
-import { isSoldier, generalOf } from './war';
+import { isSoldier, generalOf, makePeace, cancelPlot } from './war';
+import { buildWarView } from './warView';
 import { shopRole } from './units';
 import { cloudsOf, intensity } from './weather';
 import { fireTiles, boltList } from './fire';
@@ -140,6 +141,12 @@ function sendFrame(w: World): void {
   w.events = [];
   metaCount++;
   const stats = metaCount % 10 === 1 || forceFrame ? buildStats(w) : null;
+  // the wars and plots for the Wars page travel with the stats
+  if (stats) {
+    const view = buildWarView(w);
+    stats.wars = view.wars;
+    stats.plots = view.plots;
+  }
   forceFrame = false;
   const km = kmeta(w);
   const clouds = buildClouds(w);
@@ -189,6 +196,11 @@ ctx.onmessage = (e: MessageEvent) => {
     forceFrame = true;
   } else if (world && m.type === 'edit') {
     applyEdit(world, m);
+    forceFrame = true;
+  } else if (world && m.type === 'warop') {
+    // from the Wars page: end a war, or stop a plot before it becomes one
+    if (m.op === 'peace') makePeace(world, m.a, m.b);
+    else cancelPlot(world, m.a, m.b);
     forceFrame = true;
   } else if (world && m.type === 'laws') {
     setLaws(world, m.laws);

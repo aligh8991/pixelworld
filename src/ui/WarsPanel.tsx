@@ -1,0 +1,120 @@
+import type { KingdomInfo, PlotView, Stats, WarView } from '../shared/protocol';
+import { KINGDOM_COLORS } from '../shared/constants';
+import { PixelIcon } from './pixelIcons';
+
+// The Wars page. Every war going on is a card with the two kingdoms on either side of crossed swords, and under each the dead and the soldiers left;
+// the clock shows how long the war has lasted. Every war being plotted is a card with a dagger and a bar that fills until the war is declared.
+// Tapping a kingdom flies you to it. A white flag ends a war and a cross stops a plot.
+export interface WarsPanelProps {
+  stats: Stats | null;
+  onJump: (x: number, y: number) => void;
+  onOp: (op: 'peace' | 'stopplot', a: number, b: number) => void;
+}
+
+function find(list: KingdomInfo[], id: number): KingdomInfo | null {
+  for (const k of list) if (k.id === id) return k;
+  return null;
+}
+
+function colorOf(k: KingdomInfo | null): string {
+  return k ? KINGDOM_COLORS[k.color % KINGDOM_COLORS.length] : '#888888';
+}
+
+function clock(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return m + ':' + (s < 10 ? '0' : '') + s;
+}
+
+const card: React.CSSProperties = { padding: 8, marginBottom: 8, display: 'flex', flexDirection: 'column', gap: 6 };
+const row: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 };
+const side: React.CSSProperties = { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4, textAlign: 'left', background: 'none', border: 'none', color: 'inherit', font: 'inherit', padding: 2, cursor: 'pointer' };
+const stat: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 };
+const nameStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, fontWeight: 'bold', fontSize: 13, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' };
+
+function Side(p: { k: KingdomInfo | null; dead: number; army: number; right?: boolean; onJump: (x: number, y: number) => void }) {
+  const k = p.k;
+  return (
+    <button style={{ ...side, alignItems: p.right ? 'flex-end' : 'flex-start' }} onClick={() => { if (k) p.onJump(k.x, k.y); }}>
+      <span style={nameStyle}>
+        <PixelIcon name="banner" size={12} color={colorOf(k)} />
+        {k ? k.name : '?'}
+      </span>
+      <span style={stat}>
+        <PixelIcon name="skull" size={12} />
+        {p.dead}
+        <PixelIcon name="shield" size={12} />
+        {p.army}
+      </span>
+    </button>
+  );
+}
+
+function WarCard(p: { war: WarView; list: KingdomInfo[]; onJump: WarsPanelProps['onJump']; onOp: WarsPanelProps['onOp'] }) {
+  const w = p.war;
+  return (
+    <div className="px-panel" style={card}>
+      <div style={row}>
+        <Side k={find(p.list, w.a)} dead={w.deadA} army={w.armyA} onJump={p.onJump} />
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+          <PixelIcon name="swords" size={28} />
+          <span style={stat}>
+            <PixelIcon name="clock" size={12} />
+            {clock(w.seconds)}
+          </span>
+        </div>
+        <Side k={find(p.list, w.b)} dead={w.deadB} army={w.armyB} right onJump={p.onJump} />
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'center' }}>
+        <button className="px-btn sq" aria-label="End the war" onClick={() => p.onOp('peace', w.a, w.b)}>
+          <PixelIcon name="banner" size={14} color="#ffffff" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PlotCard(p: { plot: PlotView; list: KingdomInfo[]; onJump: WarsPanelProps['onJump']; onOp: WarsPanelProps['onOp'] }) {
+  const pl = p.plot;
+  const from = find(p.list, pl.from);
+  const to = find(p.list, pl.to);
+  return (
+    <div className="px-panel" style={card}>
+      <div style={row}>
+        <Side k={from} dead={0} army={0} onJump={p.onJump} />
+        <PixelIcon name="dagger" size={24} />
+        <Side k={to} dead={0} army={0} right onJump={p.onJump} />
+      </div>
+      <div style={row}>
+        <div style={{ flex: 1, height: 8, background: '#2a1f2d', border: '2px solid #2a1f2d', boxSizing: 'content-box' }}>
+          <div style={{ width: Math.round(pl.progress * 100) + '%', height: '100%', background: colorOf(from) }} />
+        </div>
+        <button className="px-btn sq" aria-label="Stop the plot" onClick={() => p.onOp('stopplot', pl.from, pl.to)}>x</button>
+      </div>
+    </div>
+  );
+}
+
+export function WarsPanel(p: WarsPanelProps) {
+  const list = p.stats ? p.stats.list : [];
+  const wars = p.stats && p.stats.wars ? p.stats.wars : [];
+  const plots = p.stats && p.stats.plots ? p.stats.plots : [];
+  if (wars.length === 0 && plots.length === 0) {
+    // nothing to show: a dimmed white flag means peace
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', padding: 24, opacity: 0.6 }} aria-label="No wars">
+        <PixelIcon name="banner" size={48} color="#ffffff" />
+      </div>
+    );
+  }
+  return (
+    <div>
+      {plots.map((pl) => (
+        <PlotCard key={'p' + pl.from + '_' + pl.to} plot={pl} list={list} onJump={p.onJump} onOp={p.onOp} />
+      ))}
+      {wars.map((w) => (
+        <WarCard key={'w' + w.a + '_' + w.b} war={w} list={list} onJump={p.onJump} onOp={p.onOp} />
+      ))}
+    </div>
+  );
+}

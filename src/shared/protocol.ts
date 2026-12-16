@@ -38,15 +38,36 @@ export interface KingdomInfo {
   y: number;
 }
 
+// a war going on, for the Wars page: the two kingdoms (a has the lower number), how many seconds it has lasted, how many each side has lost and how many soldiers each has now
+export interface WarView {
+  a: number;
+  b: number;
+  seconds: number;
+  deadA: number;
+  deadB: number;
+  armyA: number;
+  armyB: number;
+}
+
+// a war being plotted: who plots against whom, and how far the plot has come (0 to 1)
+export interface PlotView {
+  from: number;
+  to: number;
+  progress: number;
+}
+
+// wars and plots come with the stats; a frame without them (older code, tests) simply has none
 export interface Stats {
   year: number;
   persons: number;
   animals: number;
   kingdoms: number;
   list: KingdomInfo[];
+  wars?: WarView[];
+  plots?: PlotView[];
 }
 
-// flags: bit 0 faces left, bit 1 is moving, bit 2 is working
+// flags: bit 0 faces left, bit 1 is moving, bit 2 is working, bit 3 is a general
 export interface UnitFrame {
   n: number;
   id: Int32Array;
@@ -141,6 +162,7 @@ export type Brush =
   | { kind: 'weather'; what: 'rain' | 'snow' | 'heat' | 'clear' }
   | { kind: 'disaster'; what: 'lightning' | 'fire' | 'extinguish' | 'meteor' | 'quake' };
 
+// warop: from the Wars page, end the war between kingdoms a and b ('peace'), or stop the plot between them ('stopplot')
 export type ToWorker =
   | { type: 'init'; seed: number; size: number; style: TerrainStyle; options?: GenOptions }
   | { type: 'load'; data: SaveData }
@@ -148,6 +170,7 @@ export type ToWorker =
   | { type: 'apply'; brush: Brush; x: number; y: number; radius: number }
   | { type: 'inspect'; x: number; y: number; req: number }
   | { type: 'edit'; op: EditOp; unit: number; kingdom: number; name?: string }
+  | { type: 'warop'; op: 'peace' | 'stopplot'; a: number; b: number }
   | { type: 'laws'; laws: Partial<Laws> }
   | { type: 'save'; slot: string };
 

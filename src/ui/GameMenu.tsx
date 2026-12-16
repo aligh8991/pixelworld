@@ -1,12 +1,14 @@
 import type { GameEvent, Laws, Stats } from '../shared/protocol';
 import type { Settings } from '../save/settings';
 import { KingdomList, HistoryLog, SettingsPanel } from './Panels';
+import { WarsPanel } from './WarsPanel';
+import { PixelIcon } from './pixelIcons';
 import { Section } from './kit';
 import { LAW_LIST } from './lawList';
 
-// the realms list has its own button on the dock, so it is not one of the menu's tabs
+// the realms list and the wars page have their own buttons on the dock, so they are not tabs of the menu
 export const MENU_TABS = ['main', 'history', 'save', 'laws', 'settings'];
-const MENU_LABEL: Record<string, string> = { main: 'Menu', kingdoms: 'Realms', history: 'History', save: 'Save', laws: 'Laws', settings: 'Settings' };
+const MENU_LABEL: Record<string, string> = { main: 'Menu', kingdoms: 'Realms', wars: 'Wars', history: 'History', save: 'Save', laws: 'Laws', settings: 'Settings' };
 
 export interface GameMenuProps {
   menu: string;
@@ -25,18 +27,23 @@ export interface GameMenuProps {
   onQuit: () => void;
   onToggleLaw: (key: keyof Laws) => void;
   onSettings: (s: Settings) => void;
+  onWarOp: (op: 'peace' | 'stopplot', a: number, b: number) => void;
 }
 
 export function GameMenu(p: GameMenuProps) {
   const menu = p.menu;
+  const own = menu === 'kingdoms' || menu === 'wars';
   return (
     <div className="scrim" onClick={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
       <div className="sheet px-panel">
         <div className="sheet-head">
-          <h2 className="sheet-title">{MENU_LABEL[menu]}</h2>
+          <h2 className="sheet-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {menu === 'wars' && <PixelIcon name="swords" size={22} />}
+            {menu === 'wars' ? <span className="sr-only" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{MENU_LABEL[menu]}</span> : MENU_LABEL[menu]}
+          </h2>
           <button className="px-btn sq" aria-label="Close" onClick={p.onClose}>x</button>
         </div>
-        {menu !== 'kingdoms' && (
+        {!own && (
           <div className="seg" role="group">
             {MENU_TABS.map((m) => (
               <button key={m} className={'px-btn' + (menu === m ? ' on' : '')} onClick={() => p.onTab(m)}>{MENU_LABEL[m]}</button>
@@ -62,6 +69,7 @@ export function GameMenu(p: GameMenuProps) {
             </Section>
           )}
           {menu === 'kingdoms' && <KingdomList list={p.stats ? p.stats.list : []} onJump={p.onJump} />}
+          {menu === 'wars' && <WarsPanel stats={p.stats} onJump={p.onJump} onOp={p.onWarOp} />}
           {menu === 'history' && <HistoryLog events={p.log} onJump={p.onJump} />}
           {menu === 'save' && (
             <Section title="Save your world">
