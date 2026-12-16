@@ -112,7 +112,8 @@ export interface Laws {
 
 // tax: cycles a kingdom's tax level through your orders (low, normal, high) and back to leaving it to its ruler
 // war, peace, ally, unally and rebel act on the nearest other kingdom (see politics.ts), or, for rebel, split the kingdom itself
-export type EditOp = 'heal' | 'feed' | 'older' | 'younger' | 'smite' | 'rename' | 'gift' | 'tax' | 'war' | 'peace' | 'ally' | 'unally' | 'rebel';
+// longer and shorter change how long a person may live (the lifespan gene)
+export type EditOp = 'heal' | 'feed' | 'older' | 'younger' | 'longer' | 'shorter' | 'smite' | 'rename' | 'gift' | 'tax' | 'war' | 'peace' | 'ally' | 'unally' | 'rebel';
 
 // resource: paints a resource (see R in constants.ts: rock, iron, copper, gold or gems) on the land, or clears whatever lies there when res is 0
 export type Brush =

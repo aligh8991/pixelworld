@@ -13,7 +13,7 @@ import { updateRulers, rulerLine, rulesKingdom } from './ruler';
 import { taxLine } from './court';
 import { updatePolitics, politicsLines } from './politics';
 import { updateCulture } from './culture';
-import { personTitle, personLines, kingdomLines } from './portrait';
+import { personTitle, personLines, animalLines, kingdomLines } from './portrait';
 import { rebuildGrid, touch, yearOf, queryNear, tileOf, countKind } from './world';
 import type { World } from './world';
 import type { Brush, InspectInfo, Stats, KingdomInfo } from '../shared/protocol';
@@ -250,12 +250,13 @@ export function inspectAt(w: World, x: number, y: number): InspectInfo | null {
     else if (u.kind[best] < 4) lines.push('No kingdom');
     const ruled = u.kind[best] < 4 ? rulesKingdom(w, best) : -1;
     if (ruled >= 0) lines.push('Rules ' + w.kingdoms[ruled].name);
-    // people have names, clans, traits, moods and families; animals only have a kind
+    // people have names, clans, traits, moods and families; animals have names, traits, a mother and a herd
     if (u.kind[best] < 4) {
       for (const l of personLines(w, best)) lines.push(l);
-      return { title: personTitle(w, best), lines, x: u.x[best], y: u.y[best], kingdom: k, unit: best };
+    } else {
+      for (const l of animalLines(w, best)) lines.push(l);
     }
-    return { title: KIND_NAMES[u.kind[best]], lines, x: u.x[best], y: u.y[best], kingdom: k, unit: best };
+    return { title: personTitle(w, best), lines, x: u.x[best], y: u.y[best], kingdom: k, unit: best };
   }
   const idx = tileOf(w, x, y);
   const ow = w.owner[idx];
