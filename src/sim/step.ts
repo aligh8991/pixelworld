@@ -8,6 +8,7 @@ import { wreck } from './rebuild';
 import { updateWeather, summonWeather, clearWeather, WEATHER_KIND } from './weather';
 import { updateFire, igniteArea, extinguishArea, lightning } from './fire';
 import { updateDisasters, summonMeteor, summonQuake } from './disaster';
+import { magnet, updateMagnet } from './magnet';
 import { rebuildGrid, touch, yearOf, queryNear, tileOf, countKind } from './world';
 import type { World } from './world';
 import type { Brush, InspectInfo, Stats, KingdomInfo } from '../shared/protocol';
@@ -27,6 +28,7 @@ export function step(w: World): void {
     if (u.kind[i] >= KIND.FISHBOAT) updateBoat(w, i);
     else updateUnit(w, i);
   }
+  updateMagnet(w);
   if (w.tick % 10 === 0) {
     updateKingdoms(w);
     updatePorts(w);
@@ -101,6 +103,10 @@ export function applyBrush(w: World, brush: Brush, x: number, y: number, radius:
         if ((tx + 0.5 - x) * (tx + 0.5 - x) + (ty + 0.5 - y) * (ty + 0.5 - y) <= (radius + 0.5) * (radius + 0.5)) wreck(w, tx, ty);
       }
     }
+    return;
+  }
+  if (brush.kind === 'magnet') {
+    magnet(w, brush.phase, x, y, radius);
     return;
   }
   if (brush.kind === 'weather') {
@@ -195,7 +201,7 @@ export function inspectAt(w: World, x: number, y: number): InspectInfo | null {
     const owner = u.kingdom[j] >= 0 ? w.kingdoms[u.kingdom[j]].name : 'none';
     const lines = ['Kingdom: ' + owner];
     if (u.kind[j] === KIND.TRANSPORT) lines.push(u.look[j] > 0 ? 'Carrying ' + u.look[j] + ' settlers' : 'Waiting in port');
-    return { title: KIND_NAMES[u.kind[j]], lines, x: u.x[j], y: u.y[j], kingdom: u.kingdom[j] };
+    return { title: KIND_NAMES[u.kind[j]], lines, x: u.x[j], y: u.y[j], kingdom: u.kingdom[j], unit: -1 };
   }
   let best = -1;
   let bd = 1.6 * 1.6;
@@ -212,7 +218,7 @@ export function inspectAt(w: World, x: number, y: number): InspectInfo | null {
     if (u.kind[best] < 4) lines.push(u.state[best] === ST.FIGHT ? 'Fighting' : isSoldier(best) ? 'Soldier' : JOB_NAMES[u.job[best]]);
     if (k >= 0) lines.push('Kingdom: ' + w.kingdoms[k].name);
     else if (u.kind[best] < 4) lines.push('No kingdom');
-    return { title: KIND_NAMES[u.kind[best]], lines, x: u.x[best], y: u.y[best], kingdom: k };
+    return { title: KIND_NAMES[u.kind[best]], lines, x: u.x[best], y: u.y[best], kingdom: k, unit: best };
   }
   const idx = tileOf(w, x, y);
   const ow = w.owner[idx];
@@ -225,13 +231,14 @@ export function inspectAt(w: World, x: number, y: number): InspectInfo | null {
       x,
       y,
       kingdom: ow,
+      unit: -1,
     };
   }
   const lines = [TERRAIN_NAMES[w.type[idx]]];
   const rr = w.res[idx];
   if (rr !== R.NONE) lines.push(['', 'Tree', 'Rock', 'Iron ore', 'Fertile land', 'Hops'][rr]);
   if (ow >= 0) lines.push('Territory of ' + w.kingdoms[ow].name);
-  return { title: 'Tile ' + Math.floor(x) + ', ' + Math.floor(y), lines, x, y, kingdom: ow };
+  return { title: 'Tile ' + Math.floor(x) + ', ' + Math.floor(y), lines, x, y, kingdom: ow, unit: -1 };
 }
 
 export function releaseAll(w: World): void {

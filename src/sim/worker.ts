@@ -10,6 +10,8 @@ import { shopRole } from './units';
 import { cloudsOf, intensity } from './weather';
 import { fireTiles, boltList } from './fire';
 import { effectsOf } from './disaster';
+import { applyEdit } from './edit';
+import { setLaws } from './laws';
 import type { ToWorker, FromWorker, UnitFrame, TileArrays, SaveMeta } from '../shared/protocol';
 
 const ctx: any = self;
@@ -182,6 +184,11 @@ ctx.onmessage = (e: MessageEvent) => {
   } else if (world && m.type === 'apply') {
     applyBrush(world, m.brush, m.x, m.y, m.radius);
     forceFrame = true;
+  } else if (world && m.type === 'edit') {
+    applyEdit(world, m);
+    forceFrame = true;
+  } else if (world && m.type === 'laws') {
+    setLaws(world, m.laws);
   } else if (world && m.type === 'inspect') {
     post({ type: 'inspect', req: m.req, info: inspectAt(world, m.x, m.y) }, []);
   } else if (world && m.type === 'save') {
