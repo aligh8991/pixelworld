@@ -7,6 +7,7 @@ import { updateWar, isSoldier } from './war';
 import { wreck } from './rebuild';
 import { updateWeather, summonWeather, clearWeather, WEATHER_KIND } from './weather';
 import { updateFire, igniteArea, extinguishArea, lightning } from './fire';
+import { updateDisasters, summonMeteor, summonQuake } from './disaster';
 import { rebuildGrid, touch, yearOf, queryNear, tileOf, countKind } from './world';
 import type { World } from './world';
 import type { Brush, InspectInfo, Stats, KingdomInfo } from '../shared/protocol';
@@ -34,6 +35,7 @@ export function step(w: World): void {
   }
   if (w.tick % 20 === 5) foundingScan(w);
   updateWeather(w);
+  updateDisasters(w);
   updateFire(w);
   environment(w);
 }
@@ -109,6 +111,8 @@ export function applyBrush(w: World, brush: Brush, x: number, y: number, radius:
   if (brush.kind === 'disaster') {
     if (brush.what === 'lightning') lightning(w, x, y);
     else if (brush.what === 'fire') igniteArea(w, x, y, radius);
+    else if (brush.what === 'meteor') summonMeteor(w, x, y, radius);
+    else if (brush.what === 'quake') summonQuake(w, x, y, radius);
     else extinguishArea(w, x, y, radius);
     return;
   }

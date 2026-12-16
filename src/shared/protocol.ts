@@ -103,7 +103,7 @@ export type Brush =
   | { kind: 'erase' }
   | { kind: 'wreck' }
   | { kind: 'weather'; what: 'rain' | 'snow' | 'heat' | 'clear' }
-  | { kind: 'disaster'; what: 'lightning' | 'fire' | 'extinguish' };
+  | { kind: 'disaster'; what: 'lightning' | 'fire' | 'extinguish' | 'meteor' | 'quake' };
 
 export type ToWorker =
   | { type: 'init'; seed: number; size: number; style: TerrainStyle }
@@ -115,8 +115,9 @@ export type ToWorker =
 
 // clouds: six numbers per cloud: x, y, radius (tiles), thickness (0 to 1), an id and the kind (0 rain, 1 snow, 2 heat wave)
 // fires: an x and a y tile per burning tile; bolts: x, y (tiles) and age (ticks) per lightning bolt
+// effects: six numbers per meteor or earthquake: kind (0 meteor, 1 quake), x, y (tiles), radius (tiles), age and life (ticks)
 export type FromWorker =
   | { type: 'ready'; tiles: TileArrays; kmeta: Int8Array; seed: number; style: TerrainStyle }
-  | { type: 'frame'; tick: number; year: number; units: UnitFrame; patches: Int32Array; kmeta: Int8Array; clouds: Float32Array; fires: Int32Array; bolts: Float32Array; events: GameEvent[]; stats: Stats | null }
+  | { type: 'frame'; tick: number; year: number; units: UnitFrame; patches: Int32Array; kmeta: Int8Array; clouds: Float32Array; fires: Int32Array; bolts: Float32Array; effects: Float32Array; events: GameEvent[]; stats: Stats | null }
   | { type: 'inspect'; req: number; info: InspectInfo | null }
   | { type: 'saved'; slot: string; data: SaveData; meta: SaveMeta };
