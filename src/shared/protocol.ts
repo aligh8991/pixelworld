@@ -99,13 +99,15 @@ export interface SaveMeta {
 }
 
 // The world laws the player can switch on and off: whether fire spreads, whether weather changes the land and the farms, whether disasters hurt people and animals,
-// whether rulers and taxes shape a kingdom's economy, and whether kingdoms make alliances, nurse rivalries and rebel on their own.
+// whether rulers and taxes shape a kingdom's economy, whether kingdoms make alliances, nurse rivalries and rebel on their own,
+// and whether a kingdom's culture and faith matter.
 export interface Laws {
   fire: boolean;
   weather: boolean;
   harm: boolean;
   rulers: boolean;
   politics: boolean;
+  culture: boolean;
 }
 
 // tax: cycles a kingdom's tax level through your orders (low, normal, high) and back to leaving it to its ruler

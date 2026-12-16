@@ -12,6 +12,8 @@ import { magnet, updateMagnet } from './magnet';
 import { updateRulers, rulerLine, rulesKingdom } from './ruler';
 import { taxLine } from './court';
 import { updatePolitics, politicsLines } from './politics';
+import { updateCulture } from './culture';
+import { personTitle, personLines, kingdomLines } from './portrait';
 import { rebuildGrid, touch, yearOf, queryNear, tileOf, countKind } from './world';
 import type { World } from './world';
 import type { Brush, InspectInfo, Stats, KingdomInfo } from '../shared/protocol';
@@ -35,7 +37,8 @@ export function step(w: World): void {
   if (w.tick % 10 === 0) {
     updateKingdoms(w);
     updatePorts(w);
-    // rulers are crowned before the economy runs, so their traits count from the first second
+    // families are recorded first, and rulers are crowned before the economy runs, so their traits count from the first second
+    updateCulture(w);
     updateRulers(w);
     updateIndustry(w);
     updateWar(w);
@@ -247,6 +250,11 @@ export function inspectAt(w: World, x: number, y: number): InspectInfo | null {
     else if (u.kind[best] < 4) lines.push('No kingdom');
     const ruled = u.kind[best] < 4 ? rulesKingdom(w, best) : -1;
     if (ruled >= 0) lines.push('Rules ' + w.kingdoms[ruled].name);
+    // people have names, clans, traits, moods and families; animals only have a kind
+    if (u.kind[best] < 4) {
+      for (const l of personLines(w, best)) lines.push(l);
+      return { title: personTitle(w, best), lines, x: u.x[best], y: u.y[best], kingdom: k, unit: best };
+    }
     return { title: KIND_NAMES[u.kind[best]], lines, x: u.x[best], y: u.y[best], kingdom: k, unit: best };
   }
   const idx = tileOf(w, x, y);
@@ -261,6 +269,7 @@ export function inspectAt(w: World, x: number, y: number): InspectInfo | null {
     if (ruler) lines.push(ruler);
     const tax = taxLine(w, kd);
     if (tax) lines.push(tax);
+    for (const l of kingdomLines(w, kd)) lines.push(l);
     for (const l of politicsLines(w, kd)) lines.push(l);
     return { title: BUILDING_NAMES[b], lines, x, y, kingdom: ow, unit: -1 };
   }
