@@ -1,7 +1,7 @@
 import type { World } from './world';
 
 // What kingdoms think of each other. An alliance is a pair of kingdoms; an opinion is a number from -50 to 50 for a pair.
-// Neither is saved with the world.
+// Both are saved with the world (see extras.ts).
 const alliances = new WeakMap<World, Set<number>>();
 const opinions = new WeakMap<World, Map<number, number>>();
 
@@ -56,4 +56,22 @@ export function addOpinion(w: World, a: number, b: number, delta: number): void 
   if (a === b) return;
   const next = Math.max(-50, Math.min(50, opinionOf(w, a, b) + delta));
   mapOf(w).set(key(a, b), next);
+}
+
+// the alliances as a list of pair keys and the opinions as a list of [pair key, opinion]
+export function exportRelations(w: World): { alliances: number[]; opinions: number[][] } {
+  const pairs: number[] = [];
+  setOf(w).forEach((k: number) => pairs.push(k));
+  const views: number[][] = [];
+  mapOf(w).forEach((v: number, k: number) => views.push([k, v]));
+  return { alliances: pairs, opinions: views };
+}
+
+export function importRelations(w: World, d: { alliances: number[]; opinions: number[][] }): void {
+  const s = setOf(w);
+  s.clear();
+  for (const k of d.alliances) s.add(k);
+  const m = mapOf(w);
+  m.clear();
+  for (const p of d.opinions) m.set(p[0], p[1]);
 }

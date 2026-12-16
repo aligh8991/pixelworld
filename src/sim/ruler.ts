@@ -5,7 +5,7 @@ import { personName } from './culture';
 
 // Every kingdom has one ruler: its oldest grown-up. When the ruler dies, the oldest of the rest takes over, and the history says so.
 // A ruler has a trait. With the rulers law on (see court.ts) the trait shapes the kingdom's economy: a wise ruler makes more food, an industrious one more wood and stone,
-// a greedy one taxes the people heavily and a kind one lightly. Rulers are not saved with the world: after loading, the oldest grown-ups are crowned again.
+// a greedy one taxes the people heavily and a kind one lightly. Rulers are saved with the world (see extras.ts).
 export type Trait = 'wise' | 'industrious' | 'greedy' | 'kind';
 export const TRAITS: Trait[] = ['wise', 'industrious', 'greedy', 'kind'];
 
@@ -104,4 +104,25 @@ export function updateRulers(w: World): void {
     rulers.set(kd.id, r);
     pushEvent(w, 'ruler', rulerTitle(kd.race, u.sex[heir] === 1) + ' ' + r.name + ' now rules ' + kd.name, kd.cx, kd.cy, kd.id);
   }
+}
+
+// the rulers as a list, one for each kingdom that has one
+export interface RulerRecord {
+  kingdom: number;
+  unit: number;
+  name: string;
+  trait: Trait;
+  crowned: number;
+}
+
+export function exportRulers(w: World): RulerRecord[] {
+  const out: RulerRecord[] = [];
+  rulersOf(w).forEach((r, k) => out.push({ kingdom: k, unit: r.unit, name: r.name, trait: r.trait, crowned: r.crowned }));
+  return out;
+}
+
+export function importRulers(w: World, list: RulerRecord[]): void {
+  const m = rulersOf(w);
+  m.clear();
+  for (const r of list) m.set(r.kingdom, { unit: r.unit, name: r.name, trait: r.trait, crowned: r.crowned });
 }

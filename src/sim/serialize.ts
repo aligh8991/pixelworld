@@ -3,15 +3,19 @@ import type { World } from './world';
 import type { SaveData } from '../shared/protocol';
 import { createRng } from './rng';
 import { MAX_UNITS } from '../shared/constants';
+import { exportExtras, importExtras } from './extras';
 
 const FIELDS = ['alive', 'kind', 'sex', 'look', 'x', 'y', 'hp', 'hunger', 'age', 'maxAge', 'state', 'job', 'kingdom', 'timer', 'target', 'tx', 'ty', 'bubble', 'face', 'moving', 'pathI'];
+
+// Save versions: 1 had the land, the units and the kingdoms. 2 adds extras (see extras.ts). Both load.
+export const SAVE_VERSION = 2;
 
 export function serializeWorld(w: World): SaveData {
   const u = w.units;
   const units: Record<string, any> = { count: u.count, free: u.free.slice() };
   for (const f of FIELDS) units[f] = (u as any)[f].slice();
   return {
-    version: 1,
+    version: SAVE_VERSION,
     seed: w.seed,
     size: w.size,
     style: w.style,
@@ -24,6 +28,7 @@ export function serializeWorld(w: World): SaveData {
     owner: w.owner.slice(),
     units,
     kingdoms: JSON.parse(JSON.stringify(w.kingdoms)),
+    extras: exportExtras(w),
   };
 }
 
@@ -63,5 +68,7 @@ export function deserializeWorld(d: SaveData): World {
     u.target[i] = -1;
     u.path[i] = null;
   }
+  // saves of version 2 and later remember relations, wars, rulers, families and more
+  if (d.extras) importExtras(w, d.extras);
   return w;
 }

@@ -63,3 +63,16 @@ export function courtEffects(w: World, kd: Kingdom): number {
   }
   return (1 - rate) * 3;
 }
+
+// the tax orders as a list of [kingdom, level]
+export function exportOrders(w: World): number[][] {
+  const out: number[][] = [];
+  ordersOf(w).forEach((level: number, id: number) => out.push([id, level]));
+  return out;
+}
+
+export function importOrders(w: World, list: number[][]): void {
+  const m = ordersOf(w);
+  m.clear();
+  for (const p of list) m.set(p[0], p[1]);
+}
