@@ -72,16 +72,18 @@ const LAW_LIST: { key: keyof Laws; label: string; hint: string }[] = [
   { key: 'fire', label: 'Fire spreads', hint: 'When off, nothing catches fire and burning stops.' },
   { key: 'weather', label: 'Weather changes the land', hint: 'When off, rain, snow and heat do not change the ground, the trees or the farms.' },
   { key: 'harm', label: 'Disasters hurt people', hint: 'When off, lightning, fire, meteors and earthquakes leave people and animals unharmed.' },
+  { key: 'rulers', label: 'Rulers and taxes matter', hint: 'When off, a ruler\'s trait and the tax level change nothing, and kingdoms play as they did before rulers existed.' },
 ];
+const LAW_KEYS: (keyof Laws)[] = ['fire', 'weather', 'harm', 'rulers'];
 const LAWS_KEY = 'pixelworld.laws';
 
 function loadLaws(): Laws {
-  const laws: Laws = { fire: true, weather: true, harm: true };
+  const laws: Laws = { fire: true, weather: true, harm: true, rulers: true };
   try {
     const raw = window.localStorage.getItem(LAWS_KEY);
     if (raw) {
       const p = JSON.parse(raw);
-      for (const k of ['fire', 'weather', 'harm'] as (keyof Laws)[]) if (typeof p[k] === 'boolean') laws[k] = p[k];
+      for (const k of LAW_KEYS) if (typeof p[k] === 'boolean') laws[k] = p[k];
     }
   } catch (err) {
     // an unreadable choice means the defaults
@@ -453,6 +455,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
             <div className="row" style={{ flexWrap: 'wrap', marginTop: 6 }}>
               <button className="px-btn" onClick={rename}>Rename realm</button>
               <button className="px-btn" onClick={() => edit('gift')}>Gift supplies</button>
+              <button className="px-btn" onClick={() => edit('tax')}>Change taxes</button>
             </div>
           )}
         </div>
