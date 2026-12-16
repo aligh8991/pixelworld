@@ -83,8 +83,8 @@ describe('editing', () => {
 });
 
 describe('world laws', () => {
-  it('start with everything on', () => {
-    expect(lawsOf(grass())).toEqual({ fire: true, weather: true, harm: true });
+  it('start with the natural laws on and the rulers law off', () => {
+    expect(lawsOf(grass())).toEqual({ fire: true, weather: true, harm: true, rulers: false });
   });
 
   it('stop fire from starting when the fire law is off', () => {

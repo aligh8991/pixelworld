@@ -10,6 +10,7 @@ import { updateFire, igniteArea, extinguishArea, lightning } from './fire';
 import { updateDisasters, summonMeteor, summonQuake } from './disaster';
 import { magnet, updateMagnet } from './magnet';
 import { updateRulers, rulerLine, rulesKingdom } from './ruler';
+import { taxLine } from './court';
 import { rebuildGrid, touch, yearOf, queryNear, tileOf, countKind } from './world';
 import type { World } from './world';
 import type { Brush, InspectInfo, Stats, KingdomInfo } from '../shared/protocol';
@@ -33,9 +34,10 @@ export function step(w: World): void {
   if (w.tick % 10 === 0) {
     updateKingdoms(w);
     updatePorts(w);
+    // rulers are crowned before the economy runs, so their traits count from the first second
+    updateRulers(w);
     updateIndustry(w);
     updateWar(w);
-    updateRulers(w);
   }
   if (w.tick % 20 === 5) foundingScan(w);
   updateWeather(w);
@@ -255,6 +257,8 @@ export function inspectAt(w: World, x: number, y: number): InspectInfo | null {
     if (ore > 0) lines.push('Ore: ' + Math.floor(kd.copper || 0) + ' copper, ' + Math.floor(kd.gold || 0) + ' gold, ' + Math.floor(kd.gems || 0) + ' gems');
     const ruler = rulerLine(w, ow);
     if (ruler) lines.push(ruler);
+    const tax = taxLine(w, kd);
+    if (tax) lines.push(tax);
     return { title: BUILDING_NAMES[b], lines, x, y, kingdom: ow, unit: -1 };
   }
   const lines = [TERRAIN_NAMES[w.type[idx]]];
