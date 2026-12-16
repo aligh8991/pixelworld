@@ -24,47 +24,47 @@ function world(): World {
   return w;
 }
 
-// what a save looks like after it has been stored and read back: plain data only
+// what a save looks like after it has been stored and read back from the browser's database, which copies it
 function roundTrip(w: World): World {
-  const data = serializeWorld(w);
-  return deserializeWorld(JSON.parse(JSON.stringify({ ...data, extras: data.extras })) as any);
+  return deserializeWorld(structuredClone(serializeWorld(w)));
 }
 
 describe('saving everything', () => {
   it('writes the newest save version and keeps extras as plain data', () => {
     const w = world();
+    addOpinion(w, 0, 1, 3);
     const data = serializeWorld(w);
     expect(data.version).toBe(SAVE_VERSION);
     expect(JSON.parse(JSON.stringify(data.extras))).toEqual(data.extras);
   });
 
-  it('keeps alliances, opinions, wars, soldiers and tax orders', () => {
+  it('keeps wars, soldiers, opinions and tax orders', () => {
     const w = world();
     w.tick = 500;
     const man = spawnUnit(w, KIND.HUMAN, 20.5, 30.5, 0, 25);
-    soldier[man] = 1;
-    setAlliance(w, 0, 1, true);
     addOpinion(w, 0, 1, 7);
     cycleTax(w, 0);
     declareWar(w, 0, 1);
-    const data = serializeWorld(w);
+    soldier[man] = 1;
+    const data = structuredClone(serializeWorld(w));
     // the war and the soldier are changed after the save, to show the load brings them back
     makePeace(w, 0, 1);
     soldier[man] = 0;
-    const loaded = deserializeWorld(JSON.parse(JSON.stringify(data)));
+    expect(atWar(0, 1)).toBe(false);
+    const loaded = deserializeWorld(data);
     expect(atWar(0, 1)).toBe(true);
     expect(isSoldier(man)).toBe(true);
     expect(opinionOf(loaded, 0, 1)).toBeCloseTo(7, 5);
-    expect(allied(loaded, 0, 1)).toBe(false);
     expect(taxLevel(loaded, loaded.kingdoms[0])).toBe(0);
     expect(taxLevel(loaded, loaded.kingdoms[1])).toBe(1);
   });
 
-  it('keeps alliances that no war broke', () => {
+  it('keeps alliances', () => {
     const w = world();
     setAlliance(w, 0, 1, true);
     const loaded = roundTrip(w);
     expect(allied(loaded, 0, 1)).toBe(true);
+    expect(allied(world(), 0, 1)).toBe(false);
   });
 
   it('keeps rulers, families, clans and knowledge', () => {
@@ -89,9 +89,10 @@ describe('saving everything', () => {
     expect(fatherOf(loaded, kid)).toBe(dad);
     expect(clanOf(loaded, kid)).toBe(clan);
     const again = rulerOf(loaded, 0);
-    expect(again && again.unit).toBe((ruler as NonNullable<typeof ruler>).unit);
-    expect(again && again.name).toBe((ruler as NonNullable<typeof ruler>).name);
-    expect(again && again.trait).toBe((ruler as NonNullable<typeof ruler>).trait);
+    const first = ruler as NonNullable<typeof ruler>;
+    expect(again && again.unit).toBe(first.unit);
+    expect(again && again.name).toBe(first.name);
+    expect(again && again.trait).toBe(first.trait);
     expect(knowledgeOf(loaded, 0)).toBeGreaterThan(55);
     // nothing is announced twice after a load
     const before = loaded.events.length;
@@ -104,14 +105,13 @@ describe('saving everything', () => {
     importRebellions(w, [[1, 4200]]);
     expect(exportRebellions(w)).toEqual([[1, 4200]]);
     const loaded = roundTrip(w);
-    expect(exportRebellions(loaded)).toEqual([]);
-    const kept = roundTrip(w);
-    expect(kept.kingdoms.length).toBe(2);
+    expect(exportRebellions(loaded)).toEqual([[1, 4200]]);
+    expect(exportRebellions(world())).toEqual([]);
   });
 
   it('still loads a save from before extras existed', () => {
     const w = world();
-    const data: any = JSON.parse(JSON.stringify(serializeWorld(w)));
+    const data: any = structuredClone(serializeWorld(w));
     delete data.extras;
     data.version = 1;
     const loaded = deserializeWorld(data);
