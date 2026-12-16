@@ -11,7 +11,7 @@ import { putSave } from '../save/storage';
 import { resolutionCap, saveSettings } from '../save/settings';
 import type { Settings, TimeMode } from '../save/settings';
 import { terrainIcon, treeIcon, unitIcon, smiteIcon, wreckIcon, handIcon, menuIcon, pauseIcon, playIcon, sunIcon, moonIcon, autoIcon, lockIcon } from './icons';
-import { rainIcon, snowIcon, heatIcon, clearSkyIcon, lightningIcon, fireIcon, putOutIcon } from './weatherIcons';
+import { rainIcon, snowIcon, heatIcon, clearSkyIcon, lightningIcon, fireIcon, putOutIcon, meteorIcon, quakeIcon } from './weatherIcons';
 import { KingdomList, HistoryLog, SettingsPanel } from './Panels';
 import { Section } from './kit';
 
@@ -45,6 +45,8 @@ function buildTools(): Record<Cat, Tool[]> {
   ];
   const disasters: Tool[] = [
     { id: 'lightning', label: 'Lightning', icon: lightningIcon(), brush: { kind: 'disaster', what: 'lightning' } },
+    { id: 'meteor', label: 'Meteor', icon: meteorIcon(), brush: { kind: 'disaster', what: 'meteor' } },
+    { id: 'quake', label: 'Earthquake', icon: quakeIcon(), brush: { kind: 'disaster', what: 'quake' } },
     { id: 'fire', label: 'Fire', icon: fireIcon(), brush: { kind: 'disaster', what: 'fire' } },
     { id: 'putout', label: 'Put out', icon: putOutIcon(), brush: { kind: 'disaster', what: 'extinguish' } },
   ];
@@ -139,7 +141,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
         r.applyPatches(m.patches, m.kmeta);
         r.applyFrame(m.units);
         r.setClouds(m.clouds);
-        setFireData(m.fires, m.bolts);
+        setFireData(m.fires, m.bolts, m.effects);
         setYear(m.year);
         if (m.stats) {
           statsRef.current = m.stats;
@@ -182,7 +184,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
       dead = true;
       client.destroy();
       r.destroy();
-      setFireData(new Int32Array(0), new Float32Array(0));
+      setFireData(new Int32Array(0), new Float32Array(0), new Float32Array(0));
       sim.current = null;
       rend.current = null;
     };

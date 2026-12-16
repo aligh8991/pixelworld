@@ -118,3 +118,38 @@ export function putOutIcon(): string {
     ctx.fillRect(5, 9, 2, 3);
   });
 }
+
+// a rock falling with a fiery tail
+export function meteorIcon(): string {
+  return icon((ctx) => {
+    ctx.fillStyle = '#d83a22';
+    ctx.fillRect(1, 1, 2, 2);
+    ctx.fillRect(2, 3, 3, 2);
+    ctx.fillRect(3, 5, 3, 2);
+    ctx.fillStyle = '#ff8c2a';
+    ctx.fillRect(3, 3, 2, 2);
+    ctx.fillRect(4, 5, 2, 2);
+    ctx.fillStyle = '#5b5560';
+    ctx.fillRect(7, 7, 7, 7);
+    ctx.fillRect(6, 8, 9, 5);
+    ctx.fillStyle = '#8a8490';
+    ctx.fillRect(7, 7, 4, 3);
+    ctx.fillRect(6, 8, 3, 3);
+    ctx.fillStyle = '#3a353f';
+    ctx.fillRect(11, 11, 3, 3);
+    ctx.fillStyle = '#ffe27a';
+    ctx.fillRect(5, 6, 2, 2);
+  });
+}
+
+// cracked ground
+export function quakeIcon(): string {
+  return icon((ctx) => {
+    ctx.fillStyle = '#9a7b4f';
+    ctx.fillRect(1, 4, 14, 10);
+    ctx.fillStyle = '#b8955f';
+    ctx.fillRect(1, 4, 14, 3);
+    ctx.fillStyle = '#241711';
+    for (const [x, y] of [[7, 3], [8, 5], [7, 7], [6, 9], [7, 11], [8, 13], [3, 8], [4, 9], [10, 8], [11, 9], [12, 10]]) ctx.fillRect(x, y, 2, 2);
+  });
+}

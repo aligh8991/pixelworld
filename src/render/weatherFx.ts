@@ -15,14 +15,18 @@ const LAND = 0.88;
 const SLANT = 5;
 // how long a lightning bolt is drawn, in ticks (see BOLT_LIFE in sim/fire.ts)
 const BOLT_FRAMES = 8;
+// how many ticks a meteor falls before it hits (see METEOR_FALL in sim/disaster.ts)
+const METEOR_FALL = 8;
 
-// the burning tiles (x, y pairs) and lightning bolts (x, y, age triples) of the latest frame
+// the burning tiles (x, y pairs), lightning bolts (x, y, age triples) and meteors and earthquakes (six numbers each) of the latest frame
 let fireData = new Int32Array(0);
 let boltData = new Float32Array(0);
+let effectData = new Float32Array(0);
 
-export function setFireData(fires: Int32Array, bolts: Float32Array): void {
+export function setFireData(fires: Int32Array, bolts: Float32Array, effects: Float32Array): void {
   fireData = fires;
   boltData = bolts;
+  effectData = effects;
 }
 
 // the sizes and seeds of the cloud puffs: small ones for the edges of a cloud, big ones for its middle
@@ -156,7 +160,8 @@ function flameTexture(frame: number): Texture {
 // Weather made of several separate small clouds with sky between them, each a pixel-art puff with smaller puffs at its sides and a soft shadow under it.
 // Rain falls from each cloud as slanted drops that splash where they land, snow as drifting flakes.
 // A heat wave has no cloud: a glowing patch of ground, a sun above it and shimmer rising from the ground.
-// Fire and lightning are drawn here too: swaying flames with a warm glow, and a flash and a jagged bolt for every lightning strike.
+// Fire, lightning, meteors and earthquakes are drawn here too: swaying flames with a warm glow, a flash and a jagged bolt for every lightning strike,
+// a falling fireball with a shock ring and smoke, and cracks and dust with a shaking screen.
 export class WeatherFx {
   private root: Container;
   private puffTex: Texture[];
@@ -177,6 +182,9 @@ export class WeatherFx {
   private frontLayer = new Container();
   private fireLayer = new Container();
   private boltGfx = new Graphics();
+  private fxGfx = new Graphics();
+  // when each meteor or earthquake last moved on to a new tick, so that its drawing moves smoothly between ticks
+  private ages = new Map<string, { age: number; t: number }>();
   private glows: Sprite[] = [];
   private shadows: Sprite[] = [];
   private backs: Sprite[] = [];
@@ -250,6 +258,7 @@ export class WeatherFx {
     layer.addChild(this.dropLayer);
     layer.addChild(this.backLayer);
     layer.addChild(this.frontLayer);
+    layer.addChild(this.fxGfx);
     layer.addChild(this.boltGfx);
   }
 
@@ -312,6 +321,89 @@ export class WeatherFx {
         for (let k = 2; k < pts.length; k += 2) g.lineTo(pts[k], pts[k + 1]);
         g.stroke({ width: widths[p], color: colors[p], alpha: alphas[p] * fade });
       }
+    }
+  }
+
+  // meteors fall as a fireball with a trail and burst into a flash, a shock ring and smoke; earthquakes crack the ground and raise dust, and shake the screen
+  private updateEffects(now: number): void {
+    const g = this.fxGfx;
+    g.clear();
+    let shake = 0;
+    const seen = new Set<string>();
+    for (let i = 0; i + 5 < effectData.length; i += 6) {
+      const kind = effectData[i];
+      const ex = effectData[i + 1];
+      const ey = effectData[i + 2];
+      const er = effectData[i + 3];
+      const age = effectData[i + 4];
+      const life = effectData[i + 5];
+      const key = kind + ':' + ex + ':' + ey + ':' + life;
+      seen.add(key);
+      let rec = this.ages.get(key);
+      if (!rec || rec.age !== age) {
+        rec = { age, t: now };
+        this.ages.set(key, rec);
+      }
+      const a = age + Math.min(0.99, (now - rec.t) / 100);
+      const px = ex * TILE;
+      const py = ey * TILE;
+      const rp = er * TILE;
+      if (kind === 0) {
+        if (a < METEOR_FALL) {
+          const p = a / METEOR_FALL;
+          for (let s = 6; s >= 1; s--) {
+            const tp = Math.max(0, p - s * 0.04);
+            g.circle(px + 100 * (1 - tp), py - 240 * (1 - tp), 7 - s * 0.8).fill({ color: 0xff8c2a, alpha: 0.5 - s * 0.06 });
+          }
+          const hx = px + 100 * (1 - p);
+          const hy = py - 240 * (1 - p);
+          g.circle(hx, hy, 12).fill({ color: 0xff6a1a, alpha: 0.35 });
+          g.circle(hx, hy, 7).fill({ color: 0xffb040, alpha: 0.95 });
+          g.circle(hx, hy, 3.5).fill({ color: 0xffffff });
+          g.circle(px, py, rp).stroke({ width: 1, color: 0xff5030, alpha: 0.35 * p });
+        } else {
+          const q = Math.min(1, (a - METEOR_FALL) / (life - METEOR_FALL));
+          g.circle(px, py, rp * 0.9 * (1 - q)).fill({ color: 0xfff2c0, alpha: 0.6 * (1 - q) * (1 - q) });
+          g.circle(px, py, rp * (0.5 + 1.5 * q)).stroke({ width: 1 + 4 * (1 - q), color: 0xffd58a, alpha: 0.8 * (1 - q) });
+          for (let k = 0; k < 5; k++) {
+            const sx = px + Math.sin(k * 2.1) * rp * 0.5;
+            const sy = py - q * 70 - k * 6;
+            g.circle(sx, sy, 8 + q * 16 + k).fill({ color: 0x4a4a52, alpha: 0.45 * (1 - q) });
+          }
+          shake = Math.max(shake, 0.8 * (1 - q) * (1 - q));
+        }
+      } else {
+        const q = a / life;
+        const fade = 1 - Math.max(0, (q - 0.7) / 0.3);
+        const grow = Math.min(1, a / 12);
+        for (let k = 0; k < 8; k++) {
+          const hh = hash2(Math.floor(ex * 3) + k * 17, Math.floor(ey * 3) + k * 5) >>> 0;
+          const ang = k * 0.785 + ((hh & 255) / 255 - 0.5) * 0.5;
+          const len = rp * (0.35 + 0.65 * (((hh >>> 8) & 255) / 255)) * grow;
+          g.moveTo(px, py);
+          for (let s = 1; s <= 6; s++) {
+            const t = s / 6;
+            const j = (((hash2(k * 31 + s, Math.floor(ex) + Math.floor(ey) * 7) >>> 0) & 15) - 7.5) * 0.6;
+            g.lineTo(px + Math.cos(ang) * len * t + Math.cos(ang + 1.57) * j, py + Math.sin(ang) * len * t * 0.7 + Math.sin(ang + 1.57) * j);
+          }
+          g.stroke({ width: 2, color: 0x241711, alpha: 0.85 * fade });
+        }
+        for (let k = 0; k < 10; k++) {
+          const hh = hash2(k * 13 + Math.floor(ex), k * 7 + Math.floor(ey)) >>> 0;
+          const dx = ((hh & 255) / 255 - 0.5) * 2 * rp * 0.8;
+          const dy = (((hh >>> 8) & 255) / 255 - 0.5) * 2 * rp * 0.5;
+          const rise = (now / 900 + k * 0.13) % 1;
+          g.circle(px + dx, py + dy - rise * 14, 4 + rise * 5).fill({ color: 0xb59a72, alpha: 0.28 * (1 - rise) * fade });
+        }
+        shake = Math.max(shake, fade);
+      }
+    }
+    for (const k of Array.from(this.ages.keys())) if (!seen.has(k)) this.ages.delete(k);
+    // the whole screen shakes: the stage is the container of the map, which the camera never moves
+    const stage = this.root.parent ? this.root.parent.parent : null;
+    if (stage) {
+      if (shake > 0) stage.position.set(Math.sin(now / 21) * 3 * shake, Math.cos(now / 27) * 3 * shake);
+      else if (stage.position.x !== 0 || stage.position.y !== 0) stage.position.set(0, 0);
     }
   }
 
@@ -468,7 +560,8 @@ export class WeatherFx {
 
     this.updateFire(now, Math.max(100, maxDrops));
     this.updateBolts();
-    // the map hides this layer when there are no clouds; fire and lightning need it shown
-    if (fireData.length > 0 || boltData.length > 0) this.root.visible = true;
+    this.updateEffects(now);
+    // the map hides this layer when there are no clouds; fire, lightning and the big disasters need it shown
+    if (fireData.length > 0 || boltData.length > 0 || effectData.length > 0) this.root.visible = true;
   }
 }
