@@ -10,12 +10,13 @@ import type { GameRenderer } from './GameRenderer';
 // - Fights: a swing for everyone who is fighting, different for swords (a crescent), claws (three scratches) and fists (a small burst), with an impact flash and sparks, blood or dust.
 // - Deaths: blood and dust for a violent death with a body that stays for a while, pale wisps for a quiet one.
 // - Buildings: arrows from towers, flames and smoke where a raider strikes, dust, debris, smoke and embers where one collapses, and a ruin that smoulders for a while.
-// - Soldiers: a banner in their kingdom's colour, and dust behind them as they march.
+// - Armies: a general wears a gold crown and stands in a ring of his kingdom's colour; soldiers on the march raise dust.
 // - Work: wood chips, stone sparks, crop bits and building dust where villagers work.
-// The layer is hidden when you are zoomed out far, the work effects and banners only show closer in, and the number of particles, banners and swings is capped.
+// The layer is hidden when you are zoomed out far, the work effects and generals only show closer in, and the number of particles, swings and soldiers is capped.
 const MAX_PARTICLES = 700;
 const MAX_SWINGS = 60;
-const MAX_BANNERS = 150;
+const MAX_SOLDIERS = 150;
+const MAX_GENERALS = 40;
 const MAX_WORKERS = 120;
 const MAX_BODIES = 70;
 const BODY_LIFE = 9;
@@ -24,7 +25,7 @@ const SMOULDER_MS = 6000;
 const MAX_SMOULDERS = 40;
 const MAX_EVENTS_PER_FRAME = 40;
 const MIN_ZOOM = 0.5;
-const BANNER_ZOOM = 0.8;
+const GENERAL_ZOOM = 0.6;
 const WORK_ZOOM = 1.0;
 
 const BLOOD = [0xb3262e, 0x8e1c24, 0xd23a3a];
@@ -74,6 +75,10 @@ function rnd(a: number, b: number): number {
 
 function pickOf(list: number[]): number {
   return list[Math.floor(Math.random() * list.length)];
+}
+
+function colorNumber(color: number): number {
+  return parseInt(KINGDOM_COLORS[color % KINGDOM_COLORS.length].slice(1), 16);
 }
 
 function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): Texture {
@@ -145,20 +150,28 @@ function bodyTexture(color: number): Texture {
   });
 }
 
-// a banner on a pole in the kingdom's colour; the two pictures differ in how the cloth hangs
-function bannerTexture(color: number, frame: number): Texture {
-  return canvasTexture(9, 13, (g) => {
+// the general's gold crown with a red stone
+function crownTexture(): Texture {
+  return canvasTexture(9, 7, (g) => {
     g.fillStyle = '#2a1f2d';
-    g.fillRect(1, 0, 1, 13);
-    const hex = KINGDOM_COLORS[color % KINGDOM_COLORS.length];
-    g.fillStyle = hex;
-    g.fillRect(2, 1, 6, 4);
-    g.fillRect(2, 5, frame === 0 ? 5 : 4, 1);
-    g.fillStyle = '#2a1f2d';
-    g.fillRect(2, 0, 6, 1);
-    g.fillRect(frame === 0 ? 7 : 8, 2, 1, 3);
+    g.fillRect(0, 1, 9, 6);
+    g.fillStyle = '#f2c230';
+    g.fillRect(1, 4, 7, 2);
+    g.fillRect(1, 2, 1, 2);
+    g.fillRect(4, 1, 1, 3);
+    g.fillRect(7, 2, 1, 2);
+    g.fillStyle = '#fff1a8';
+    g.fillRect(1, 4, 7, 1);
+    g.fillStyle = '#d23a3a';
+    g.fillRect(4, 5, 1, 1);
+  });
+}
+
+// a thin white ellipse that is tinted with the kingdom's colour and lies under the general's feet
+function ringTexture(): Texture {
+  return canvasTexture(24, 10, (g) => {
     g.fillStyle = '#ffffff';
-    g.fillRect(3, 2, 1, 1);
+    for (let a = 0; a < Math.PI * 2; a += 0.08) g.fillRect(Math.round(12 + Math.cos(a) * 11), Math.round(5 + Math.sin(a) * 4), 1, 1);
   });
 }
 
@@ -170,8 +183,10 @@ export class CombatFx {
   private spare: Sprite[] = [];
   private swingFrames: Texture[][] = [[], [], []];
   private swingSprites: Sprite[] = [];
-  private bannerTex = new Map<number, Texture>();
-  private bannerSprites: Sprite[] = [];
+  private crownTex: Texture | null = null;
+  private ringTex: Texture | null = null;
+  private crowns: Sprite[] = [];
+  private rings: Sprite[] = [];
   private bodyTex = new Map<number, Texture>();
   private bodies: Body[] = [];
   private smoulders: Smoulder[] = [];
@@ -189,6 +204,7 @@ export class CombatFx {
   private colors: number[] = [];
   private fighters: number[] = [];
   private soldiers: number[] = [];
+  private generals: number[] = [];
   private workers: number[] = [];
   private workBubble = new Uint8Array(MAX_UNITS);
   private lastCycle = new Map<number, number>();
@@ -207,6 +223,8 @@ export class CombatFx {
       this.swingFrames[CLAW].push(clawTexture(f));
     }
     for (let f = 0; f < 2; f++) this.swingFrames[FIST].push(fistTexture(f));
+    this.crownTex = crownTexture();
+    this.ringTex = ringTexture();
     const at = Math.max(0, this.root.children.length - 1);
     this.root.addChildAt(this.layer, at);
     this.app.ticker.add(this.tick, this);
@@ -229,7 +247,7 @@ export class CombatFx {
     }
   }
 
-  // the units of the latest frame: who is fighting, who is a soldier and who is hard at work; kmeta has the colour of every kingdom
+  // the units of the latest frame: who is fighting, who is a soldier or a general and who is hard at work; kmeta has the colour of every kingdom
   setUnits(f: UnitFrame, kmeta: Int8Array): void {
     if (!this.on) return;
     const now = performance.now();
@@ -240,6 +258,7 @@ export class CombatFx {
     const seenNow = new Uint8Array(MAX_UNITS);
     this.fighters.length = 0;
     this.soldiers.length = 0;
+    this.generals.length = 0;
     this.workers.length = 0;
     for (let k = 0; k < f.n; k++) {
       const id = f.id[k];
@@ -266,9 +285,13 @@ export class CombatFx {
           this.workBubble[id] = bubble;
         }
       }
-      if (f.role[k] === ROLE.SOLDIER && f.kind[k] < 4 && this.soldiers.length < MAX_BANNERS) this.soldiers.push(id);
-      // the soldier's role also marks whether it is fighting: both lists can hold the same person
-      if (f.role[k] === ROLE.SOLDIER) this.kindOf[id] = f.kind[k] | 128;
+      if (f.role[k] === ROLE.SOLDIER && f.kind[k] < 4) {
+        // a soldier's kind is marked with bit 7, which tells a sword from a fist
+        this.kindOf[id] = f.kind[k] | 128;
+        if (this.soldiers.length < MAX_SOLDIERS) this.soldiers.push(id);
+        // bit 3 of the flags marks a general
+        if ((f.flags[k] & 8) !== 0 && this.generals.length < MAX_GENERALS) this.generals.push(id);
+      }
     }
     this.seen = seenNow;
   }
@@ -280,7 +303,8 @@ export class CombatFx {
     if (this.root) this.root.removeChild(this.layer);
     this.layer.destroy({ children: true });
     for (const list of this.swingFrames) for (const t of list) t.destroy(true);
-    this.bannerTex.forEach((t) => t.destroy(true));
+    if (this.crownTex) this.crownTex.destroy(true);
+    if (this.ringTex) this.ringTex.destroy(true);
     this.bodyTex.forEach((t) => t.destroy(true));
     this.on = false;
   }
@@ -390,7 +414,8 @@ export class CombatFx {
     this.updateBodies(dt);
     this.updateSmoulders(now);
     this.updateSwings(now, t);
-    this.updateBanners(now, t, zoom >= BANNER_ZOOM);
+    this.updateGenerals(now, t, zoom >= GENERAL_ZOOM);
+    this.updateMarch(now, t);
     if (zoom >= WORK_ZOOM) this.updateWork(now, t);
   }
 
@@ -504,42 +529,50 @@ export class CombatFx {
     if (this.lastCycle.size > 800) this.lastCycle.clear();
   }
 
-  // a banner behind every soldier, waving a little; soldiers on the march raise dust at their heels
-  private updateBanners(now: number, t: number, show: boolean): void {
-    const n = show ? this.soldiers.length : 0;
+  // a general wears a gold crown that bobs a little, and stands in a ring of his kingdom's colour
+  private updateGenerals(now: number, t: number, show: boolean): void {
+    const n = show ? this.generals.length : 0;
     for (let j = 0; j < n; j++) {
-      const id = this.soldiers[j];
-      let s = this.bannerSprites[j];
-      if (!s) {
-        s = new Sprite(Texture.EMPTY);
-        s.anchor.set(0.1, 1);
-        this.layer.addChild(s);
-        this.bannerSprites[j] = s;
+      let crown = this.crowns[j];
+      let ring = this.rings[j];
+      if (!crown || !ring) {
+        ring = new Sprite(this.ringTex as Texture);
+        ring.anchor.set(0.5);
+        ring.alpha = 0.7;
+        crown = new Sprite(this.crownTex as Texture);
+        crown.anchor.set(0.5, 1);
+        this.layer.addChild(ring);
+        this.layer.addChild(crown);
+        this.rings[j] = ring;
+        this.crowns[j] = crown;
       }
-      const color = this.colorOf[id];
-      const frame = Math.floor((now + id * 53) / 260) % 2;
-      const key = color * 2 + frame;
-      let tex = this.bannerTex.get(key);
-      if (!tex) {
-        tex = bannerTexture(color, frame);
-        this.bannerTex.set(key, tex);
-      }
-      const dir = (this.flags[id] & 1) === 1 ? -1 : 1;
+      const id = this.generals[j];
       const x = this.px(id, t);
       const y = this.py(id, t);
-      s.visible = true;
-      s.texture = tex;
-      s.scale.x = -dir;
-      s.position.set(Math.round(x - dir * 4), Math.round(y - 2));
-      if ((this.flags[id] & 2) !== 0) {
-        const cycle = Math.floor((now + id * 71) / 380);
-        if (this.lastDust.get(id) !== cycle) {
-          this.lastDust.set(id, cycle);
-          this.emit(x - dir * 3, y + 1, -dir * 5, -3, 0.5, 2.5, 0xcfc4a8, 0, 3, 0.5, false);
-        }
-      }
+      ring.visible = true;
+      ring.tint = colorNumber(this.colorOf[id]);
+      ring.position.set(Math.round(x), Math.round(y + 1));
+      crown.visible = true;
+      crown.position.set(Math.round(x), Math.round(y - 15 + Math.sin(now / 280 + id) * 1));
     }
-    for (let j = n; j < this.bannerSprites.length; j++) this.bannerSprites[j].visible = false;
+    for (let j = n; j < this.crowns.length; j++) {
+      this.crowns[j].visible = false;
+      this.rings[j].visible = false;
+    }
+  }
+
+  // soldiers on the march raise dust at their heels
+  private updateMarch(now: number, t: number): void {
+    const n = this.soldiers.length;
+    for (let j = 0; j < n; j++) {
+      const id = this.soldiers[j];
+      if ((this.flags[id] & 2) === 0) continue;
+      const cycle = Math.floor((now + id * 71) / 380);
+      if (this.lastDust.get(id) === cycle) continue;
+      this.lastDust.set(id, cycle);
+      const dir = (this.flags[id] & 1) === 1 ? -1 : 1;
+      this.emit(this.px(id, t) - dir * 3, this.py(id, t) + 1, -dir * 5, -3, 0.5, 2.5, 0xcfc4a8, 0, 3, 0.5, false);
+    }
     if (this.lastDust.size > 800) this.lastDust.clear();
   }
 
