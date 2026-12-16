@@ -43,8 +43,9 @@ const CROP_GOLD = ramp(['#a87a1e', '#d4a52f', '#f2d35a', '#ffe98a']);
 // The cliff faces under hills and mountains, from the darkest foot (0) to the lit lip at the top (3).
 const HILL_FACE = ramp(['#3e3226', '#54442f', '#6c5839', '#8a7248']);
 const ROCK_FACE = ramp(['#262a3a', '#343950', '#454b66', '#5b6285']);
-// how high each step of ground stands, in pixels: hills stand 4 above the meadow, mountains 4 above hills
-const STEP = 4;
+// How high each step of ground stands above the meadow, in pixels: hills 4, mountains 12 (so 8 above hills). A tile is 16 pixels, so the tallest wall stays inside the tile row below.
+const LEVEL_PX = [0, 4, 12];
+const MAX_WALL = 12;
 
 const TH = [0, 0.08, 0.18, 0.3, 0.34, 0.5, 0.95, 0.42, 0.26, 0.8, 0.3, 0.3, 0.34, 0.36, 0.36, 0.34];
 
@@ -207,7 +208,7 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
   };
 
   const hw = PX + 2;
-  // Chunks with no hills, mountains or lava skip the height work. A cliff face reaches up to 8 pixels below its ground, which stays inside the chunk below, so one tile of margin is enough.
+  // Chunks with no hills, mountains or lava skip the height work. A cliff face reaches up to 12 pixels below its ground, which stays inside the tile row below, so one tile of margin is enough.
   let needHeight = false;
   for (let ty = Math.max(0, cy * CHUNK - 1); ty <= Math.min(n - 1, cy * CHUNK + CHUNK) && !needHeight; ty++) {
     for (let tx = Math.max(0, cx * CHUNK - 1); tx <= Math.min(n - 1, cx * CHUNK + CHUNK); tx++) {
@@ -274,16 +275,16 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
         continue;
       }
 
-      // The cliff face: hills and mountains stand up from the ground. A pixel of lower ground that has higher ground just above it (up to 4 pixels for hills, 8 for mountains) is part of the wall.
+      // The cliff face: hills and mountains stand up from the ground. A pixel of lower ground that has higher ground just above it (up to 4 pixels for hills, 12 for mountains) is part of the wall.
       // The wall is lit at the top and dark at the foot, with streaks running down it. It also covers the sea and the beach below a mountain.
       const own = levelOf(t);
       if (needHeight && own < 2) {
         let wall = false;
-        for (let d = 1; d <= 2 * STEP; d++) {
+        for (let d = 1; d <= MAX_WALL; d++) {
           const up = tileAt(wx, wy - d);
           const above = levelOf(up);
-          if (above > own && d <= (above - own) * STEP) {
-            const height = (above - own) * STEP;
+          if (above > own && d <= LEVEL_PX[above] - LEVEL_PX[own]) {
+            const height = LEVEL_PX[above] - LEVEL_PX[own];
             let k = d === 1 ? 3 : d >= height ? 0 : d * 2 <= height ? 2 : 1;
             if (((X + Math.floor(s1 * 5)) % 5) === 0) k = Math.max(0, k - 1);
             if (k < 3 && bayer(X, Y) > 0.88) k = Math.min(3, k + 1);
