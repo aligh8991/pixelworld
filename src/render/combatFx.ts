@@ -1,13 +1,15 @@
 import { Container, Sprite, Texture } from 'pixi.js';
-import type { Application } from 'pixi.js';
 import { TILE, KINGDOM_COLORS, BUB, MAX_UNITS } from '../shared/constants';
 import { FX, FX_STRIDE } from '../shared/fx';
 import { ROLE } from '../shared/look';
 import type { UnitFrame } from '../shared/protocol';
 import type { GameRenderer } from './GameRenderer';
+import { SWORD, CLAW, FIST, SWING_MS, swingKindOf, swingPhase } from './swing';
 
-// The life on top of the map, drawn in a layer of its own that moves and zooms with the map. Nothing here touches the simulation: it only draws what the frames tell it.
+// The life on top of the map, drawn in a layer of its own that moves and zooms with the map (it joins the map through GameRenderer.addEffects).
+// Nothing here touches the simulation: it only draws what the frames tell it.
 // - Fights: a swing for everyone who is fighting, different for swords (a crescent), claws (three scratches) and fists (a small burst), with an impact flash and sparks, blood or dust.
+//   The units swing their arms by the same clock (see swing.ts), so the flash lands as the arm comes down.
 // - Deaths: blood and dust for a violent death with a body that stays for a while, pale wisps for a quiet one.
 // - Buildings: arrows from towers, flames and smoke where a raider strikes, dust, debris, smoke and embers where one collapses, and a ruin that smoulders for a while.
 // - Armies: a general wears a gold crown and stands in a ring of his kingdom's colour; soldiers on the march raise dust.
@@ -35,12 +37,6 @@ const FLAME = [0xff7a1a, 0xffb02e, 0xffe27a];
 const CHIPS = [0xc79a5a, 0x8a6a3a, 0xf0dcae];
 const ROCK_SPARKS = [0xffffff, 0xd8d8e0, 0xa0a0b0];
 const CROP_BITS = [0x8cc63f, 0xf2d35a, 0xb4e05a];
-
-// the kinds of swing
-const SWORD = 0;
-const CLAW = 1;
-const FIST = 2;
-const SWING_MS = [420, 300, 500];
 
 interface Particle {
   sprite: Sprite;
@@ -177,14 +173,14 @@ function ringTexture(): Texture {
 
 export class CombatFx {
   private layer = new Container();
-  private root: Container | null = null;
-  private app: Application | null = null;
+  private host: GameRenderer;
+  private tickFn = (): void => this.tick();
   private particles: Particle[] = [];
   private spare: Sprite[] = [];
   private swingFrames: Texture[][] = [[], [], []];
   private swingSprites: Sprite[] = [];
-  private crownTex: Texture | null = null;
-  private ringTex: Texture | null = null;
+  private crownTex: Texture;
+  private ringTex: Texture;
   private crowns: Sprite[] = [];
   private rings: Sprite[] = [];
   private bodyTex = new Map<number, Texture>();
@@ -209,15 +205,10 @@ export class CombatFx {
   private workBubble = new Uint8Array(MAX_UNITS);
   private lastCycle = new Map<number, number>();
   private lastDust = new Map<number, number>();
-  private on = false;
   private dead = false;
 
   constructor(r: GameRenderer) {
-    // the renderer keeps its map layers and its application to itself; this layer joins them, just under the work bubbles
-    const inner = r as unknown as { root?: Container; app?: Application };
-    if (!inner.root || !inner.app) return;
-    this.root = inner.root;
-    this.app = inner.app;
+    this.host = r;
     for (let f = 0; f < 3; f++) {
       this.swingFrames[SWORD].push(swordTexture(f));
       this.swingFrames[CLAW].push(clawTexture(f));
@@ -225,15 +216,13 @@ export class CombatFx {
     for (let f = 0; f < 2; f++) this.swingFrames[FIST].push(fistTexture(f));
     this.crownTex = crownTexture();
     this.ringTex = ringTexture();
-    const at = Math.max(0, this.root.children.length - 1);
-    this.root.addChildAt(this.layer, at);
-    this.app.ticker.add(this.tick, this);
-    this.on = true;
+    r.addEffects(this.layer);
+    r.onFrame(this.tickFn);
   }
 
   // what the simulation reported since the last frame: deaths, arrows, strikes and collapsing buildings
   addEvents(a: Float32Array): void {
-    if (!this.on || !this.layer.visible) return;
+    if (this.dead || !this.layer.visible) return;
     const n = Math.min(Math.floor(a.length / FX_STRIDE), MAX_EVENTS_PER_FRAME);
     for (let e = 0; e < n; e++) {
       const o = e * FX_STRIDE;
@@ -249,7 +238,7 @@ export class CombatFx {
 
   // the units of the latest frame: who is fighting, who is a soldier or a general and who is hard at work; kmeta has the colour of every kingdom
   setUnits(f: UnitFrame, kmeta: Int8Array): void {
-    if (!this.on) return;
+    if (this.dead) return;
     const now = performance.now();
     this.frameGap = Math.max(30, Math.min(200, now - this.frameTime));
     this.frameTime = now;
@@ -299,14 +288,13 @@ export class CombatFx {
   destroy(): void {
     if (this.dead) return;
     this.dead = true;
-    if (this.app) this.app.ticker.remove(this.tick, this);
-    if (this.root) this.root.removeChild(this.layer);
+    this.host.offFrame(this.tickFn);
+    this.host.removeEffects(this.layer);
     this.layer.destroy({ children: true });
     for (const list of this.swingFrames) for (const t of list) t.destroy(true);
-    if (this.crownTex) this.crownTex.destroy(true);
-    if (this.ringTex) this.ringTex.destroy(true);
+    this.crownTex.destroy(true);
+    this.ringTex.destroy(true);
     this.bodyTex.forEach((t) => t.destroy(true));
-    this.on = false;
   }
 
   // ---- making things ----
@@ -403,12 +391,12 @@ export class CombatFx {
   // ---- the passing of time ----
 
   private tick(): void {
-    if (!this.on || !this.root || !this.app) return;
-    const zoom = this.root.scale.x;
+    if (this.dead) return;
+    const zoom = this.host.getZoom();
     this.layer.visible = zoom >= MIN_ZOOM;
     if (!this.layer.visible) return;
     const now = performance.now();
-    const dt = Math.min(0.1, this.app.ticker.deltaMS / 1000);
+    const dt = Math.min(0.1, this.host.frameMs() / 1000);
     const t = Math.min(1, Math.max(0, (now - this.frameTime) / this.frameGap));
     this.updateParticles(dt);
     this.updateBodies(dt);
@@ -486,8 +474,7 @@ export class CombatFx {
 
   private swingKind(id: number): number {
     const kind = this.kindOf[id];
-    if ((kind & 127) >= 4) return CLAW;
-    return (kind & 128) !== 0 ? SWORD : FIST;
+    return swingKindOf(kind & 127, (kind & 128) !== 0);
   }
 
   // everyone who is fighting swings out of step with the others; where the swing lands there is a flash, and sparks (swords), blood (claws) or dust (fists)
@@ -504,10 +491,10 @@ export class CombatFx {
       const id = this.fighters[j];
       const type = this.swingKind(id);
       const period = SWING_MS[type];
-      const phase = now + id * 137;
-      const cycle = Math.floor(phase / period);
+      const phase = swingPhase(now, id, period);
+      const cycle = Math.floor((now + id * 137) / period);
       const frames = this.swingFrames[type];
-      const frame = Math.min(frames.length - 1, Math.floor((phase % period) / (period / 3)));
+      const frame = Math.min(frames.length - 1, Math.floor(phase / (period / 3)));
       const dir = (this.flags[id] & 1) === 1 ? -1 : 1;
       const x = this.px(id, t);
       const y = this.py(id, t);
@@ -536,10 +523,10 @@ export class CombatFx {
       let crown = this.crowns[j];
       let ring = this.rings[j];
       if (!crown || !ring) {
-        ring = new Sprite(this.ringTex as Texture);
+        ring = new Sprite(this.ringTex);
         ring.anchor.set(0.5);
         ring.alpha = 0.7;
-        crown = new Sprite(this.crownTex as Texture);
+        crown = new Sprite(this.crownTex);
         crown.anchor.set(0.5, 1);
         this.layer.addChild(ring);
         this.layer.addChild(crown);

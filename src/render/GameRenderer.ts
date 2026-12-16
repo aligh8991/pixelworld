@@ -1,12 +1,8 @@
 import { Application, Container, Sprite, Texture, Rectangle } from 'pixi.js';
-import { TILE, CHUNK, MAX_UNITS, R, B, T, KINGDOM_COLORS } from '../shared/constants';
+import { TILE, CHUNK, R, B, T, KINGDOM_COLORS } from '../shared/constants';
 import { BX } from '../shared/buildings';
 import type { TileArrays, UnitFrame } from '../shared/protocol';
-import { unitKey } from '../shared/look';
-import { getBubbleCanvas } from './sprites';
-import { UnitAtlas } from './unitAtlas';
-import { unitImage, UNIT_CELL_W, UNIT_CELL_H, NEUTRAL_COLOR } from './art/units';
-import { shipImg, kingdomHex, SHIP_W, SHIP_H, SHIP_AX, SHIP_AY } from './art/ships';
+import { UnitLayer } from './unitLayer';
 import { paintChunk, paintOverviewTile, kingdomColors, treeSpriteFor, flagSpotAt, FLAG_SPOT, LIGHT_KINDS, CHUNK_PX, OV } from './art/chunk';
 import { paintLiquid, LIQ_FRAMES } from './art/terrain';
 import { imgToCanvas } from './art/dom';
@@ -20,7 +16,7 @@ import { qualityOf } from './quality';
 import type { QualityProfile } from './quality';
 import { newSky, skyAtDay, layerTint, easeDay, SKY_START } from './sky';
 import { SwayAtlas } from './swayAtlas';
-import { WaterFx, SHIP_FX_STRIDE } from './waterFx';
+import { WaterFx } from './waterFx';
 import { WeatherFx } from './weatherFx';
 import type { Img, Sprite as ArtSprite } from './art/img';
 
@@ -40,11 +36,6 @@ const MAX_ZOOM = 6;
 // Neighbouring stages fade into each other between FADE_START and FADE_END.
 const FADE_START = 0.4;
 const FADE_END = 0.58;
-const NEAR_ZOOM = 1.6;
-// art pixels walked per walking frame, so feet do not slide
-const STRIDE = 6;
-// unit kinds from this number up are ships
-const FIRST_SHIP = 7;
 const MAX_LIVE_CHUNKS = 110;
 const PAINT_BUDGET_MS = 9;
 // the sea and lava are drawn at half size, with a few animation frames played in this order
@@ -115,6 +106,8 @@ export class GameRenderer {
   private weatherLayer = new Container();
   private lightLayer = new Container();
   private bubbleLayer = new Container();
+  // the people, animals and ships, made when the screen starts
+  private units: UnitLayer | null = null;
   private tiles: TileArrays | null = null;
   private kmeta = new Int8Array(0);
   private kcol: number[] = [];
@@ -143,15 +136,6 @@ export class GameRenderer {
   private ovDirty = false;
   private ovBox = [0, 0, 0, 0];
   private ovLast = 0;
-  private atlas: UnitAtlas | null = null;
-  private atlasTex: Texture | null = null;
-  private unitTex = new Map<number, Texture>();
-  private atlasResets = 0;
-  private shipAtlas: UnitAtlas | null = null;
-  private shipAtlasTex: Texture | null = null;
-  private shipTex = new Map<number, Texture>();
-  private shipResets = 0;
-  private bubbleTex: Record<number, Texture> = {};
   private swayAtlas: SwayAtlas | null = null;
   private swayAtlasTex: Texture | null = null;
   private swayFrames = new Map<ArtSprite, Texture[]>();
@@ -161,9 +145,6 @@ export class GameRenderer {
   private weatherFx: WeatherFx | null = null;
   // the rain clouds of the latest frame: five numbers each (see FromWorker in shared/protocol.ts)
   private clouds = new Float32Array(0);
-  // what the water effects need to know about every ship in view this frame (see SHIP_FX_STRIDE in waterFx.ts)
-  private shipFx: number[] = [];
-  private shipFxN = 0;
   // the wind's own clock: it runs at the wind speed setting, so changing the slider never makes the gusts jump
   private windClock = 0;
   private lastWindAt = 0;
@@ -180,19 +161,6 @@ export class GameRenderer {
   private flagSprites: Sprite[] = [];
   private lightSprites: Sprite[] = [];
   private smokeSprites: Sprite[] = [];
-  private unitSprites: Sprite[] = [];
-  private bubbleSprites: Sprite[] = [];
-  private walkAcc = new Float32Array(MAX_UNITS);
-  private lastRX = new Float32Array(MAX_UNITS);
-  private lastRY = new Float32Array(MAX_UNITS);
-  private frame: UnitFrame | null = null;
-  private curX = new Float32Array(MAX_UNITS);
-  private curY = new Float32Array(MAX_UNITS);
-  private prevX = new Float32Array(MAX_UNITS);
-  private prevY = new Float32Array(MAX_UNITS);
-  private seen = new Uint8Array(MAX_UNITS);
-  private frameTime = 0;
-  private frameGap = 60;
   private camX = 0;
   private camY = 0;
   private zoom = 1;
@@ -248,23 +216,13 @@ export class GameRenderer {
     this.root.addChild(this.bubbleLayer);
     this.app.stage.addChild(this.root);
 
-    this.atlas = new UnitAtlas(1536, UNIT_CELL_W, UNIT_CELL_H);
-    this.atlasTex = Texture.from(this.atlas.canvas);
-    this.atlasTex.source.scaleMode = 'nearest';
-    this.shipAtlas = new UnitAtlas(1024, SHIP_W, SHIP_H);
-    this.shipAtlasTex = Texture.from(this.shipAtlas.canvas);
-    this.shipAtlasTex.source.scaleMode = 'nearest';
+    this.units = new UnitLayer(this.unitLayer, this.bubbleLayer);
     this.swayAtlas = new SwayAtlas(SWAY_ATLAS);
     this.swayAtlasTex = Texture.from(this.swayAtlas.canvas);
     this.swayAtlasTex.source.scaleMode = 'nearest';
     this.waterFx = new WaterFx(this.waterLayer, (img) => this.frameTexture(img));
     this.weatherFx = new WeatherFx(this.weatherLayer);
     for (let k = 0; k < LIGHT_KINDS; k++) this.lightTex.push(this.makeLightTexture(LIGHT_COLORS[k]));
-    for (let code = 1; code <= 6; code++) {
-      const t = Texture.from(getBubbleCanvas(code));
-      t.source.scaleMode = 'nearest';
-      this.bubbleTex[code] = t;
-    }
     this.paintData = new ImageData(new Uint8ClampedArray(this.paintBuf.buffer), CHUNK_PX, CHUNK_PX);
     for (let k = 0; k < LIQ_FRAMES; k++) {
       const buf = new Uint32Array(LQ * LQ);
@@ -297,6 +255,34 @@ export class GameRenderer {
   // frames per second the map is drawing right now
   getFps(): number {
     return this.app.ticker.FPS;
+  }
+
+  // how far the map is zoomed in right now
+  getZoom(): number {
+    return this.zoom;
+  }
+
+  // milliseconds the last screen frame took
+  frameMs(): number {
+    return this.app.ticker.deltaMS;
+  }
+
+  // Other drawing code joins the map here. A layer added with addEffects moves and zooms with the map, lies above the people and
+  // below the work bubbles, and is not tinted by the sky. onFrame runs a function on every screen frame, after the map has been drawn.
+  addEffects(layer: Container): void {
+    this.root.addChildAt(layer, Math.max(0, this.root.children.length - 1));
+  }
+
+  removeEffects(layer: Container): void {
+    this.root.removeChild(layer);
+  }
+
+  onFrame(fn: () => void): void {
+    this.app.ticker.add(fn);
+  }
+
+  offFrame(fn: () => void): void {
+    this.app.ticker.remove(fn);
   }
 
   // the rain clouds of the latest simulation frame
@@ -450,26 +436,9 @@ export class GameRenderer {
     this.ovLast = now;
   }
 
+  // the units of the latest simulation frame
   applyFrame(f: UnitFrame): void {
-    const now = performance.now();
-    this.frameGap = Math.max(30, Math.min(200, now - this.frameTime));
-    this.frameTime = now;
-    const seenNow = new Uint8Array(MAX_UNITS);
-    for (let k = 0; k < f.n; k++) {
-      const id = f.id[k];
-      if (this.seen[id]) {
-        this.prevX[id] = this.curX[id];
-        this.prevY[id] = this.curY[id];
-      } else {
-        this.prevX[id] = f.x[k];
-        this.prevY[id] = f.y[k];
-      }
-      this.curX[id] = f.x[k];
-      this.curY[id] = f.y[k];
-      seenNow[id] = 1;
-    }
-    this.seen = seenNow;
-    this.frame = f;
+    if (this.units) this.units.applyFrame(f);
   }
 
   centerOn(tx: number, ty: number, zoom?: number): void {
@@ -625,6 +594,7 @@ export class GameRenderer {
   private update(): void {
     const tiles = this.tiles;
     if (!tiles) return;
+    const units = this.units as UnitLayer;
     const now = performance.now();
     // the quality preset can change at any time from the settings
     const q = qualityOf(windTuning.quality);
@@ -740,8 +710,8 @@ export class GameRenderer {
       if (this.liveChunks > MAX_LIVE_CHUNKS) this.evict(now);
     }
     this.flushOverview(now);
-    this.updateUnits(vx0, vy0, vx1, vy1, now);
-    if (showChunks) (this.waterFx as WaterFx).update(tiles, this.kmeta, vx0, vy0, vx1, vy1, this.windClock, sky, clamp01((this.zoom - 0.8) / 0.3), this.shipFx, this.shipFxN);
+    units.update(vx0, vy0, vx1, vy1, now, this.zoom, this.kmeta);
+    if (showChunks) (this.waterFx as WaterFx).update(tiles, this.kmeta, vx0, vy0, vx1, vy1, this.windClock, sky, clamp01((this.zoom - 0.8) / 0.3), units.shipFx, units.shipFxN);
     this.updatePlants(vx0, vy0, vx1, vy1, this.windClock);
     this.updateFlags(vx0, vy0, vx1, vy1, this.windClock);
     this.updateTrees(vx0, vy0, vx1, vy1, this.windClock);
@@ -1007,152 +977,6 @@ export class GameRenderer {
       }
     }
     for (let i = shown; i < this.smokeSprites.length; i++) this.smokeSprites[i].visible = false;
-  }
-
-  private unitTexture(kind: number, sex: number, stage: number, role: number, look: number, color: number, frame: number): Texture {
-    const atlas = this.atlas as UnitAtlas;
-    if (atlas.resets !== this.atlasResets) {
-      this.atlasResets = atlas.resets;
-      this.unitTex.clear();
-    }
-    const key = unitKey(kind, sex, stage, role, look, color, frame);
-    let tex = this.unitTex.get(key);
-    if (!tex) {
-      const cell = atlas.get(key, () => unitImage({ kind, sex, stage, role, look, color, frame }));
-      if (atlas.resets !== this.atlasResets) {
-        this.atlasResets = atlas.resets;
-        this.unitTex.clear();
-      }
-      tex = new Texture({ source: (this.atlasTex as Texture).source, frame: new Rectangle(cell.x, cell.y, UNIT_CELL_W, UNIT_CELL_H) });
-      this.unitTex.set(key, tex);
-    }
-    return tex;
-  }
-
-  private shipTexture(kind: number, race: number, color: number, heading: number, frame: number): Texture {
-    const atlas = this.shipAtlas as UnitAtlas;
-    if (atlas.resets !== this.shipResets) {
-      this.shipResets = atlas.resets;
-      this.shipTex.clear();
-    }
-    const key = ((((kind * 4 + race) * 9 + color) * 3 + heading) * 2 + frame) >>> 0;
-    let tex = this.shipTex.get(key);
-    if (!tex) {
-      const cell = atlas.get(key, () => shipImg(kind, race, heading, frame, kingdomHex(color)));
-      if (atlas.resets !== this.shipResets) {
-        this.shipResets = atlas.resets;
-        this.shipTex.clear();
-      }
-      tex = new Texture({ source: (this.shipAtlasTex as Texture).source, frame: new Rectangle(cell.x, cell.y, SHIP_W, SHIP_H) });
-      this.shipTex.set(key, tex);
-    }
-    return tex;
-  }
-
-  private updateUnits(vx0: number, vy0: number, vx1: number, vy1: number, now: number): void {
-    const f = this.frame;
-    const t = Math.max(0, Math.min(1, (now - this.frameTime) / this.frameGap));
-    let shown = 0;
-    let bshown = 0;
-    this.shipFxN = 0;
-    // units fade in with the middle stage, work bubbles with the near stage
-    const unitAlpha = clamp01((this.zoom - 0.46) / 0.12);
-    const bubbleAlpha = clamp01((this.zoom - (NEAR_ZOOM - 0.1)) / 0.2);
-    this.unitLayer.alpha = unitAlpha;
-    this.bubbleLayer.alpha = bubbleAlpha;
-    const showUnits = unitAlpha > 0;
-    const showBubbles = bubbleAlpha > 0;
-    if (f && showUnits) {
-      for (let k = 0; k < f.n; k++) {
-        const id = f.id[k];
-        const x = (this.prevX[id] + (this.curX[id] - this.prevX[id]) * t) * TILE;
-        const y = (this.prevY[id] + (this.curY[id] - this.prevY[id]) * t) * TILE;
-        if (x < vx0 - 30 || x > vx1 + 30 || y < vy0 - 30 || y > vy1 + 40) continue;
-        let s = this.unitSprites[shown];
-        if (!s) {
-          s = new Sprite();
-          this.unitLayer.addChild(s);
-          this.unitSprites[shown] = s;
-        }
-        const kind = f.kind[k];
-        const kg = f.kingdom[k];
-        const flags = f.flags[k];
-        if (kind >= FIRST_SHIP) {
-          // ships: kingdom color on the sail, race style from the kingdom, heading from the way they are moving
-          const meta = kg >= 0 ? kg * 2 : -1;
-          const shipColor = meta >= 0 ? this.kmeta[meta] % 8 : NEUTRAL_COLOR;
-          const race = meta >= 0 ? this.kmeta[meta + 1] & 3 : 0;
-          const dx = this.curX[id] - this.prevX[id];
-          const dy = this.curY[id] - this.prevY[id];
-          const heading = Math.abs(dy) > Math.abs(dx) * 1.4 && Math.abs(dy) > 0.01 ? (dy < 0 ? 1 : 2) : 0;
-          const shipFrame = (Math.floor(now / 320) + id) & 1;
-          const flip = heading === 0 && flags & 1 ? 1 : 0;
-          s.texture = this.shipTexture(kind, race, shipColor, heading, shipFrame);
-          s.anchor.set(SHIP_AX / SHIP_W, SHIP_AY / SHIP_H);
-          s.scale.x = flip ? -1 : 1;
-          s.position.set(x, y);
-          s.visible = true;
-          shown++;
-          const o = this.shipFxN * SHIP_FX_STRIDE;
-          this.shipFx[o] = x;
-          this.shipFx[o + 1] = y;
-          this.shipFx[o + 2] = dx;
-          this.shipFx[o + 3] = dy;
-          this.shipFx[o + 4] = flip;
-          this.shipFx[o + 5] = kind;
-          this.shipFx[o + 6] = race;
-          this.shipFx[o + 7] = shipColor;
-          this.shipFx[o + 8] = heading;
-          this.shipFx[o + 9] = shipFrame;
-          this.shipFxN++;
-          continue;
-        }
-        s.anchor.set(0.5, 1);
-        const color = kind < 4 && kg >= 0 ? this.kmeta[kg * 2] % 8 : NEUTRAL_COLOR;
-        // frames 0-3 walk (the cycle advances with distance walked), 4-5 are the work swing
-        let frame = 0;
-        if (flags & 4) {
-          frame = 4 + ((Math.floor(now / 260) + id) & 1);
-        } else if (flags & 2) {
-          const d = Math.min(12, Math.hypot(x - this.lastRX[id], y - this.lastRY[id]));
-          this.walkAcc[id] += d;
-          frame = Math.floor(this.walkAcc[id] / STRIDE) & 3;
-        }
-        this.lastRX[id] = x;
-        this.lastRY[id] = y;
-        s.texture = this.unitTexture(kind, f.sex[k], f.stage[k], f.role[k], f.look[k], color, frame);
-        s.visible = true;
-        s.position.set(x, y + 2);
-        s.scale.x = flags & 1 ? -1 : 1;
-        shown++;
-        const bub = f.bubble[k];
-        if (showBubbles && bub > 0) {
-          let b = this.bubbleSprites[bshown];
-          if (!b) {
-            b = new Sprite();
-            b.anchor.set(0.2, 1);
-            this.bubbleLayer.addChild(b);
-            this.bubbleSprites[bshown] = b;
-          }
-          b.texture = this.bubbleTex[bub];
-          b.visible = true;
-          b.position.set(x, y - (f.stage[k] === 0 ? 9 : 14));
-          bshown++;
-        }
-      }
-    }
-    for (let i = shown; i < this.unitSprites.length; i++) this.unitSprites[i].visible = false;
-    for (let i = bshown; i < this.bubbleSprites.length; i++) this.bubbleSprites[i].visible = false;
-    const atlas = this.atlas as UnitAtlas;
-    if (atlas.added) {
-      atlas.added = false;
-      (this.atlasTex as Texture).source.update();
-    }
-    const ships = this.shipAtlas as UnitAtlas;
-    if (ships.added) {
-      ships.added = false;
-      (this.shipAtlasTex as Texture).source.update();
-    }
   }
 
   private attachInput(canvas: HTMLCanvasElement): void {
