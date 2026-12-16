@@ -117,6 +117,8 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
         if (combat.current) {
           combat.current.setUnits(m.units, m.kmeta);
           combat.current.addEvents(m.fx);
+          // the villages under siege get a capture bar
+          if (m.stats) combat.current.setCaptures(m.stats);
         }
         setYear(m.year);
         if (m.stats) {
