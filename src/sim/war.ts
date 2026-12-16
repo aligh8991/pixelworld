@@ -7,7 +7,7 @@ import { pushEvent, touch } from './world';
 import { wreck } from './rebuild';
 import { allied, setAlliance, alliesOf } from './relations';
 import { pushFx } from './fx';
-import type { World } from './world';
+import type { World, Kingdom } from './world';
 
 // soldier[i] is 1 for a villager who has joined the army. Soldiers, wars, sieges and calm times are saved with the world (see exportWar).
 export const soldier = new Uint8Array(MAX_UNITS);
@@ -19,7 +19,7 @@ const calm: Map<number, number> = new Map();
 // how many each side has lost in a war: [the lower kingdom number, the higher one]. They are not saved, so a loaded war counts from the load.
 const deaths: Map<number, number[]> = new Map();
 // Each army has a general: its strongest soldier. He is chosen again whenever there is none, so generals are not saved with the world.
-// In a war the army gathers around him before it marches: gathered is true once most of the soldiers are near him (or after a wait), and stays true until the war ends.
+// In a war the army gathers around him before it marches: gathered is true once most of the soldiers are near him and the army is strong enough (or after a wait), and stays true until the war ends.
 const generals: Map<number, number> = new Map();
 const gathered: Map<number, boolean> = new Map();
 const rallyFrom: Map<number, number> = new Map();
@@ -31,9 +31,14 @@ const WAR_SEC = 600;
 const CALM_SEC = 360;
 const RALLY_RADIUS = 10;
 const RALLY_SHARE = 0.6;
+// an army this strong, as a share of the size its kingdom aims for, is ready to march; a weaker one waits for more soldiers
+const READY_SHARE = 0.7;
 const RALLY_WAIT = 600;
+// how long a weak army waits for more soldiers before it marches anyway
+const MUSTER_WAIT = 1500;
 const COMMAND_RADIUS = 8;
 const ROUT_TICKS = 150;
+const MAX_ARMY = 24;
 
 function key(a: number, b: number): number {
   return a < b ? a * 256 + b : b * 256 + a;
@@ -56,6 +61,11 @@ export function enemiesOf(id: number): number[] {
     else if (b === id) out.push(a);
   });
   return out;
+}
+
+// how many soldiers a kingdom aims to have: one for every eight people, at most 24
+export function armyTarget(kd: Kingdom): number {
+  return Math.min(MAX_ARMY, Math.floor(kd.pop / 8));
 }
 
 // the unit number of a kingdom's general, or -1
@@ -270,7 +280,7 @@ function train(w: World): void {
     if (built[BX.BARRACKS] === 0 || kd.iron < 1) continue;
     let have = 0;
     for (let i = 0; i < u.count; i++) if (u.alive[i] === 1 && soldier[i] === 1 && u.kingdom[i] === kd.id) have++;
-    if (have >= Math.min(24, Math.floor(kd.pop / 8))) continue;
+    if (have >= armyTarget(kd)) continue;
     const start = w.rng.int(Math.max(1, u.count));
     for (let k = 0; k < u.count; k++) {
       const i = (k + start) % u.count;
@@ -287,7 +297,8 @@ function train(w: World): void {
 }
 
 // Every army has a general, its healthiest soldier. When he falls the army is scattered for fifteen seconds, then the next one takes over and it gathers again.
-// In a war the army waits for its soldiers to gather around him: once 60% are within ten tiles of him, or after a minute, it marches and stays marching until peace.
+// In a war the army waits until 60% of its soldiers are within ten tiles of him and it has at least 70% of the soldiers its kingdom aims for.
+// A weaker army waits up to two and a half minutes for more soldiers, a strong one up to a minute for the stragglers; then it marches and stays marching until peace.
 function commandArmies(w: World, army: number[]): void {
   const u = w.units;
   const K = w.kingdoms.length;
@@ -329,9 +340,14 @@ function commandArmies(w: World, army: number[]): void {
     for (let i = 0; i < u.count; i++) {
       if (u.alive[i] === 1 && soldier[i] === 1 && u.kingdom[i] === k && Math.hypot(u.x[i] - u.x[gen], u.y[i] - u.y[gen]) <= RALLY_RADIUS) near++;
     }
-    if (!rallyFrom.has(k)) rallyFrom.set(k, w.tick);
+    if (!rallyFrom.has(k)) {
+      rallyFrom.set(k, w.tick);
+      if (army[k] >= 3) pushEvent(w, 'info', kd.name + ' is mustering its army', kd.cx, kd.cy, k);
+    }
     const waited = w.tick - (rallyFrom.get(k) as number);
-    gathered.set(k, near >= Math.ceil(army[k] * RALLY_SHARE) || waited > RALLY_WAIT);
+    const strong = army[k] >= Math.ceil(armyTarget(kd) * READY_SHARE);
+    const together = near >= Math.ceil(army[k] * RALLY_SHARE);
+    gathered.set(k, (strong && together) || waited > (strong ? RALLY_WAIT : MUSTER_WAIT));
   }
 }
 
