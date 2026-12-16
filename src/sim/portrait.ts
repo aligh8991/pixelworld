@@ -2,10 +2,10 @@ import { KIND_NAMES, JOB, JOB_NAMES } from '../shared/constants';
 import { BX } from '../shared/buildings';
 import { builtCounts } from './industry';
 import { isSoldier } from './war';
-import { CLAN_NAMES, personName, personTraits, clanOf, motherOf, fatherOf, childrenOf, kingdomFaith, kingdomCulture, kingdomTongue, moodWord } from './culture';
+import { CLAN_NAMES, personName, personTraits, clanOf, motherOf, fatherOf, childrenOf, herdAround, kingdomFaith, kingdomCulture, kingdomTongue, moodWord } from './culture';
 import type { World, Kingdom } from './world';
 
-// What the inspect window says about people and kingdoms: names, clans, traits, mood, faith, family and what they carry.
+// What the inspect window says about people, animals and kingdoms: names, clans, traits, moods, faith, family and what they carry.
 export function personTitle(w: World, i: number): string {
   return personName(w, i) + ' (' + KIND_NAMES[w.units.kind[i]] + ')';
 }
@@ -27,13 +27,8 @@ function carried(w: World, i: number): string {
   return '';
 }
 
-export function personLines(w: World, i: number): string[] {
-  const u = w.units;
-  const k = u.kingdom[i];
+function familyLines(w: World, i: number): string[] {
   const out: string[] = [];
-  out.push('Clan ' + CLAN_NAMES[clanOf(w, i)] + ', ' + personTraits(w, i).join(' and '));
-  out.push('Mood: ' + moodWord(w, i));
-  if (k >= 0 && w.kingdoms[k] && w.kingdoms[k].alive) out.push('Faith: ' + kingdomFaith(w, k).name);
   const mom = motherOf(w, i);
   const dad = fatherOf(w, i);
   const parents: string[] = [];
@@ -42,8 +37,30 @@ export function personLines(w: World, i: number): string[] {
   if (parents.length > 0) out.push('Family: ' + parents.join(', '));
   const kids = childrenOf(w, i);
   if (kids > 0) out.push('Children: ' + kids);
+  return out;
+}
+
+export function personLines(w: World, i: number): string[] {
+  const u = w.units;
+  const k = u.kingdom[i];
+  const out: string[] = [];
+  out.push('Clan ' + CLAN_NAMES[clanOf(w, i)] + ', ' + personTraits(w, i).join(' and '));
+  out.push('Mood: ' + moodWord(w, i));
+  out.push('Lifespan: ' + Math.floor(u.maxAge[i]) + ' years');
+  if (k >= 0 && w.kingdoms[k] && w.kingdoms[k].alive) out.push('Faith: ' + kingdomFaith(w, k).name);
+  for (const l of familyLines(w, i)) out.push(l);
   const item = carried(w, i);
   if (item) out.push('Carries: ' + item);
+  return out;
+}
+
+// an animal has a name, two traits, a mother, young of its own and a herd around it
+export function animalLines(w: World, i: number): string[] {
+  const out: string[] = [];
+  out.push('Traits: ' + personTraits(w, i).join(' and '));
+  for (const l of familyLines(w, i)) out.push(l);
+  const herd = herdAround(w, i, 6);
+  out.push(herd > 0 ? 'Herd: ' + herd + ' of its kind nearby' : 'Alone');
   return out;
 }
 

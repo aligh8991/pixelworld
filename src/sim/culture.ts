@@ -3,9 +3,9 @@ import { lawsOf } from './laws';
 import { addOpinion } from './relations';
 import type { World, Kingdom } from './world';
 
-// Culture: names, languages, traits, families, clans, faiths and the cultures of kingdoms.
+// Culture: names, languages, traits, families, clans, faiths and the cultures of kingdoms. Animals have names, traits and mothers too.
 // Almost everything here is worked out from a hash of who or what it is, so it is the same every time and nothing needs saving; it never touches the world's random numbers.
-// Only families are remembered while the game runs (who was born to whom), and they are not saved: after loading, people born earlier have no known parents.
+// Only families are remembered while the game runs (who was born to whom), and they are not saved: after loading, those born earlier have no known parents.
 // With the culture law on, a kingdom's culture gives a small bonus and kingdoms of the same faith like each other more than kingdoms of different faiths.
 function mix(a: number, b: number, c: number): number {
   let h = Math.imul(a + 1, 2654435761) ^ Math.imul(b | 0, 2246822519) ^ Math.imul(c + 7, 374761393);
@@ -33,6 +33,14 @@ export const CULTURES = ['martial', 'scholarly', 'mercantile', 'pious'];
 
 export const TRAIT_NAMES = ['brave', 'timid', 'kind', 'greedy', 'clever', 'strong', 'lazy', 'hardy'];
 
+// animals have their own names and traits, by kind: sheep, wolf and bear
+export const ANIMAL_TRAITS = ['gentle', 'skittish', 'bold', 'greedy', 'lazy', 'swift', 'curious', 'stubborn'];
+export const ANIMAL_NAMES: string[][] = [
+  ['Woolly', 'Daisy', 'Clover', 'Biscuit', 'Puff', 'Maple', 'Nibbles', 'Fleece'],
+  ['Fang', 'Shadow', 'Ash', 'Storm', 'Ember', 'Gale', 'Howl', 'Flint'],
+  ['Bruno', 'Moss', 'Bramble', 'Grizz', 'Honey', 'Boulder', 'Thistle', 'Rumble'],
+];
+
 export const CLAN_NAMES = ['Ironhand', 'Oakshield', 'Stormcrow', 'Redfox', 'Greyhorn', 'Brightwater', 'Stonefist', 'Ashwood', 'Goldmane', 'Nightbloom', 'Hawkeye', 'Thornwall'];
 
 interface Tongue {
@@ -50,6 +58,11 @@ const TONGUES: Tongue[] = [
 ];
 const DIALECTS = ['Northern', 'Southern', 'Eastern', 'Western'];
 
+// people are kinds 0 to 3, animals 4 to 6 (boats come after them)
+export function isAnimal(kind: number): boolean {
+  return kind >= KIND.SHEEP && kind <= KIND.BEAR;
+}
+
 function raceOfUnit(w: World, unit: number): number {
   const k = w.units.kingdom[unit];
   if (k >= 0 && w.kingdoms[k]) return w.kingdoms[k].race;
@@ -57,18 +70,24 @@ function raceOfUnit(w: World, unit: number): number {
   return kind < 4 ? kind : 0;
 }
 
-// the name of a person, in the language of their race
+// the name of a person, in the language of their race, or of an animal from the names of its kind
 export function personName(w: World, unit: number): string {
-  const t = TONGUES[raceOfUnit(w, unit)];
   const h = mix(unit, w.seed, w.units.look[unit] + 17);
+  const kind = w.units.kind[unit];
+  if (isAnimal(kind)) {
+    const names = ANIMAL_NAMES[kind - KIND.SHEEP];
+    return names[h % names.length];
+  }
+  const t = TONGUES[raceOfUnit(w, unit)];
   return t.first[h % t.first.length] + t.last[(h >>> 8) % t.last.length];
 }
 
 export function personTraits(w: World, unit: number): string[] {
   const h = mix(unit, w.seed, w.units.look[unit] + 31);
-  const a = h % TRAIT_NAMES.length;
-  const b = (a + 1 + ((h >>> 8) % (TRAIT_NAMES.length - 1))) % TRAIT_NAMES.length;
-  return [TRAIT_NAMES[a], TRAIT_NAMES[b]];
+  const list = isAnimal(w.units.kind[unit]) ? ANIMAL_TRAITS : TRAIT_NAMES;
+  const a = h % list.length;
+  const b = (a + 1 + ((h >>> 8) % (list.length - 1))) % list.length;
+  return [list[a], list[b]];
 }
 
 export function kingdomFaith(w: World, id: number): Faith {
@@ -127,7 +146,7 @@ export function clanOf(w: World, i: number): number {
 }
 
 function valid(w: World, j: number): boolean {
-  return j >= 0 && j < w.units.count && w.units.alive[j] === 1 && w.units.kind[j] < 4;
+  return j >= 0 && j < w.units.count && w.units.alive[j] === 1 && w.units.kind[j] <= KIND.BEAR;
 }
 
 export function motherOf(w: World, i: number): number {
@@ -144,13 +163,38 @@ export function childrenOf(w: World, i: number): number {
   const f = familyOf(w);
   const u = w.units;
   let c = 0;
-  for (let j = 0; j < u.count; j++) if (u.alive[j] === 1 && u.kind[j] < 4 && (f.mother[j] === i || f.father[j] === i) && f.stamp[j] > f.stamp[i]) c++;
+  for (let j = 0; j < u.count; j++) if (u.alive[j] === 1 && u.kind[j] <= KIND.BEAR && (f.mother[j] === i || f.father[j] === i) && f.stamp[j] > f.stamp[i]) c++;
   return c;
 }
 
-// a baby gets the nearest grown woman who has just given birth as its mother, the nearest grown man of its kingdom as its father, and its father's clan
+// the animals of the same kind within a few tiles, the one asked about not counted
+export function herdAround(w: World, i: number, radius: number): number {
+  const u = w.units;
+  let c = 0;
+  for (let j = 0; j < u.count; j++) {
+    if (j !== i && u.alive[j] === 1 && u.kind[j] === u.kind[i] && Math.hypot(u.x[j] - u.x[i], u.y[j] - u.y[i]) <= radius) c++;
+  }
+  return c;
+}
+
+// A baby person gets the nearest grown woman who has just given birth as its mother, the nearest grown man of its kingdom as its father, and its father's clan.
+// A baby animal gets the nearest grown animal of its kind as its mother.
 function assignParents(w: World, f: Family, i: number): void {
   const u = w.units;
+  if (isAnimal(u.kind[i])) {
+    let best = -1;
+    let bd = 3 * 3;
+    for (let j = 0; j < u.count; j++) {
+      if (j === i || u.alive[j] !== 1 || u.kind[j] !== u.kind[i] || u.age[j] < 1.5) continue;
+      const d = (u.x[j] - u.x[i]) * (u.x[j] - u.x[i]) + (u.y[j] - u.y[i]) * (u.y[j] - u.y[i]);
+      if (d < bd) {
+        bd = d;
+        best = j;
+      }
+    }
+    f.mother[i] = best;
+    return;
+  }
   let mom = -1;
   let md = 3 * 3;
   let dad = -1;
@@ -177,8 +221,8 @@ export function updateCulture(w: World): void {
   const u = w.units;
   const f = familyOf(w);
   for (let i = 0; i < u.count; i++) {
-    if (u.alive[i] !== 1 || u.kind[i] >= 4) continue;
-    if (fresh(w, f, i) && u.age[i] < 1.5 && u.kingdom[i] >= 0) assignParents(w, f, i);
+    if (u.alive[i] !== 1 || u.kind[i] > KIND.BEAR) continue;
+    if (fresh(w, f, i) && u.age[i] < 1.5 && (u.kingdom[i] >= 0 || isAnimal(u.kind[i]))) assignParents(w, f, i);
   }
   if (!lawsOf(w).culture || w.tick % 100 !== 0) return;
   const K = w.kingdoms.length;

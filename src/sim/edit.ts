@@ -7,12 +7,16 @@ import { cycleTax } from './court';
 import { playerWar, playerPeace, playerAlly, playerUnally, startRebellion } from './politics';
 
 export const MAX_NAME = 24;
+// the lifespan editor changes how long a person may live by twenty years at a time, between 20 and 200 years
+export const GENE_STEP = 20;
+export const MIN_LIFESPAN = 20;
+export const MAX_LIFESPAN = 200;
 
 export function cleanName(name: string): string {
   return name.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
 }
 
-// the player changes one person or animal: heal and feed them, make them older or younger by ten years, or smite them
+// the player changes one person or animal: heal and feed them, make them older or younger by ten years, change how long they may live, or smite them
 export function editUnit(w: World, id: number, op: EditOp): void {
   const u = w.units;
   if (id < 0 || id >= u.count || u.alive[id] === 0) return;
@@ -25,6 +29,10 @@ export function editUnit(w: World, id: number, op: EditOp): void {
     u.age[id] = Math.min(u.maxAge[id] - 1, u.age[id] + 10);
   } else if (op === 'younger') {
     u.age[id] = Math.max(0, u.age[id] - 10);
+  } else if (op === 'longer') {
+    u.maxAge[id] = Math.min(MAX_LIFESPAN, u.maxAge[id] + GENE_STEP);
+  } else if (op === 'shorter') {
+    u.maxAge[id] = Math.max(MIN_LIFESPAN, u.age[id] + 1, u.maxAge[id] - GENE_STEP);
   } else if (op === 'smite') {
     killUnit(w, id, 'smitten');
   }
