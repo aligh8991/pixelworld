@@ -45,6 +45,12 @@ const COST: Record<number, number[]> = {
 const FOOD_ROOM = 150;
 const GRANARY_ROOM = 250;
 
+// Ore in the treasury. A market sells gold above a reserve of 5 pieces, one piece a second at most, and each piece buys food, wood and stone.
+// Gold and gems in the treasury make people prouder of their kingdom, up to 6 points of popularity. A smithy without iron makes tools from copper, a bit less well.
+export const GOLD_RESERVE = 5;
+export const GOLD_SALE = { food: 8, wood: 6, stone: 4 };
+export const TREASURE_CAP = 6;
+
 // in the order a kingdom wants them
 const ORDER = [BX.WELL, BX.SAWMILL, BX.GRANARY, BX.WINDMILL, BX.QUARRY, BX.TAVERN, BX.MINE, BX.MARKET, BX.SMITHY, BX.BREWERY, BX.TEMPLE];
 // the army buildings are built after the shops and need no staff
@@ -97,7 +103,8 @@ function countAround(w: World, cx: number, cy: number, r: number, id: number): n
       } else if (id === BX.QUARRY) {
         if (w.res[i] === R.ROCK || w.type[i] === T.HILLS || w.type[i] === T.MOUNTAIN) c++;
       } else if (id === BX.MINE) {
-        if (w.res[i] === R.IRON) c += 3;
+        // iron and the other ores count three times as much as bare mountain
+        if (w.res[i] === R.IRON || w.res[i] === R.COPPER || w.res[i] === R.GOLD || w.res[i] === R.GEMS) c += 3;
         else if (w.type[i] === T.MOUNTAIN) c++;
       }
     }
@@ -216,8 +223,11 @@ export function updateIndustry(w: World): void {
       pool -= got;
       eff[id] = got / need;
     }
-    const tools = built[BX.SMITHY] > 0 && eff[BX.SMITHY] > 0 && kd.iron >= 1 ? 1.3 : 1;
-    if (tools > 1) kd.iron -= 0.04 * eff[BX.SMITHY];
+    // iron makes the best tools; a smithy that has none uses copper instead
+    const smith = built[BX.SMITHY] > 0 && eff[BX.SMITHY] > 0;
+    const tools = smith && kd.iron >= 1 ? 1.3 : smith && (kd.copper || 0) >= 1 ? 1.15 : 1;
+    if (tools === 1.3) kd.iron -= 0.04 * eff[BX.SMITHY];
+    else if (tools > 1) kd.copper = (kd.copper || 0) - 0.03 * eff[BX.SMITHY];
     kd.wood += 0.2 * kd.workers[JOB.WOOD] * copies(built[BX.SAWMILL]) * eff[BX.SAWMILL] * tools;
     kd.stone += 0.15 * kd.workers[JOB.STONE] * copies(built[BX.QUARRY]) * eff[BX.QUARRY] * tools;
     kd.iron += 0.1 * copies(built[BX.MINE]) * eff[BX.MINE];
@@ -227,11 +237,22 @@ export function updateIndustry(w: World): void {
       kd.stone += 0.2 * eff[BX.MARKET];
       kd.food += 0.3 * eff[BX.MARKET];
     }
+    // the market sells the gold above the reserve
+    const gold = kd.gold || 0;
+    if (built[BX.MARKET] > 0 && eff[BX.MARKET] > 0 && gold > GOLD_RESERVE) {
+      const sold = Math.min(gold - GOLD_RESERVE, eff[BX.MARKET]);
+      kd.gold = gold - sold;
+      kd.food += GOLD_SALE.food * sold;
+      kd.wood += GOLD_SALE.wood * sold;
+      kd.stone += GOLD_SALE.stone * sold;
+    }
     let bonus = 8 * eff[BX.TAVERN] + 8 * eff[BX.TEMPLE] + 2 * Math.min(2, built[BX.WELL]) * eff[BX.WELL];
     if (built[BX.BREWERY] > 0 && built[BX.TAVERN] > 0 && kd.food > 10) {
       bonus += 4 * eff[BX.BREWERY];
       kd.food -= 0.1 * eff[BX.BREWERY];
     }
+    // gold and gems in the treasury
+    bonus += Math.min(TREASURE_CAP, (kd.gold || 0) * 0.25 + (kd.gems || 0) * 1.5);
     popularityBonus[kd.id] = Math.min(25, bonus);
     relief[kd.id] = 0.075 * Math.min(2, built[BX.WELL]) * eff[BX.WELL];
   }
