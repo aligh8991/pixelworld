@@ -121,10 +121,19 @@ describe('world laws', () => {
   it('spare people and animals from disasters when the harm law is off', () => {
     const w = grass();
     setLaws(w, { harm: false });
-    const s = spawnUnit(w, KIND.SHEEP, 30.5, 30.5, -1, 5);
+    // inside the reach of the meteor but outside the lava in its middle
+    const s = spawnUnit(w, KIND.SHEEP, 34, 30.5, -1, 5);
     applyBrush(w, { kind: 'disaster', what: 'meteor' }, 30.5, 30.5, 2);
     for (let t = 0; t < 15; t++) step(w);
     expect(count(w, T.LAVA)).toBeGreaterThan(0);
     expect(w.units.alive[s]).toBe(1);
+  });
+
+  it('let disasters hurt them again when the harm law is on', () => {
+    const w = grass();
+    const s = spawnUnit(w, KIND.SHEEP, 34, 30.5, -1, 5);
+    applyBrush(w, { kind: 'disaster', what: 'meteor' }, 30.5, 30.5, 2);
+    for (let t = 0; t < 15; t++) step(w);
+    expect(w.units.alive[s]).toBe(0);
   });
 });

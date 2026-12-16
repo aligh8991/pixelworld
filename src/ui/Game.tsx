@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { T, KIND_NAMES, TERRAIN_NAMES, TILE, KINGDOM_COLORS } from '../shared/constants';
 import type { TerrainStyle } from '../shared/constants';
-import type { Brush, FromWorker, GameEvent, InspectInfo, SaveData, Stats } from '../shared/protocol';
+import type { Brush, EditOp, FromWorker, GameEvent, InspectInfo, Laws, SaveData, Stats } from '../shared/protocol';
 import { GameRenderer } from '../render/GameRenderer';
 import { setFireData } from '../render/weatherFx';
 import { setWindTuning } from '../render/windTuning';
@@ -10,8 +10,9 @@ import { SimClient } from './SimClient';
 import { putSave } from '../save/storage';
 import { resolutionCap, saveSettings } from '../save/settings';
 import type { Settings, TimeMode } from '../save/settings';
-import { terrainIcon, treeIcon, unitIcon, smiteIcon, wreckIcon, handIcon, menuIcon, pauseIcon, playIcon, sunIcon, moonIcon, autoIcon, lockIcon } from './icons';
+import { terrainIcon, treeIcon, unitIcon, smiteIcon, wreckIcon, handIcon, menuIcon, pauseIcon, playIcon, sunIcon, moonIcon, autoIcon } from './icons';
 import { rainIcon, snowIcon, heatIcon, clearSkyIcon, lightningIcon, fireIcon, putOutIcon, meteorIcon, quakeIcon } from './weatherIcons';
+import { magnetIcon, editIcon, lawsIcon } from './influenceIcons';
 import { KingdomList, HistoryLog, SettingsPanel } from './Panels';
 import { Section } from './kit';
 
@@ -24,7 +25,7 @@ interface Tool {
   brush: Brush | null;
 }
 
-type Cat = 'god' | 'terrain' | 'life' | 'weather' | 'disasters';
+type Cat = 'god' | 'terrain' | 'life' | 'weather' | 'disasters' | 'influence';
 
 function buildTools(): Record<Cat, Tool[]> {
   const terrain: Tool[] = [T.DEEP, T.OCEAN, T.SAND, T.GRASS, T.FOREST, T.HILLS, T.MOUNTAIN, T.SNOW, T.SWAMP, T.LAVA, T.DESERT, T.SAVANNA, T.JUNGLE, T.TAIGA, T.TUNDRA, T.AUTUMN].map((t) => ({
@@ -50,7 +51,35 @@ function buildTools(): Record<Cat, Tool[]> {
     { id: 'fire', label: 'Fire', icon: fireIcon(), brush: { kind: 'disaster', what: 'fire' } },
     { id: 'putout', label: 'Put out', icon: putOutIcon(), brush: { kind: 'disaster', what: 'extinguish' } },
   ];
-  return { god: [{ id: 'inspect', label: 'Inspect', icon: handIcon(), brush: null }], terrain, life, weather, disasters };
+  // the Edit tool has no brush: tapping with it opens the inspect window, which has the edit buttons; Laws opens the laws menu
+  const influence: Tool[] = [
+    { id: 'magnet', label: 'Magnet', icon: magnetIcon(), brush: { kind: 'magnet', phase: 'grab' } },
+    { id: 'edit', label: 'Edit', icon: editIcon(), brush: null },
+    { id: 'laws', label: 'Laws', icon: lawsIcon(), brush: null },
+  ];
+  return { god: [{ id: 'inspect', label: 'Inspect', icon: handIcon(), brush: null }], terrain, life, weather, disasters, influence };
+}
+
+// the world laws, with the words the player sees
+const LAW_LIST: { key: keyof Laws; label: string; hint: string }[] = [
+  { key: 'fire', label: 'Fire spreads', hint: 'When off, nothing catches fire and burning stops.' },
+  { key: 'weather', label: 'Weather changes the land', hint: 'When off, rain, snow and heat do not change the ground, the trees or the farms.' },
+  { key: 'harm', label: 'Disasters hurt people', hint: 'When off, lightning, fire, meteors and earthquakes leave people and animals unharmed.' },
+];
+const LAWS_KEY = 'pixelworld.laws';
+
+function loadLaws(): Laws {
+  const laws: Laws = { fire: true, weather: true, harm: true };
+  try {
+    const raw = window.localStorage.getItem(LAWS_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      for (const k of ['fire', 'weather', 'harm'] as (keyof Laws)[]) if (typeof p[k] === 'boolean') laws[k] = p[k];
+    }
+  } catch (err) {
+    // an unreadable choice means the defaults
+  }
+  return laws;
 }
 
 // the game speeds you can step through; pause is its own button
@@ -59,10 +88,11 @@ const BRUSH_SIZES = [1, 2, 4];
 const BRUSH_DOT = [8, 16, 28];
 const BRUSH_NAME = ['Small', 'Medium', 'Large'];
 const TOAST_KINDS = ['found', 'fall', 'starve', 'stage', 'predator', 'war', 'peace'];
-const CAT_LABEL: Record<Cat, string> = { god: 'God', terrain: 'Terrain', life: 'Life', weather: 'Weather', disasters: 'Disasters' };
+const CAT_LABEL: Record<Cat, string> = { god: 'God', terrain: 'Terrain', life: 'Life', weather: 'Weather', disasters: 'Disasters', influence: 'Influence' };
+const CATS: Cat[] = ['god', 'terrain', 'life', 'weather', 'disasters', 'influence'];
 // the realms list has its own button on the dock, so it is not one of the menu's tabs
-const MENU_TABS = ['main', 'history', 'save', 'settings'];
-const MENU_LABEL: Record<string, string> = { main: 'Menu', kingdoms: 'Realms', history: 'History', save: 'Save', settings: 'Settings' };
+const MENU_TABS = ['main', 'history', 'save', 'laws', 'settings'];
+const MENU_LABEL: Record<string, string> = { main: 'Menu', kingdoms: 'Realms', history: 'History', save: 'Save', laws: 'Laws', settings: 'Settings' };
 const TIME_NEXT: Record<TimeMode, TimeMode> = { auto: 'day', day: 'night', night: 'auto' };
 const TIME_NAME: Record<TimeMode, string> = { auto: 'Auto', day: 'Always day', night: 'Always night' };
 
@@ -101,9 +131,12 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   const [note, setNote] = useState('');
   const [ready, setReady] = useState(false);
   const [localSettings, setLocalSettings] = useState(settings);
+  const [laws, setLaws] = useState<Laws>(loadLaws);
 
   const toolRef = useRef<Tool>(tools.god[0]);
   const sizeRef = useRef(1);
+  const lawsRef = useRef(laws);
+  lawsRef.current = laws;
   const toastId = useRef(1);
   const hudTimer = useRef(0);
   const pendingSlot = useRef<string>('auto');
@@ -126,16 +159,22 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
       onTap: (x, y) => {
         post({ type: 'inspect', x, y, req: 1 });
       },
-      onStroke: (x, y) => {
+      onStroke: (x, y, first) => {
         const b = toolRef.current.brush;
-        if (b) post({ type: 'apply', brush: b, x, y, radius: sizeRef.current });
+        if (!b) return;
+        // the magnet picks up on the first touch of a stroke and carries after that
+        const brush: Brush = b.kind === 'magnet' ? { kind: 'magnet', phase: first ? 'grab' : 'move' } : b;
+        post({ type: 'apply', brush, x, y, radius: sizeRef.current });
       },
-      onStrokeEnd: () => {},
+      onStrokeEnd: () => {
+        if (toolRef.current.brush && toolRef.current.brush.kind === 'magnet') post({ type: 'apply', brush: { kind: 'magnet', phase: 'drop' }, x: 0, y: 0, radius: sizeRef.current });
+      },
     });
     const handle = (m: FromWorker) => {
       if (m.type === 'ready') {
         r.setTiles(m.tiles, m.kmeta);
         post({ type: 'speed', value: 1 });
+        post({ type: 'laws', laws: lawsRef.current });
         setReady(true);
       } else if (m.type === 'frame') {
         r.applyPatches(m.patches, m.kmeta);
@@ -303,10 +342,38 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     window.clearTimeout(hudTimer.current);
     hudTimer.current = window.setTimeout(() => setHudNote(''), 2200);
   };
+  // a law is remembered in this browser and applies to every world you open
+  const toggleLaw = (key: keyof Laws) => {
+    const next = { ...laws, [key]: !laws[key] };
+    setLaws(next);
+    try {
+      window.localStorage.setItem(LAWS_KEY, JSON.stringify(next));
+    } catch (err) {
+      // the choice still holds for this game
+    }
+    post({ type: 'laws', laws: next });
+  };
   const pick = (c: Cat, id: string) => {
+    if (id === 'laws') {
+      setMenu('laws');
+      return;
+    }
     setCat(c);
     setToolId(id);
     if (c === 'god') setInfo(null);
+  };
+  // the buttons of the inspect window: they change the person or the kingdom that was inspected, then show it again
+  const edit = (op: EditOp, name?: string) => {
+    if (!info) return;
+    post({ type: 'edit', op, unit: info.unit, kingdom: info.kingdom, name });
+    const at = info;
+    window.setTimeout(() => post({ type: 'inspect', x: at.x, y: at.y, req: 1 }), 150);
+  };
+  const rename = () => {
+    if (!info) return;
+    const current = stats ? stats.list.filter((k) => k.id === info.kingdom).map((k) => k.name)[0] || '' : '';
+    const next = window.prompt('New name for this realm', current);
+    if (next) edit('rename', next);
   };
   const saveAndQuit = () => {
     if (!ready) {
@@ -366,6 +433,21 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
           {info.lines.map((l, i) => (
             <div key={i}>{l}</div>
           ))}
+          {info.unit >= 0 && (
+            <div className="row" style={{ flexWrap: 'wrap', marginTop: 6 }}>
+              <button className="px-btn" onClick={() => edit('heal')}>Heal</button>
+              <button className="px-btn" onClick={() => edit('feed')}>Feed</button>
+              <button className="px-btn" onClick={() => edit('older')}>+10 years</button>
+              <button className="px-btn" onClick={() => edit('younger')}>-10 years</button>
+              <button className="px-btn danger" onClick={() => edit('smite')}>Smite</button>
+            </div>
+          )}
+          {info.kingdom >= 0 && (
+            <div className="row" style={{ flexWrap: 'wrap', marginTop: 6 }}>
+              <button className="px-btn" onClick={rename}>Rename realm</button>
+              <button className="px-btn" onClick={() => edit('gift')}>Gift supplies</button>
+            </div>
+          )}
         </div>
       )}
 
@@ -411,6 +493,19 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
                   {note && <p className="hint">{note}</p>}
                 </Section>
               )}
+              {menu === 'laws' && (
+                <Section title="World laws">
+                  {LAW_LIST.map((l) => (
+                    <div key={l.key} className="stack">
+                      <button className={'px-btn big wide' + (laws[l.key] ? ' on' : '')} onClick={() => toggleLaw(l.key)}>
+                        {l.label}: {laws[l.key] ? 'On' : 'Off'}
+                      </button>
+                      <p className="hint">{l.hint}</p>
+                    </div>
+                  ))}
+                  <p className="hint">Your choices are remembered in this browser and apply to every world you open.</p>
+                </Section>
+              )}
               {menu === 'settings' && <SettingsPanel settings={localSettings} onChange={applySettings} />}
             </div>
           </div>
@@ -419,20 +514,22 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
 
       <div className="dock px-panel">
         <div className="tabs-row">
-          {(['god', 'terrain', 'life', 'weather', 'disasters'] as Cat[]).map((c) => (
+          {CATS.map((c) => (
             <button key={c} className={'px-btn' + (cat === c ? ' on' : '')} onClick={() => pick(c, tools[c][0].id)}>{CAT_LABEL[c]}</button>
-          ))}
-          {['Influence'].map((n) => (
-            <button key={n} className="px-btn locked" disabled>
-              <img className="ico sm" src={lockIcon()} alt="" />
-              {n}
-            </button>
           ))}
           <button className="px-btn" onClick={() => setMenu('kingdoms')}>Realms</button>
         </div>
         <div className="tools">
-          {cat !== 'god' && (
+          {cat !== 'god' && cat !== 'influence' && (
             <button className="px-btn tool" aria-label={'Brush size: ' + BRUSH_NAME[size]} onClick={() => setSize((size + 1) % BRUSH_SIZES.length)}>
+              <span className="brush-dot">
+                <i style={{ width: BRUSH_DOT[size], height: BRUSH_DOT[size] }} />
+              </span>
+              <span>{BRUSH_NAME[size]}</span>
+            </button>
+          )}
+          {cat === 'influence' && toolId === 'magnet' && (
+            <button className="px-btn tool" aria-label={'Magnet reach: ' + BRUSH_NAME[size]} onClick={() => setSize((size + 1) % BRUSH_SIZES.length)}>
               <span className="brush-dot">
                 <i style={{ width: BRUSH_DOT[size], height: BRUSH_DOT[size] }} />
               </span>
