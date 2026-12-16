@@ -5,7 +5,7 @@ import { newImg, blit } from './img';
 import type { Img, Sprite } from './img';
 import { hash2, hexc, mix, dark, rgb } from './color';
 import { paintTerrain, PX, terrainBaseColor } from './terrain';
-import { treeSprite, pineSprite, boulderSprite, moundSprite, peakSprite, wheatSprite, hopsSprite, stockpileSprite, wallSprite, gateSprite, keepSprite, rubbleSprite } from './objects';
+import { treeSprite, pineSprite, boulderSprite, wheatSprite, hopsSprite, stockpileSprite, wallSprite, gateSprite, keepSprite, rubbleSprite } from './objects';
 import { oreSprite } from './ores';
 import { birchSprite, cactusSprite, palmSprite, acaciaSprite, baobabSprite, jungleTreeSprite, spruceSprite, tundraTreeSprite, frostShrubSprite, dryShrubSprite, deadTreeSprite, autumnTreeSprite } from './trees';
 import { setSway } from './sway';
@@ -199,6 +199,7 @@ export const OV = 4;
 
 // Paints one chunk of the map into out. If lights is given, it gets four numbers for every light in the chunk:
 // x, y and radius in world pixels, and the kind. A building lists its light only in the chunk that holds its anchor tile.
+// Hills and mountains have no sprites: they are part of the ground, with their own colours and cliff faces (see paintTerrain).
 export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: number, kmeta: Int8Array, lights: number[] | null = null): void {
   paintTerrain(tiles, cx, cy, kmeta, out);
   const n = tiles.size;
@@ -245,25 +246,6 @@ export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: 
           if (h % 3 === 0) add(lib('wheat' + ((h >> 3) % 3), () => wheatSprite((h >> 3) % 3)), bx + 3, by + 1, by + 1);
         } else if (r === R.HOPS) {
           add(lib('hops', hopsSprite), bx, by, by);
-        }
-        if (t === T.MOUNTAIN && h % 100 < 42) {
-          let snowNear = false;
-          for (let dy = -2; dy <= 2 && !snowNear; dy++) {
-            for (let dx = -2; dx <= 2; dx++) {
-              const nx = tx + dx;
-              const ny = ty + dy;
-              if (nx >= 0 && ny >= 0 && nx < n && ny < n && type[ny * n + nx] === T.SNOW) {
-                snowNear = true;
-                break;
-              }
-            }
-          }
-          const snowy = snowNear || h % 7 === 0;
-          const v = (h >> 6) % 4;
-          add(lib('peak' + v + snowy, () => peakSprite(v, snowy)), bx + ((h >> 9) % 7) - 3, by + 4, by + 4);
-        } else if (t === T.HILLS && h % 100 < 22) {
-          const v = (h >> 6) % 3;
-          add(lib('mound' + v, () => moundSprite(v)), bx + ((h >> 9) % 9) - 4, by + 1, by - 2);
         }
         continue;
       }
@@ -386,7 +368,12 @@ export function kingdomColors(kmeta: Int8Array): number[] {
 }
 
 const TREE_DOT = hexc('#2f6a3a');
-const PEAK_DOT = hexc('#c9c5d6');
+const LIGHT_RIM = rgb(255, 255, 255);
+
+// 0 for low ground, 1 for hills and 2 for mountains
+function heightStep(t: number): number {
+  return t === T.MOUNTAIN ? 2 : t === T.HILLS ? 1 : 0;
+}
 
 export function paintOverviewTile(buf: Uint32Array, size: number, tiles: TileArrays, tx: number, ty: number, kcol: number[]): void {
   const n = tiles.size;
@@ -396,13 +383,18 @@ export function paintOverviewTile(buf: Uint32Array, size: number, tiles: TileArr
   const r = tiles.res[idx];
   const b = tiles.bld[idx];
   if (r === R.TREE && t > T.OCEAN) base = mix(base, TREE_DOT, 0.6);
-  if (t === T.MOUNTAIN) base = mix(base, PEAK_DOT, 0.25);
   const ow = tiles.owner[idx];
   const kc = ow >= 0 && ow < kcol.length ? kcol[ow] : 0;
   if (kc && t > T.OCEAN) base = mix(base, kc, 0.3);
+  // high ground has a lit top row and a dark foot row, like the cliffs of the close-up map
+  const step = heightStep(t);
+  const northLower = step > 0 && (ty === 0 || heightStep(tiles.type[idx - n]) < step);
+  const southLower = step > 0 && (ty === n - 1 || heightStep(tiles.type[idx + n]) < step);
   for (let j = 0; j < OV; j++) {
     for (let i = 0; i < OV; i++) {
       let c = base;
+      if (northLower && j === 0) c = mix(c, LIGHT_RIM, 0.25);
+      else if (southLower && j === OV - 1) c = dark(c, step === 2 ? 0.5 : 0.65);
       if (kc && t > T.OCEAN) {
         const edgeX = (i === 0 && (tx === 0 || tiles.owner[idx - 1] !== ow)) || (i === OV - 1 && (tx === n - 1 || tiles.owner[idx + 1] !== ow));
         const edgeY = (j === 0 && (ty === 0 || tiles.owner[idx - n] !== ow)) || (j === OV - 1 && (ty === n - 1 || tiles.owner[idx + n] !== ow));
