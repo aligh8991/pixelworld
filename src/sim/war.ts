@@ -16,10 +16,19 @@ export const warStats = { declared: 0, peace: 0, tribute: 0, kills: 0, wrecked: 
 const wars: Map<number, number> = new Map();
 const siege: Map<number, number> = new Map();
 const calm: Map<number, number> = new Map();
+// Each army has a general: its strongest soldier. He is chosen again whenever there is none, so generals are not saved with the world.
+// In a war the army gathers around him before it marches: gathered is true once most of the soldiers are near him (or after a wait), and stays true until the war ends.
+const generals: Map<number, number> = new Map();
+const gathered: Map<number, boolean> = new Map();
+const rallyFrom: Map<number, number> = new Map();
 let current: World | null = null;
 
 const WAR_SEC = 600;
 const CALM_SEC = 360;
+const RALLY_RADIUS = 10;
+const RALLY_SHARE = 0.6;
+const RALLY_WAIT = 600;
+const COMMAND_RADIUS = 8;
 
 function key(a: number, b: number): number {
   return a < b ? a * 256 + b : b * 256 + a;
@@ -44,6 +53,32 @@ export function enemiesOf(id: number): number[] {
   return out;
 }
 
+// the unit number of a kingdom's general, or -1
+export function generalOf(kingdom: number): number {
+  const g = generals.get(kingdom);
+  return g === undefined ? -1 : g;
+}
+
+// false while the army of this kingdom is still gathering around its general before it marches
+export function armyGathered(kingdom: number): boolean {
+  return gathered.get(kingdom) !== false;
+}
+
+// How much harder a soldier hits: the general by 30%, the soldiers near him by 15%.
+export function commandBonus(w: World, i: number): number {
+  const u = w.units;
+  const g = generalOf(u.kingdom[i]);
+  if (g < 0) return 1;
+  if (g === i) return 1.3;
+  return Math.hypot(u.x[g] - u.x[i], u.y[g] - u.y[i]) < COMMAND_RADIUS ? 1.15 : 1;
+}
+
+function forgetCommand(k: number): void {
+  generals.delete(k);
+  gathered.delete(k);
+  rallyFrom.delete(k);
+}
+
 // Makes sure the war records belong to this world; they are cleared when a different world starts.
 function own(w: World): void {
   if (current !== w) {
@@ -51,6 +86,9 @@ function own(w: World): void {
     wars.clear();
     siege.clear();
     calm.clear();
+    generals.clear();
+    gathered.clear();
+    rallyFrom.clear();
     soldier.fill(0);
   }
 }
@@ -74,6 +112,9 @@ export function importWar(w: World, d: { wars: number[][]; siege: number[][]; ca
   wars.clear();
   siege.clear();
   calm.clear();
+  generals.clear();
+  gathered.clear();
+  rallyFrom.clear();
   soldier.fill(0);
   for (const p of d.wars) wars.set(p[0], p[1]);
   for (const p of d.siege) siege.set(p[0], p[1]);
@@ -195,6 +236,49 @@ function train(w: World): void {
   }
 }
 
+// Every army has a general, its healthiest soldier. When he falls the next one takes over and the army gathers again.
+// In a war the army waits for its soldiers to gather around him: once 60% are within ten tiles of him, or after a minute, it marches and stays marching until peace.
+function commandArmies(w: World, army: number[]): void {
+  const u = w.units;
+  const K = w.kingdoms.length;
+  const best: number[] = new Array(K).fill(-1);
+  for (let i = 0; i < u.count; i++) {
+    if (u.alive[i] !== 1 || soldier[i] !== 1) continue;
+    const k = u.kingdom[i];
+    if (k < 0 || k >= K) continue;
+    if (best[k] < 0 || u.hp[i] > u.hp[best[k]]) best[k] = i;
+  }
+  for (let k = 0; k < K; k++) {
+    const kd = w.kingdoms[k];
+    const g = generals.get(k);
+    if (!kd.alive || army[k] === 0 || best[k] < 0) {
+      if (g !== undefined) forgetCommand(k);
+      continue;
+    }
+    const valid = g !== undefined && u.alive[g] === 1 && soldier[g] === 1 && u.kingdom[g] === k;
+    if (!valid) {
+      if (g !== undefined) pushEvent(w, 'war', 'The general of ' + kd.name + ' has fallen', kd.cx, kd.cy, k);
+      else if (army[k] >= 3) pushEvent(w, 'info', kd.name + ' named a general', kd.cx, kd.cy, k);
+      forgetCommand(k);
+      generals.set(k, best[k]);
+    }
+    const gen = generals.get(k) as number;
+    if (enemiesOf(k).length === 0) {
+      gathered.delete(k);
+      rallyFrom.delete(k);
+      continue;
+    }
+    if (gathered.get(k) === true) continue;
+    let near = 0;
+    for (let i = 0; i < u.count; i++) {
+      if (u.alive[i] === 1 && soldier[i] === 1 && u.kingdom[i] === k && Math.hypot(u.x[i] - u.x[gen], u.y[i] - u.y[gen]) <= RALLY_RADIUS) near++;
+    }
+    if (!rallyFrom.has(k)) rallyFrom.set(k, w.tick);
+    const waited = w.tick - (rallyFrom.get(k) as number);
+    gathered.set(k, near >= Math.ceil(army[k] * RALLY_SHARE) || waited > RALLY_WAIT);
+  }
+}
+
 function towers(w: World): void {
   const u = w.units;
   for (const kd of w.kingdoms) {
@@ -285,6 +369,7 @@ export function updateWar(w: World): void {
     }
   }
   if (w.tick % 100 === 0) train(w);
+  commandArmies(w, army);
   towers(w);
   raid(w);
 
