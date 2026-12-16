@@ -9,6 +9,7 @@ import { updateWeather, summonWeather, clearWeather, WEATHER_KIND } from './weat
 import { updateFire, igniteArea, extinguishArea, lightning } from './fire';
 import { updateDisasters, summonMeteor, summonQuake } from './disaster';
 import { magnet, updateMagnet } from './magnet';
+import { updateRulers, rulerLine, rulesKingdom } from './ruler';
 import { rebuildGrid, touch, yearOf, queryNear, tileOf, countKind } from './world';
 import type { World } from './world';
 import type { Brush, InspectInfo, Stats, KingdomInfo } from '../shared/protocol';
@@ -34,6 +35,7 @@ export function step(w: World): void {
     updatePorts(w);
     updateIndustry(w);
     updateWar(w);
+    updateRulers(w);
   }
   if (w.tick % 20 === 5) foundingScan(w);
   updateWeather(w);
@@ -70,6 +72,22 @@ function decorate(w: World, idx: number, t: number): void {
   else if (t === T.HILLS && r < 0.12) w.res[idx] = R.ROCK;
 }
 
+// the player paints a resource on the land, or clears what lies there; water, lava and buildings are left alone
+function paintResource(w: World, res: number, x: number, y: number, radius: number): void {
+  const n = w.size;
+  const r = Math.max(0.5, radius);
+  for (let ty = Math.max(0, Math.floor(y - r)); ty <= Math.min(n - 1, Math.ceil(y + r)); ty++) {
+    for (let tx = Math.max(0, Math.floor(x - r)); tx <= Math.min(n - 1, Math.ceil(x + r)); tx++) {
+      if (Math.hypot(tx + 0.5 - x, ty + 0.5 - y) > r) continue;
+      const idx = ty * n + tx;
+      const t = w.type[idx];
+      if (t <= T.OCEAN || t === T.LAVA || w.bld[idx] !== B.NONE || w.res[idx] === res) continue;
+      w.res[idx] = res;
+      touch(w, idx);
+    }
+  }
+}
+
 export function applyBrush(w: World, brush: Brush, x: number, y: number, radius: number): void {
   const n = w.size;
   const cx = Math.floor(x);
@@ -103,6 +121,10 @@ export function applyBrush(w: World, brush: Brush, x: number, y: number, radius:
         if ((tx + 0.5 - x) * (tx + 0.5 - x) + (ty + 0.5 - y) * (ty + 0.5 - y) <= (radius + 0.5) * (radius + 0.5)) wreck(w, tx, ty);
       }
     }
+    return;
+  }
+  if (brush.kind === 'resource') {
+    paintResource(w, brush.res, x, y, radius);
     return;
   }
   if (brush.kind === 'magnet') {
@@ -219,6 +241,8 @@ export function inspectAt(w: World, x: number, y: number): InspectInfo | null {
     if (u.kind[best] < 4) lines.push(u.state[best] === ST.FIGHT ? 'Fighting' : isSoldier(best) ? 'Soldier' : JOB_NAMES[u.job[best]]);
     if (k >= 0) lines.push('Kingdom: ' + w.kingdoms[k].name);
     else if (u.kind[best] < 4) lines.push('No kingdom');
+    const ruled = u.kind[best] < 4 ? rulesKingdom(w, best) : -1;
+    if (ruled >= 0) lines.push('Rules ' + w.kingdoms[ruled].name);
     return { title: KIND_NAMES[u.kind[best]], lines, x: u.x[best], y: u.y[best], kingdom: k, unit: best };
   }
   const idx = tileOf(w, x, y);
@@ -229,6 +253,8 @@ export function inspectAt(w: World, x: number, y: number): InspectInfo | null {
     const lines = ['Kingdom: ' + kd.name, 'Population ' + kd.pop + ' / ' + kd.housing, 'Food ' + Math.floor(kd.food) + ', wood ' + Math.floor(kd.wood) + ', stone ' + Math.floor(kd.stone), 'Popularity ' + kd.popularity, 'Castle stage ' + kd.stageDone];
     const ore = (kd.copper || 0) + (kd.gold || 0) + (kd.gems || 0);
     if (ore > 0) lines.push('Ore: ' + Math.floor(kd.copper || 0) + ' copper, ' + Math.floor(kd.gold || 0) + ' gold, ' + Math.floor(kd.gems || 0) + ' gems');
+    const ruler = rulerLine(w, ow);
+    if (ruler) lines.push(ruler);
     return { title: BUILDING_NAMES[b], lines, x, y, kingdom: ow, unit: -1 };
   }
   const lines = [TERRAIN_NAMES[w.type[idx]]];

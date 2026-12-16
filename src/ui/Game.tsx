@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { T, KIND_NAMES, TERRAIN_NAMES, TILE, KINGDOM_COLORS } from '../shared/constants';
+import { T, R, KIND_NAMES, TERRAIN_NAMES, TILE, KINGDOM_COLORS } from '../shared/constants';
 import type { TerrainStyle } from '../shared/constants';
 import type { Brush, EditOp, FromWorker, GameEvent, InspectInfo, Laws, SaveData, Stats } from '../shared/protocol';
 import { GameRenderer } from '../render/GameRenderer';
@@ -12,7 +12,7 @@ import { resolutionCap, saveSettings } from '../save/settings';
 import type { Settings, TimeMode } from '../save/settings';
 import { terrainIcon, treeIcon, unitIcon, smiteIcon, wreckIcon, handIcon, menuIcon, pauseIcon, playIcon, sunIcon, moonIcon, autoIcon } from './icons';
 import { rainIcon, snowIcon, heatIcon, clearSkyIcon, lightningIcon, fireIcon, putOutIcon, meteorIcon, quakeIcon } from './weatherIcons';
-import { magnetIcon, editIcon, lawsIcon } from './influenceIcons';
+import { magnetIcon, editIcon, lawsIcon, boulderIcon, clearResourceIcon } from './influenceIcons';
 import { KingdomList, HistoryLog, SettingsPanel } from './Panels';
 import { Section } from './kit';
 
@@ -35,6 +35,13 @@ function buildTools(): Record<Cat, Tool[]> {
     brush: { kind: 'terrain', terrain: t } as Brush,
   }));
   terrain.push({ id: 'tree', label: 'Tree', icon: treeIcon(), brush: { kind: 'tree' } });
+  // ores and stone are painted on the land like trees; the last tool clears whatever lies on the ground
+  terrain.push({ id: 'r-rock', label: 'Stone', icon: boulderIcon('#8f8c9a', '#b4b1c0', '#615e6e'), brush: { kind: 'resource', res: R.ROCK } });
+  terrain.push({ id: 'r-iron', label: 'Iron ore', icon: boulderIcon('#7a8aa8', '#aab8d0', '#4a5878'), brush: { kind: 'resource', res: R.IRON } });
+  terrain.push({ id: 'r-copper', label: 'Copper ore', icon: boulderIcon('#d98a4a', '#f2b478', '#9a5a2a'), brush: { kind: 'resource', res: R.COPPER } });
+  terrain.push({ id: 'r-gold', label: 'Gold ore', icon: boulderIcon('#ffd23a', '#fff4a8', '#c4901a'), brush: { kind: 'resource', res: R.GOLD } });
+  terrain.push({ id: 'r-gems', label: 'Gems', icon: boulderIcon('#46d2ff', '#c9f4ff', '#1f8fc0'), brush: { kind: 'resource', res: R.GEMS } });
+  terrain.push({ id: 'r-clear', label: 'Clear ground', icon: clearResourceIcon(), brush: { kind: 'resource', res: R.NONE } });
   const life: Tool[] = [0, 1, 2, 3, 4, 5, 6].map((k) => ({ id: 'k' + k, label: KIND_NAMES[k], icon: unitIcon(k), brush: { kind: 'spawn', unit: k } as Brush }));
   life.push({ id: 'erase', label: 'Smite', icon: smiteIcon(), brush: { kind: 'erase' } });
   life.push({ id: 'wreck', label: 'Wreck', icon: wreckIcon(), brush: { kind: 'wreck' } });

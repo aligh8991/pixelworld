@@ -107,9 +107,11 @@ export interface Laws {
 
 export type EditOp = 'heal' | 'feed' | 'older' | 'younger' | 'smite' | 'rename' | 'gift';
 
+// resource: paints a resource (see R in constants.ts: rock, iron, copper, gold or gems) on the land, or clears whatever lies there when res is 0
 export type Brush =
   | { kind: 'terrain'; terrain: number }
   | { kind: 'tree' }
+  | { kind: 'resource'; res: number }
   | { kind: 'spawn'; unit: number }
   | { kind: 'erase' }
   | { kind: 'wreck' }

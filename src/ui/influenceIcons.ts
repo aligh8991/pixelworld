@@ -1,4 +1,4 @@
-// Small pixel icons for the Influence tools, drawn on a 16 by 16 canvas.
+// Small pixel icons for the Influence tools and the ore tools, drawn on a 16 by 16 canvas.
 function icon(draw: (ctx: CanvasRenderingContext2D) => void): string {
   const c = document.createElement('canvas');
   c.width = 16;
@@ -62,5 +62,41 @@ export function lawsIcon(): string {
     ctx.fillRect(5, 9, 4, 1);
     ctx.fillStyle = '#b02a2a';
     ctx.fillRect(10, 10, 3, 3);
+  });
+}
+
+// a grey boulder with flecks of the given colors in it: a main color, a light one and a dark one
+export function boulderIcon(main: string, light: string, dark: string): string {
+  return icon((ctx) => {
+    ctx.fillStyle = '#615e6e';
+    ctx.fillRect(2, 6, 12, 8);
+    ctx.fillRect(3, 4, 10, 2);
+    ctx.fillStyle = '#8f8c9a';
+    ctx.fillRect(2, 6, 11, 6);
+    ctx.fillRect(3, 4, 9, 2);
+    ctx.fillStyle = '#b4b1c0';
+    ctx.fillRect(3, 5, 5, 2);
+    for (const [x, y] of [[4, 8], [8, 6], [10, 10], [6, 11]]) {
+      ctx.fillStyle = main;
+      ctx.fillRect(x, y, 2, 2);
+      ctx.fillStyle = light;
+      ctx.fillRect(x, y, 1, 1);
+      ctx.fillStyle = dark;
+      ctx.fillRect(x + 1, y + 1, 1, 1);
+    }
+  });
+}
+
+// a crossed-out boulder: clears what lies on the ground
+export function clearResourceIcon(): string {
+  return icon((ctx) => {
+    ctx.fillStyle = '#8f8c9a';
+    ctx.fillRect(3, 6, 10, 7);
+    ctx.fillRect(4, 4, 8, 2);
+    ctx.fillStyle = '#d83a22';
+    for (let i = 0; i < 12; i++) {
+      ctx.fillRect(2 + i, 2 + i, 2, 2);
+      ctx.fillRect(13 - i, 2 + i, 2, 2);
+    }
   });
 }
