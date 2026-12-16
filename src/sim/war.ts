@@ -18,6 +18,14 @@ const siege: Map<number, number> = new Map();
 const calm: Map<number, number> = new Map();
 // how many each side has lost in a war: [the lower kingdom number, the higher one]. They are not saved, so a loaded war counts from the load.
 const deaths: Map<number, number[]> = new Map();
+// A kingdom plots a war for a minute before it declares it; the plot is in the open, so the player can stop it. Plots are not saved.
+interface Plot {
+  from: number;
+  to: number;
+  start: number;
+  ends: number;
+}
+const plots: Map<number, Plot> = new Map();
 // Each army has a general: its strongest soldier. He is chosen again whenever there is none, so generals are not saved with the world.
 // In a war the army gathers around him before it marches: gathered is true once most of the soldiers are near him and the army is strong enough (or after a wait), and stays true until the war ends.
 const generals: Map<number, number> = new Map();
@@ -29,6 +37,9 @@ let current: World | null = null;
 
 const WAR_SEC = 600;
 const CALM_SEC = 360;
+const PLOT_TICKS = 600;
+// after a plot is stopped, the two kingdoms do not plot against each other again for two minutes
+const PLOT_CALM_TICKS = 1200;
 const RALLY_RADIUS = 10;
 const RALLY_SHARE = 0.6;
 // an army this strong, as a share of the size its kingdom aims for, is ready to march; a weaker one waits for more soldiers
@@ -66,6 +77,14 @@ export function enemiesOf(id: number): number[] {
 // how many soldiers a kingdom aims to have: one for every eight people, at most 24
 export function armyTarget(kd: Kingdom): number {
   return Math.min(MAX_ARMY, Math.floor(kd.pop / 8));
+}
+
+// how many soldiers a kingdom has right now
+export function armySize(w: World, kingdom: number): number {
+  const u = w.units;
+  let n = 0;
+  for (let i = 0; i < u.count; i++) if (u.alive[i] === 1 && soldier[i] === 1 && u.kingdom[i] === kingdom) n++;
+  return n;
 }
 
 // the unit number of a kingdom's general, or -1
@@ -128,6 +147,40 @@ export function warList(w: World): WarInfo[] {
   return out;
 }
 
+export interface PlotInfo {
+  from: number;
+  to: number;
+  start: number;
+  ends: number;
+}
+
+// every war being plotted: who plots against whom, and when the war will be declared
+export function plotList(w: World): PlotInfo[] {
+  own(w);
+  const out: PlotInfo[] = [];
+  plots.forEach((p: Plot) => out.push({ from: p.from, to: p.to, start: p.start, ends: p.ends }));
+  return out;
+}
+
+// One kingdom starts to plot a war against another. Nothing happens if they are at war already, one of them is gone or a plot is going on.
+export function plotWar(w: World, from: number, to: number): boolean {
+  own(w);
+  const kf = w.kingdoms[from];
+  const kt = w.kingdoms[to];
+  if (from === to || !kf || !kt || !kf.alive || !kt.alive || atWar(from, to) || plots.has(key(from, to))) return false;
+  plots.set(key(from, to), { from, to, start: w.tick, ends: w.tick + PLOT_TICKS });
+  pushEvent(w, 'war', kf.name + ' is plotting war against ' + kt.name, kf.cx, kf.cy, from);
+  return true;
+}
+
+// the player (or anything else) stops a plot; the two kingdoms leave each other alone for two minutes
+export function cancelPlot(w: World, a: number, b: number): boolean {
+  own(w);
+  if (!plots.delete(key(a, b))) return false;
+  calm.set(key(a, b), Math.max(calm.get(key(a, b)) || 0, w.tick + PLOT_CALM_TICKS));
+  return true;
+}
+
 function forgetCommand(k: number): void {
   generals.delete(k);
   gathered.delete(k);
@@ -142,6 +195,7 @@ function own(w: World): void {
     siege.clear();
     calm.clear();
     deaths.clear();
+    plots.clear();
     generals.clear();
     gathered.clear();
     rallyFrom.clear();
@@ -170,6 +224,7 @@ export function importWar(w: World, d: { wars: number[][]; siege: number[][]; ca
   siege.clear();
   calm.clear();
   deaths.clear();
+  plots.clear();
   generals.clear();
   gathered.clear();
   rallyFrom.clear();
@@ -197,6 +252,7 @@ export function declareWar(w: World, a: number, b: number, text?: string): boole
   const kb = w.kingdoms[b];
   if (a === b || !ka || !kb || !ka.alive || !kb.alive || atWar(a, b)) return false;
   if (allied(w, a, b)) setAlliance(w, a, b, false);
+  plots.delete(key(a, b));
   wars.set(key(a, b), w.tick);
   warStats.declared++;
   pushEvent(w, 'war', text || ka.name + ' and ' + kb.name + ' went to war', ka.cx, ka.cy, a);
@@ -444,6 +500,12 @@ export function updateWar(w: World): void {
   commandArmies(w, army);
   towers(w);
   raid(w);
+  // a plot dies with either kingdom
+  plots.forEach((p: Plot, k: number) => {
+    const f = w.kingdoms[p.from];
+    const t = w.kingdoms[p.to];
+    if (!f || !t || !f.alive || !t.alive) plots.delete(k);
+  });
 
   for (let a = 0; a < K; a++) {
     const ka = w.kingdoms[a];
@@ -454,10 +516,21 @@ export function updateWar(w: World): void {
       const kk = key(a, b);
       const started = wars.get(kk);
       if (started === undefined) {
+        const plot = plots.get(kk);
+        if (plot) {
+          // the plot goes on until its time is up, unless the two kingdoms become allies or the plotter loses its army
+          if (allied(w, a, b) || army[plot.from] < 3) plots.delete(kk);
+          else if (w.tick >= plot.ends) {
+            plots.delete(kk);
+            declareWar(w, plot.from, plot.to, w.kingdoms[plot.from].name + ' declared war on ' + w.kingdoms[plot.to].name);
+          }
+          continue;
+        }
         const d = Math.hypot(ka.cx - kb.cx, ka.cy - kb.cy);
-        // allies do not go to war with each other by chance
+        // allies do not go to war with each other by chance; the bigger army is the one that plots
         if (d < 70 && army[a] >= 3 && army[b] >= 3 && w.tick >= (calm.get(kk) || 0) && !allied(w, a, b) && w.rng.chance(0.004)) {
-          declareWar(w, a, b);
+          if (army[a] >= army[b]) plotWar(w, a, b);
+          else plotWar(w, b, a);
         }
         continue;
       }
