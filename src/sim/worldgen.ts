@@ -2,7 +2,7 @@ import { createNoise, fbm } from './noise';
 import { createRng } from './rng';
 import { T, R, KIND, isWildland } from '../shared/constants';
 import type { TerrainStyle } from '../shared/constants';
-import type { TileArrays } from '../shared/protocol';
+import type { TileArrays, GenOptions } from '../shared/protocol';
 
 export interface AnimalSpawn {
   kind: number;
@@ -35,9 +35,13 @@ function tileLuck(x: number, y: number, seed: number): number {
   return (h >>> 0) / 4294967296;
 }
 
-export function generateWorld(seed: number, size: number, style: TerrainStyle): GenResult {
+// With no options the world is the usual one for the seed, size and style.
+export function generateWorld(seed: number, size: number, style: TerrainStyle, options: GenOptions = {}): GenResult {
   const n = size;
   const N = n * n;
+  const landScale = options.land === undefined ? 1 : options.land;
+  const oreLevel = options.ores === undefined ? 1 : options.ores;
+  const animalScale = options.animals === undefined ? 1 : options.animals;
   const nE = createNoise(seed * 7 + 1);
   const nW = createNoise(seed * 7 + 2);
   const nM = createNoise(seed * 7 + 3);
@@ -74,7 +78,7 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle): 
 
   const sorted = Float32Array.from(val).sort();
   const q = (p: number): number => sorted[Math.floor(clamp(p, 0, 1) * (N - 1))];
-  const landFrac = LAND_FRAC[style];
+  const landFrac = clamp(LAND_FRAC[style] * landScale, 0.12, 0.75);
   const sea = q(1 - landFrac);
   const deepLine = q((1 - landFrac) * 0.55);
   const top = q(0.99);
@@ -176,19 +180,24 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle): 
 
   // Ores lie in veins: copper in the hills, gold and gems in the mountains. They only replace bare ground or iron, never stone,
   // and they use their own noise and a fixed luck per tile, so the rest of the world is the same as it would be without them.
-  for (let y = 0; y < n; y++) {
-    for (let x = 0; x < n; x++) {
-      const i = y * n + x;
-      const t = type[i];
-      if (t !== T.MOUNTAIN && t !== T.HILLS) continue;
-      if (res[i] !== R.NONE && res[i] !== R.IRON) continue;
-      const luck = tileLuck(x, y, seed);
-      if (t === T.MOUNTAIN) {
-        if (fbm(nGems, x * 0.2 + 9, y * 0.2 + 9, 2) > 0.3 && luck < 0.3) res[i] = R.GEMS;
-        else if (fbm(nGold, x * 0.2 + 31, y * 0.2 + 31, 2) > 0.25 && luck < 0.4) res[i] = R.GOLD;
-        else if (fbm(nCopper, x * 0.2 + 57, y * 0.2 + 57, 2) > 0.1 && luck < 0.4) res[i] = R.COPPER;
-      } else if (fbm(nCopper, x * 0.2 + 57, y * 0.2 + 57, 2) > 0.2 && luck < 0.3) {
-        res[i] = R.COPPER;
+  // With rich ores the veins are wider and fuller; with no ores there are none.
+  if (oreLevel > 0) {
+    const wide = oreLevel >= 2 ? 0.12 : 0;
+    const full = oreLevel >= 2 ? 1.5 : 1;
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const i = y * n + x;
+        const t = type[i];
+        if (t !== T.MOUNTAIN && t !== T.HILLS) continue;
+        if (res[i] !== R.NONE && res[i] !== R.IRON) continue;
+        const luck = tileLuck(x, y, seed);
+        if (t === T.MOUNTAIN) {
+          if (fbm(nGems, x * 0.2 + 9, y * 0.2 + 9, 2) > 0.3 - wide && luck < 0.3 * full) res[i] = R.GEMS;
+          else if (fbm(nGold, x * 0.2 + 31, y * 0.2 + 31, 2) > 0.25 - wide && luck < 0.4 * full) res[i] = R.GOLD;
+          else if (fbm(nCopper, x * 0.2 + 57, y * 0.2 + 57, 2) > 0.1 - wide && luck < 0.4 * full) res[i] = R.COPPER;
+        } else if (fbm(nCopper, x * 0.2 + 57, y * 0.2 + 57, 2) > 0.2 - wide && luck < 0.3 * full) {
+          res[i] = R.COPPER;
+        }
       }
     }
   }
@@ -210,9 +219,16 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle): 
       placed++;
     }
   };
-  tryPlace(KIND.SHEEP, Math.round(N / 4000), 4);
-  tryPlace(KIND.WOLF, Math.round(N / 9000), 2);
-  tryPlace(KIND.BEAR, Math.round(N / 14000), 1);
+  tryPlace(KIND.SHEEP, Math.round((N / 4000) * animalScale), 4);
+  tryPlace(KIND.WOLF, Math.round((N / 9000) * animalScale), 2);
+  tryPlace(KIND.BEAR, Math.round((N / 14000) * animalScale), 1);
+
+  // a blank map: everything is made as usual, then wiped, so the seed still means the same thing in every other option
+  if (options.blank === 'ocean' || options.blank === 'grass') {
+    type.fill(options.blank === 'ocean' ? T.OCEAN : T.GRASS);
+    res.fill(R.NONE);
+    animals.length = 0;
+  }
 
   return { tiles: { size: n, type, res, bld, bvar, owner }, animals };
 }

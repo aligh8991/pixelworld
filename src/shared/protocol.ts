@@ -98,6 +98,16 @@ export interface SaveMeta {
   kingdoms: number;
 }
 
+// The options of a new world. Every one is left out for the usual world.
+// land: how much of the map is land, as a multiple of the usual amount (0.7 less, 1.3 more); ores: 0 none, 1 usual, 2 rich; animals: 0 none, 1 usual, 2 many;
+// blank: start from an empty ocean or an empty meadow to paint a map from scratch
+export interface GenOptions {
+  land?: number;
+  ores?: number;
+  animals?: number;
+  blank?: 'none' | 'ocean' | 'grass';
+}
+
 // The world laws the player can switch on and off: whether fire spreads, whether weather changes the land and the farms, whether disasters hurt people and animals,
 // whether rulers and taxes shape a kingdom's economy, whether kingdoms make alliances, nurse rivalries and rebel on their own,
 // and whether a kingdom's culture, faith and knowledge matter.
@@ -116,10 +126,12 @@ export interface Laws {
 export type EditOp = 'heal' | 'feed' | 'older' | 'younger' | 'longer' | 'shorter' | 'smite' | 'rename' | 'gift' | 'teach' | 'tax' | 'war' | 'peace' | 'ally' | 'unally' | 'rebel';
 
 // resource: paints a resource (see R in constants.ts: rock, iron, copper, gold or gems) on the land, or clears whatever lies there when res is 0
+// map: raise or lower the ground one step (sea, shore, meadow, hills, mountain), smooth out odd patches, or stamp an island into the sea
 export type Brush =
   | { kind: 'terrain'; terrain: number }
   | { kind: 'tree' }
   | { kind: 'resource'; res: number }
+  | { kind: 'map'; op: 'raise' | 'lower' | 'smooth' | 'island' }
   | { kind: 'spawn'; unit: number }
   | { kind: 'erase' }
   | { kind: 'wreck' }
@@ -128,7 +140,7 @@ export type Brush =
   | { kind: 'disaster'; what: 'lightning' | 'fire' | 'extinguish' | 'meteor' | 'quake' };
 
 export type ToWorker =
-  | { type: 'init'; seed: number; size: number; style: TerrainStyle }
+  | { type: 'init'; seed: number; size: number; style: TerrainStyle; options?: GenOptions }
   | { type: 'load'; data: SaveData }
   | { type: 'speed'; value: number }
   | { type: 'apply'; brush: Brush; x: number; y: number; radius: number }
