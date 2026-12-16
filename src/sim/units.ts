@@ -1,10 +1,12 @@
 import { DT, YEAR_SEC, ADULT_AGE, T, R, B, ST, JOB, BUB, KIND, KIND_SPEED, KIND_DMG, KIND_HUNGER, WOOD_MUL, STONE_MUL, SOLID, MAX_UNITS, ORES } from '../shared/constants';
+import { FX } from '../shared/fx';
 import { BX } from '../shared/buildings';
 import { rebuildReady, rebuildFirst } from './rebuild';
 import { soldier, warStats, enemiesOf } from './war';
 import { findPath, isWalkable } from './pathfind';
 import { canBuildAt, UPGRADE } from './castle';
 import { initUnit, touch, pushEvent, tileOf, queryNear } from './world';
+import { pushFx } from './fx';
 import type { World, Kingdom } from './world';
 
 // where each person was the last time we checked, to notice anyone who has stopped moving
@@ -56,6 +58,12 @@ export function releaseJob(w: World, i: number): void {
 export function killUnit(w: World, i: number, cause: string): void {
   const u = w.units;
   if (u.alive[i] === 0) return;
+  // the picture of the death: where, in whose colour, whether it was violent and whether it was an animal (see shared/fx.ts)
+  if (u.kind[i] <= KIND.BEAR) {
+    const kdOf = u.kingdom[i] >= 0 ? w.kingdoms[u.kingdom[i]] : null;
+    const violent = cause === 'war' || cause === 'arrow' || cause === 'wolf' || cause === 'bear' || cause === 'wounds' || cause === 'smitten';
+    pushFx(w, FX.DEATH, u.x[i], u.y[i], kdOf ? kdOf.color : 0, (violent ? 1 : 0) | (u.kind[i] >= KIND.SHEEP ? 2 : 0));
+  }
   releaseJob(w, i);
   u.alive[i] = 0;
   soldier[i] = 0;
@@ -716,6 +724,8 @@ function hit(w: World, a: number, b: number): void {
   u.hp[a] -= KIND_DMG[u.kind[b]] * (soldier[b] === 1 ? 2.2 : 1) * (soldier[a] === 1 ? 0.6 : 1) * DT * 0.8;
   u.bubble[a] = BUB.FIGHT;
   u.bubble[b] = BUB.FIGHT;
+  // the attacker turns to face the one it hits
+  if (Math.abs(u.x[b] - u.x[a]) > 0.05) u.face[a] = u.x[b] < u.x[a] ? 1 : 0;
   if (u.kind[b] < 4) {
     if (u.state[b] !== ST.FIGHT) releaseJob(w, b);
     u.state[b] = ST.FIGHT;
