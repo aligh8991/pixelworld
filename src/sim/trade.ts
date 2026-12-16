@@ -1,8 +1,10 @@
 import { pushEvent } from './world';
 import { addOpinion } from './relations';
+import { shareKnowledge } from './knowledge';
 import type { World, Kingdom } from './world';
 
-// Trade ships carry ore. When one reaches a port of another kingdom, its home kingdom sells one piece of the ore it can spare and the other kingdom pays in food, wood and stone, a third of the price of each.
+// Trade ships carry ore and books. When one reaches a port of another kingdom, the kingdom that knows less learns from the one that knows more (see knowledge.ts),
+// and the home kingdom sells one piece of the ore it can spare; the other kingdom pays in food, wood and stone, a third of the price of each.
 // The price is what the buyer would pay: it is higher for a kingdom that has none of that ore and lower for one with plenty. Every sale makes the two kingdoms like each other a little more.
 export interface OreTrade {
   key: 'gems' | 'gold' | 'copper';
@@ -27,6 +29,7 @@ export function orePrice(buyer: Kingdom, ore: OreTrade): number {
 // returns true when a piece of ore changed hands
 export function tradeOre(w: World, seller: Kingdom, buyer: Kingdom): boolean {
   if (seller.id === buyer.id || !seller.alive || !buyer.alive) return false;
+  shareKnowledge(w, seller, buyer);
   for (const ore of ORE_TRADES) {
     if ((seller[ore.key] || 0) - ore.keep < 1) continue;
     const each = orePrice(buyer, ore) / 3;

@@ -5,6 +5,7 @@ import type { World } from './world';
 import { killUnit } from './units';
 import { cycleTax } from './court';
 import { playerWar, playerPeace, playerAlly, playerUnally, startRebellion } from './politics';
+import { addKnowledge, TEACH_AMOUNT } from './knowledge';
 
 export const MAX_NAME = 24;
 // the lifespan editor changes how long a person may live by twenty years at a time, between 20 and 200 years
@@ -61,7 +62,9 @@ export function applyEdit(w: World, m: { op: EditOp; unit: number; kingdom: numb
   const alive = !!kd && kd.alive;
   if (m.op === 'rename') renameKingdom(w, m.kingdom, m.name || '');
   else if (m.op === 'gift') giftKingdom(w, m.kingdom);
-  else if (m.op === 'tax') {
+  else if (m.op === 'teach') {
+    if (alive) addKnowledge(w, m.kingdom, TEACH_AMOUNT);
+  } else if (m.op === 'tax') {
     if (alive) cycleTax(w, m.kingdom);
   } else if (m.op === 'war') playerWar(w, m.kingdom);
   else if (m.op === 'peace') playerPeace(w, m.kingdom);
