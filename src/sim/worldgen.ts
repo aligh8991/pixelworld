@@ -26,6 +26,15 @@ function smooth(t: number): number {
   return c * c * (3 - 2 * c);
 }
 
+// a fixed number from 0 to 1 for a tile, which does not use the world's random numbers
+function tileLuck(x: number, y: number, seed: number): number {
+  let h = Math.imul(x + 1, 73856093) ^ Math.imul(y + 1, 19349663) ^ Math.imul(seed | 0, 83492791);
+  h = Math.imul(h ^ (h >>> 15), 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 3266489917);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
 export function generateWorld(seed: number, size: number, style: TerrainStyle): GenResult {
   const n = size;
   const N = n * n;
@@ -36,6 +45,9 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle): 
   const nF = createNoise(seed * 7 + 5);
   const nL = createNoise(seed * 7 + 6);
   const nS = createNoise(seed * 7 + 7);
+  const nCopper = createNoise(seed * 7 + 8);
+  const nGold = createNoise(seed * 7 + 9);
+  const nGems = createNoise(seed * 7 + 10);
   const rng = createRng((seed ^ 0x5bd1e995) >>> 0);
   const scale = style === 'islands' ? 6.5 : style === 'pangaea' ? 3.2 : 3.0;
 
@@ -158,6 +170,25 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle): 
       } else if (t === T.SAND) {
         // a few palms along the beaches
         if (r < 0.035) res[i] = R.TREE;
+      }
+    }
+  }
+
+  // Ores lie in veins: copper in the hills, gold and gems in the mountains. They only replace bare ground or iron, never stone,
+  // and they use their own noise and a fixed luck per tile, so the rest of the world is the same as it would be without them.
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const i = y * n + x;
+      const t = type[i];
+      if (t !== T.MOUNTAIN && t !== T.HILLS) continue;
+      if (res[i] !== R.NONE && res[i] !== R.IRON) continue;
+      const luck = tileLuck(x, y, seed);
+      if (t === T.MOUNTAIN) {
+        if (fbm(nGems, x * 0.2 + 9, y * 0.2 + 9, 2) > 0.3 && luck < 0.3) res[i] = R.GEMS;
+        else if (fbm(nGold, x * 0.2 + 31, y * 0.2 + 31, 2) > 0.25 && luck < 0.4) res[i] = R.GOLD;
+        else if (fbm(nCopper, x * 0.2 + 57, y * 0.2 + 57, 2) > 0.1 && luck < 0.4) res[i] = R.COPPER;
+      } else if (fbm(nCopper, x * 0.2 + 57, y * 0.2 + 57, 2) > 0.2 && luck < 0.3) {
+        res[i] = R.COPPER;
       }
     }
   }

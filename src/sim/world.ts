@@ -30,6 +30,10 @@ export interface Kingdom {
   wood: number;
   stone: number;
   iron: number;
+  // ore the miners dug up; a kingdom that never found any has none of these set
+  copper?: number;
+  gold?: number;
+  gems?: number;
   stage: number;
   stageDone: number;
   popularity: number;

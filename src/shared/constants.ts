@@ -24,7 +24,10 @@ export function isFarmable(t: number): boolean {
 export function isWildland(t: number): boolean {
   return t === T.GRASS || t === T.SAVANNA || isForestLike(t);
 }
-export const R = { NONE: 0, TREE: 1, ROCK: 2, IRON: 3, FERTILE: 4, HOPS: 5 };
+export const R = { NONE: 0, TREE: 1, ROCK: 2, IRON: 3, FERTILE: 4, HOPS: 5, COPPER: 6, GOLD: 7, GEMS: 8 };
+export const RES_NAMES = ['', 'Tree', 'Rock', 'Iron ore', 'Fertile land', 'Hops', 'Copper ore', 'Gold ore', 'Gems'];
+// the ores a miner can dig besides stone and iron: copper in the hills, gold and gems in the mountains
+export const ORES = [R.GOLD, R.GEMS, R.COPPER];
 export const B = { NONE: 0, CENTER: 1, HOUSE: 2, FARM: 3, PALISADE: 4, WALL: 5, GATE: 6, KEEP: 7, STOCKPILE: 8, FISHDOCK: 23, HARBOR: 24 };
 export const BUILDING_NAMES = ['', 'Village center', 'House', 'Farm', 'Palisade', 'Stone wall', 'Gate', 'Keep', 'Stockpile', 'Windmill', 'Granary', 'Sawmill', 'Mine', 'Quarry', 'Well', 'Market', 'Brewery', 'Smithy', 'Temple', 'Tavern', 'Barracks', 'Watch tower', 'Archer tower', 'Fishing dock', 'Harbor'];
 // tiles a person cannot walk through, by building id: houses, walls, shops, towers, docks. Fields (3) and gates (6) are open.
