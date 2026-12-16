@@ -11,8 +11,10 @@ const RAMPS: number[][] = [
   ramp(['#c4a56a', '#d6ba7c', '#ecd49b', '#f6e3b0', '#fff0c4']),
   ramp(['#4f8f3f', '#69a94a', '#86bd54', '#9bd065', '#b4e07a']),
   ramp(['#366b36', '#47843f', '#5a9a45', '#6aab4f', '#7bb85a']),
-  ramp(['#7d7040', '#968748', '#a99a5c', '#bcad6c', '#d0c282']),
-  ramp(['#2b2833', '#3a3744', '#4f4b5c', '#67627a', '#85809a']),
+  // hills: sage green, cooler and greyer than the meadow so a hill reads as its own kind of ground
+  ramp(['#566a4a', '#6c8258', '#849a6a', '#9cb27e', '#b4c894']),
+  // mountains: light blue-grey slate on top, so the dark cliff face under it stands out
+  ramp(['#4a4e63', '#5f647d', '#767c96', '#9097b0', '#aab1c8']),
   ramp(['#aab9d4', '#c4d1e6', '#dde6f2', '#eef3f9', '#ffffff']),
   ramp(['#44563a', '#566b46', '#667d4a', '#76905a', '#88a46a']),
   ramp(['#7a1f10', '#b83a14', '#e8541c', '#ff8a22', '#ffcf3a']),
@@ -38,7 +40,18 @@ const SOIL = ramp(['#5a3a22', '#744c2c', '#8c6038', '#a8784a']);
 const CROP_GREEN = ramp(['#3f7a2e', '#5fa03a', '#8cc63f', '#b4e05a']);
 const CROP_GOLD = ramp(['#a87a1e', '#d4a52f', '#f2d35a', '#ffe98a']);
 
+// The cliff faces under hills and mountains, from the darkest foot (0) to the lit lip at the top (3).
+const HILL_FACE = ramp(['#3e3226', '#54442f', '#6c5839', '#8a7248']);
+const ROCK_FACE = ramp(['#262a3a', '#343950', '#454b66', '#5b6285']);
+// how high each step of ground stands, in pixels: hills stand 4 above the meadow, mountains 4 above hills
+const STEP = 4;
+
 const TH = [0, 0.08, 0.18, 0.3, 0.34, 0.5, 0.95, 0.42, 0.26, 0.8, 0.3, 0.3, 0.34, 0.36, 0.36, 0.34];
+
+// the height step of a kind of ground: 0 for everything low, 1 for hills, 2 for mountains
+function levelOf(t: number): number {
+  return t === T.MOUNTAIN ? 2 : t === T.HILLS ? 1 : 0;
+}
 
 let T1: Float32Array | null = null;
 let T2: Float32Array | null = null;
@@ -194,6 +207,7 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
   };
 
   const hw = PX + 2;
+  // Chunks with no hills, mountains or lava skip the height work. A cliff face reaches up to 8 pixels below its ground, which stays inside the chunk below, so one tile of margin is enough.
   let needHeight = false;
   for (let ty = Math.max(0, cy * CHUNK - 1); ty <= Math.min(n - 1, cy * CHUNK + CHUNK) && !needHeight; ty++) {
     for (let tx = Math.max(0, cx * CHUNK - 1); tx <= Math.min(n - 1, cx * CHUNK + CHUNK); tx++) {
@@ -260,6 +274,27 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
         continue;
       }
 
+      // The cliff face: hills and mountains stand up from the ground. A pixel of lower ground that has higher ground just above it (up to 4 pixels for hills, 8 for mountains) is part of the wall.
+      // The wall is lit at the top and dark at the foot, with streaks running down it. It also covers the sea and the beach below a mountain.
+      const own = levelOf(t);
+      if (needHeight && own < 2) {
+        let wall = false;
+        for (let d = 1; d <= 2 * STEP; d++) {
+          const up = tileAt(wx, wy - d);
+          const above = levelOf(up);
+          if (above > own && d <= (above - own) * STEP) {
+            const height = (above - own) * STEP;
+            let k = d === 1 ? 3 : d >= height ? 0 : d * 2 <= height ? 2 : 1;
+            if (((X + Math.floor(s1 * 5)) % 5) === 0) k = Math.max(0, k - 1);
+            if (k < 3 && bayer(X, Y) > 0.88) k = Math.min(3, k + 1);
+            out[o] = (up === T.MOUNTAIN ? ROCK_FACE : HILL_FACE)[k];
+            wall = true;
+            break;
+          }
+        }
+        if (wall) continue;
+      }
+
       if (t <= T.OCEAN || t === T.LAVA) {
         out[o] = 0;
         continue;
@@ -268,6 +303,8 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
       const hi = (py + 1) * hw + (px + 1);
       const lit = needHeight ? (hbuf[hi + hw + 1] - hbuf[hi - hw - 1]) * 9 : 0;
       let v = 2 + lit * 1.6 + (s1 - 0.5) * 1.5 + (bayer(X, Y) - 0.5) * 0.9;
+      // the top edge of high ground catches the light
+      if (needHeight && own > 0 && levelOf(tileAt(wx, wy - 2)) < own) v += 1.1;
       const r = hash01(X, Y);
       let color = 0;
 
@@ -282,7 +319,9 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
         if ((Y + Math.floor(s1 * 7)) % 6 === 0) v -= 0.8;
         color = pick(RAMPS[2], Math.round(v + 0.2));
       } else if (t === T.HILLS) {
+        // grassy tufts and bare patches give the sage ground some texture
         if (s2 > 0.62 && ((X + Y) & 3) < 2) v -= 0.9;
+        if (s1 > 0.74 && ((X >> 1) + (Y >> 1)) % 2 === 0) v += 0.6;
         color = pick(RAMPS[5], Math.round(v));
       } else if (t === T.MOUNTAIN) {
         if ((X * 2 + Y + Math.floor(s1 * 9)) % 11 === 0) v -= 1.2;
@@ -483,10 +522,13 @@ export function paintLiquid(tiles: TileArrays, cx: number, cy: number, outs: Uin
   return true;
 }
 
-export function terrainSwatch(type: number, size: number): Uint32Array {
-  const out = new Uint32Array(size * size);
+export function terrainSwatch(type: number): Uint32Array;
+export function terrainSwatch(type: number, size: number): Uint32Array;
+export function terrainSwatch(type: number, size?: number): Uint32Array {
+  const s = size === undefined ? 16 : size;
+  const out = new Uint32Array(s * s);
   const r = RAMPS[type];
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) out[y * size + x] = pick(r, Math.round(2 + (bayer(x, y) - 0.5) * 1.6 + (hash01(x, y) - 0.5)));
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) out[y * s + x] = pick(r, Math.round(2 + (bayer(x, y) - 0.5) * 1.6 + (hash01(x, y) - 0.5)));
   return out;
 }
 
