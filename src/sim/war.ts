@@ -4,6 +4,7 @@ import { builtCounts } from './industry';
 import { killUnit, releaseJob } from './units';
 import { pushEvent, touch } from './world';
 import { wreck } from './rebuild';
+import { allied, setAlliance, alliesOf } from './relations';
 import type { World } from './world';
 
 // soldier[i] is 1 for a villager who has joined the army. It is not saved, so a loaded game starts with a civilian army.
@@ -41,12 +42,71 @@ export function enemiesOf(id: number): number[] {
   return out;
 }
 
+// Makes sure the war records belong to this world; they are cleared when a different world starts.
+function own(w: World): void {
+  if (current !== w) {
+    current = w;
+    wars.clear();
+    siege.clear();
+    calm.clear();
+    soldier.fill(0);
+  }
+}
+
 function endWar(w: World, a: number, b: number, text: string, kind: string): void {
   wars.delete(key(a, b));
   siege.delete(key(a, b));
   calm.set(key(a, b), w.tick + CALM_SEC * 10);
   const ka = w.kingdoms[a];
   pushEvent(w, kind, text, ka.cx, ka.cy, a);
+}
+
+// War starts between two kingdoms. An alliance between them ends, and the allies of each side join it, unless they are allied with the other side as well.
+export function declareWar(w: World, a: number, b: number, text?: string): boolean {
+  own(w);
+  const ka = w.kingdoms[a];
+  const kb = w.kingdoms[b];
+  if (a === b || !ka || !kb || !ka.alive || !kb.alive || atWar(a, b)) return false;
+  if (allied(w, a, b)) setAlliance(w, a, b, false);
+  wars.set(key(a, b), w.tick);
+  warStats.declared++;
+  pushEvent(w, 'war', text || ka.name + ' and ' + kb.name + ' went to war', ka.cx, ka.cy, a);
+  const sides = [[a, b], [b, a]];
+  for (const side of sides) {
+    for (const c of alliesOf(w, side[0])) {
+      const kc = w.kingdoms[c];
+      if (c === side[1] || !kc || !kc.alive || atWar(c, side[1]) || allied(w, c, side[1])) continue;
+      wars.set(key(c, side[1]), w.tick);
+      pushEvent(w, 'war', kc.name + ' joined ' + w.kingdoms[side[0]].name + ' against ' + w.kingdoms[side[1]].name, kc.cx, kc.cy, c);
+    }
+  }
+  return true;
+}
+
+// The war between two kingdoms ends in peace, and they stay out of each other's way for six minutes.
+export function makePeace(w: World, a: number, b: number, text?: string): boolean {
+  own(w);
+  const ka = w.kingdoms[a];
+  const kb = w.kingdoms[b];
+  if (!ka || !kb || !atWar(a, b)) return false;
+  warStats.peace++;
+  endWar(w, a, b, text || ka.name + ' and ' + kb.name + ' made peace', 'peace');
+  return true;
+}
+
+// Two kingdoms could fight now: six minutes since their last war and at least three soldiers each.
+export function warReady(w: World, a: number, b: number): boolean {
+  own(w);
+  if (atWar(a, b) || w.tick < (calm.get(key(a, b)) || 0)) return false;
+  let ca = 0;
+  let cb = 0;
+  const u = w.units;
+  for (let i = 0; i < u.count; i++) {
+    if (u.alive[i] !== 1 || soldier[i] !== 1) continue;
+    if (u.kingdom[i] === a) ca++;
+    else if (u.kingdom[i] === b) cb++;
+  }
+  return ca >= 3 && cb >= 3;
 }
 
 // The winner takes the outer land of the loser on its side, except ground close to a building.
@@ -165,13 +225,7 @@ function raid(w: World): void {
 }
 
 export function updateWar(w: World): void {
-  if (current !== w) {
-    current = w;
-    wars.clear();
-    siege.clear();
-    calm.clear();
-    soldier.fill(0);
-  }
+  own(w);
   const u = w.units;
   const K = w.kingdoms.length;
   const army: number[] = new Array(K).fill(0);
@@ -202,10 +256,9 @@ export function updateWar(w: World): void {
       const started = wars.get(kk);
       if (started === undefined) {
         const d = Math.hypot(ka.cx - kb.cx, ka.cy - kb.cy);
-        if (d < 70 && army[a] >= 3 && army[b] >= 3 && w.tick >= (calm.get(kk) || 0) && w.rng.chance(0.004)) {
-          wars.set(kk, w.tick);
-          warStats.declared++;
-          pushEvent(w, 'war', ka.name + ' and ' + kb.name + ' went to war', ka.cx, ka.cy, a);
+        // allies do not go to war with each other by chance
+        if (d < 70 && army[a] >= 3 && army[b] >= 3 && w.tick >= (calm.get(kk) || 0) && !allied(w, a, b) && w.rng.chance(0.004)) {
+          declareWar(w, a, b);
         }
         continue;
       }

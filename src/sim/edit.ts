@@ -4,6 +4,7 @@ import { pushEvent } from './world';
 import type { World } from './world';
 import { killUnit } from './units';
 import { cycleTax } from './court';
+import { playerWar, playerPeace, playerAlly, playerUnally, startRebellion } from './politics';
 
 export const MAX_NAME = 24;
 
@@ -48,9 +49,16 @@ export function giftKingdom(w: World, id: number): void {
 }
 
 export function applyEdit(w: World, m: { op: EditOp; unit: number; kingdom: number; name?: string }): void {
+  const kd = w.kingdoms[m.kingdom];
+  const alive = !!kd && kd.alive;
   if (m.op === 'rename') renameKingdom(w, m.kingdom, m.name || '');
   else if (m.op === 'gift') giftKingdom(w, m.kingdom);
   else if (m.op === 'tax') {
-    if (w.kingdoms[m.kingdom] && w.kingdoms[m.kingdom].alive) cycleTax(w, m.kingdom);
-  } else editUnit(w, m.unit, m.op);
+    if (alive) cycleTax(w, m.kingdom);
+  } else if (m.op === 'war') playerWar(w, m.kingdom);
+  else if (m.op === 'peace') playerPeace(w, m.kingdom);
+  else if (m.op === 'ally') playerAlly(w, m.kingdom);
+  else if (m.op === 'unally') playerUnally(w, m.kingdom);
+  else if (m.op === 'rebel') startRebellion(w, m.kingdom);
+  else editUnit(w, m.unit, m.op);
 }

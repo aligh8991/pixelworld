@@ -1,8 +1,9 @@
 import { pushEvent } from './world';
+import { addOpinion } from './relations';
 import type { World, Kingdom } from './world';
 
 // Trade ships carry ore. When one reaches a port of another kingdom, its home kingdom sells one piece of the ore it can spare and the other kingdom pays in food, wood and stone, a third of the price of each.
-// The price is what the buyer would pay: it is higher for a kingdom that has none of that ore and lower for one with plenty.
+// The price is what the buyer would pay: it is higher for a kingdom that has none of that ore and lower for one with plenty. Every sale makes the two kingdoms like each other a little more.
 export interface OreTrade {
   key: 'gems' | 'gold' | 'copper';
   label: string;
@@ -38,6 +39,7 @@ export function tradeOre(w: World, seller: Kingdom, buyer: Kingdom): boolean {
     seller.food += each;
     seller.wood += each;
     seller.stone += each;
+    addOpinion(w, seller.id, buyer.id, 5);
     pushEvent(w, 'trade', 'A trade ship of ' + seller.name + ' sold ' + ore.label + ' to ' + buyer.name, buyer.cx, buyer.cy, seller.id);
     return true;
   }
