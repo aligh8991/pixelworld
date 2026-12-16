@@ -5,7 +5,7 @@ import { serializeWorld, deserializeWorld } from './serialize';
 import { yearOf } from './world';
 import { TICK_MS, ST, JOB } from '../shared/constants';
 import { stageOf, roleOf, ROLE } from '../shared/look';
-import { isSoldier } from './war';
+import { isSoldier, generalOf } from './war';
 import { shopRole } from './units';
 import { cloudsOf, intensity } from './weather';
 import { fireTiles, boltList } from './fire';
@@ -80,7 +80,8 @@ function buildUnitFrame(w: World): UnitFrame {
     f.kind[k] = u.kind[i];
     f.kingdom[k] = u.kingdom[i];
     f.bubble[k] = u.bubble[i];
-    f.flags[k] = u.face[i] | (u.moving[i] << 1) | (u.state[i] === ST.WORK ? 4 : 0);
+    // bit 0 faces left, bit 1 is moving, bit 2 is working, bit 3 is a general
+    f.flags[k] = u.face[i] | (u.moving[i] << 1) | (u.state[i] === ST.WORK ? 4 : 0) | (isSoldier(i) && generalOf(u.kingdom[i]) === i ? 8 : 0);
     f.sex[k] = u.sex[i];
     f.look[k] = u.look[i];
     f.stage[k] = stageOf(u.kind[i], u.age[i], u.maxAge[i]);

@@ -2,7 +2,7 @@ import { DT, YEAR_SEC, ADULT_AGE, T, R, B, ST, JOB, BUB, KIND, KIND_SPEED, KIND_
 import { FX } from '../shared/fx';
 import { BX } from '../shared/buildings';
 import { rebuildReady, rebuildFirst } from './rebuild';
-import { soldier, warStats, enemiesOf } from './war';
+import { soldier, warStats, enemiesOf, generalOf, commandBonus, armyGathered } from './war';
 import { findPath, isWalkable } from './pathfind';
 import { canBuildAt, UPGRADE } from './castle';
 import { initUnit, touch, pushEvent, tileOf, queryNear } from './world';
@@ -564,7 +564,20 @@ function soldierDecide(w: World, i: number, kd: Kingdom): void {
       else chase(w, i, Math.floor(u.x[best]), Math.floor(u.y[best]));
       return;
     }
-    // nobody in sight: march on the nearest enemy village
+    // nobody in sight: the army gathers round its general, who waits at home until most of his soldiers are with him
+    const gen = generalOf(kd.id);
+    if (gen >= 0 && !armyGathered(kd.id)) {
+      if (gen === i) wanderPerson(w, i, kd.cx, kd.cy, 3, kd);
+      else if (Math.hypot(u.x[gen] - u.x[i], u.y[gen] - u.y[i]) > 4) chase(w, i, Math.floor(u.x[gen]), Math.floor(u.y[gen]));
+      else u.timer[i] = 1;
+      return;
+    }
+    // on the march, a soldier who has fallen far behind catches up with the general
+    if (gen >= 0 && gen !== i && Math.hypot(u.x[gen] - u.x[i], u.y[gen] - u.y[i]) > 12) {
+      chase(w, i, Math.floor(u.x[gen]), Math.floor(u.y[gen]));
+      return;
+    }
+    // then march on the nearest enemy village
     let target: Kingdom | null = null;
     let td = 1e9;
     for (const f of foes) {
@@ -717,11 +730,19 @@ function moveDirect(w: World, i: number, tx: number, ty: number, speed: number):
   return true;
 }
 
+// the one in command takes a third less damage than the soldiers he leads
+function guard(w: World, i: number): number {
+  const k = w.units.kingdom[i];
+  return k >= 0 && generalOf(k) === i ? 0.7 : 1;
+}
+
 function hit(w: World, a: number, b: number): void {
   const u = w.units;
-  // soldiers hit harder and take less damage
-  u.hp[b] -= KIND_DMG[u.kind[a]] * (soldier[a] === 1 ? 2.2 : 1) * (soldier[b] === 1 ? 0.6 : 1) * DT;
-  u.hp[a] -= KIND_DMG[u.kind[b]] * (soldier[b] === 1 ? 2.2 : 1) * (soldier[a] === 1 ? 0.6 : 1) * DT * 0.8;
+  // soldiers hit harder and take less damage; a general and the soldiers near him hit harder still
+  const ca = soldier[a] === 1 ? commandBonus(w, a) : 1;
+  const cb = soldier[b] === 1 ? commandBonus(w, b) : 1;
+  u.hp[b] -= KIND_DMG[u.kind[a]] * (soldier[a] === 1 ? 2.2 : 1) * (soldier[b] === 1 ? 0.6 : 1) * ca * guard(w, b) * DT;
+  u.hp[a] -= KIND_DMG[u.kind[b]] * (soldier[b] === 1 ? 2.2 : 1) * (soldier[a] === 1 ? 0.6 : 1) * cb * guard(w, a) * DT * 0.8;
   u.bubble[a] = BUB.FIGHT;
   u.bubble[b] = BUB.FIGHT;
   // the attacker turns to face the one it hits
