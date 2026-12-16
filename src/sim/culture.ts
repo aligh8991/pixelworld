@@ -5,7 +5,7 @@ import type { World, Kingdom } from './world';
 
 // Culture: names, languages, traits, families, clans, faiths and the cultures of kingdoms. Animals have names, traits and mothers too.
 // Almost everything here is worked out from a hash of who or what it is, so it is the same every time and nothing needs saving; it never touches the world's random numbers.
-// Only families are remembered while the game runs (who was born to whom), and they are not saved: after loading, those born earlier have no known parents.
+// Only families are remembered while the game runs (who was born to whom), and they are saved with the world (see exportFamilies).
 // With the culture law on, a kingdom's culture gives a small bonus and kingdoms of the same faith like each other more than kingdoms of different faiths.
 function mix(a: number, b: number, c: number): number {
   let h = Math.imul(a + 1, 2654435761) ^ Math.imul(b | 0, 2246822519) ^ Math.imul(c + 7, 374761393);
@@ -120,6 +120,30 @@ function familyOf(w: World): Family {
     families.set(w, f);
   }
   return f;
+}
+
+// The families of everyone alive, as a list of [unit, mother, father, birth stamp, clan]. Only people and animals that have been seen are listed.
+export function exportFamilies(w: World): number[][] {
+  const f = familyOf(w);
+  const u = w.units;
+  const out: number[][] = [];
+  for (let i = 0; i < u.count; i++) {
+    if (u.alive[i] === 1 && u.kind[i] <= KIND.BEAR && f.stamp[i] !== 0) out.push([i, f.mother[i], f.father[i], f.stamp[i], f.clan[i]]);
+  }
+  return out;
+}
+
+export function importFamilies(w: World, rows: number[][]): void {
+  const f: Family = { mother: new Int32Array(MAX_UNITS).fill(-1), father: new Int32Array(MAX_UNITS).fill(-1), stamp: new Int32Array(MAX_UNITS), clan: new Int8Array(MAX_UNITS).fill(-1) };
+  for (const r of rows) {
+    const i = r[0];
+    if (i < 0 || i >= MAX_UNITS) continue;
+    f.mother[i] = r[1];
+    f.father[i] = r[2];
+    f.stamp[i] = r[3];
+    f.clan[i] = r[4];
+  }
+  families.set(w, f);
 }
 
 // when a person was born, in ticks; everyone is one year (120 ticks) older every 120 ticks

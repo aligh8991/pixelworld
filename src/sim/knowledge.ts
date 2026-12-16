@@ -9,7 +9,7 @@ import type { World, Kingdom } from './world';
 // Knowledge and books. A kingdom gathers knowledge every second of game time: from its people, a lot from a temple, some from a tavern and a market, half as much again
 // in a scholarly kingdom or under a wise ruler. Eight discoveries come in the same order for every kingdom, each at a number of knowledge points, and each gives a small bonus.
 // A kingdom has one book for every discovery and another for every 60 points of knowledge. Trade ships and allies carry knowledge from kingdoms that know more to kingdoms that know less.
-// All of it works with the culture law on. Knowledge is not saved with the world.
+// All of it works with the culture law on. Knowledge is saved with the world (see exportKnowledge).
 export interface Discovery {
   key: string;
   name: string;
@@ -120,4 +120,22 @@ export function knowledgeEffects(w: World, kd: Kingdom, eff: number[]): number {
     }
   }
   return pop;
+}
+
+// the knowledge of every kingdom, and how many of its discoveries were already announced, as lists of [kingdom, number]
+export function exportKnowledge(w: World): { known: number[][]; announced: number[][] } {
+  const k: number[][] = [];
+  mapOf(known, w).forEach((v: number, id: number) => k.push([id, v]));
+  const a: number[][] = [];
+  mapOf(announced, w).forEach((v: number, id: number) => a.push([id, v]));
+  return { known: k, announced: a };
+}
+
+export function importKnowledge(w: World, d: { known: number[][]; announced: number[][] }): void {
+  const k = mapOf(known, w);
+  k.clear();
+  for (const p of d.known) k.set(p[0], p[1]);
+  const a = mapOf(announced, w);
+  a.clear();
+  for (const p of d.announced) a.set(p[0], p[1]);
 }

@@ -7,7 +7,7 @@ import { wreck } from './rebuild';
 import { allied, setAlliance, alliesOf } from './relations';
 import type { World } from './world';
 
-// soldier[i] is 1 for a villager who has joined the army. It is not saved, so a loaded game starts with a civilian army.
+// soldier[i] is 1 for a villager who has joined the army. Soldiers, wars, sieges and calm times are saved with the world (see exportWar).
 export const soldier = new Uint8Array(MAX_UNITS);
 export const warStats = { declared: 0, peace: 0, tribute: 0, kills: 0, wrecked: 0, captured: 0 };
 
@@ -51,6 +51,32 @@ function own(w: World): void {
     calm.clear();
     soldier.fill(0);
   }
+}
+
+function listOf(m: Map<number, number>): number[][] {
+  const out: number[][] = [];
+  m.forEach((v: number, k: number) => out.push([k, v]));
+  return out;
+}
+
+// the wars, sieges and calm times as lists of [pair key, tick], and the soldiers as a list of unit numbers
+export function exportWar(w: World): { wars: number[][]; siege: number[][]; calm: number[][]; soldiers: number[] } {
+  own(w);
+  const soldiers: number[] = [];
+  for (let i = 0; i < w.units.count; i++) if (w.units.alive[i] === 1 && soldier[i] === 1) soldiers.push(i);
+  return { wars: listOf(wars), siege: listOf(siege), calm: listOf(calm), soldiers };
+}
+
+export function importWar(w: World, d: { wars: number[][]; siege: number[][]; calm: number[][]; soldiers: number[] }): void {
+  current = w;
+  wars.clear();
+  siege.clear();
+  calm.clear();
+  soldier.fill(0);
+  for (const p of d.wars) wars.set(p[0], p[1]);
+  for (const p of d.siege) siege.set(p[0], p[1]);
+  for (const p of d.calm) calm.set(p[0], p[1]);
+  for (const i of d.soldiers) soldier[i] = 1;
 }
 
 function endWar(w: World, a: number, b: number, text: string, kind: string): void {

@@ -72,6 +72,7 @@ export interface InspectInfo {
   unit: number;
 }
 
+// extras (save version 2 and later) holds what the world remembers besides its land, units and kingdoms: relations, wars, rulers, families, knowledge and more (see sim/extras.ts)
 export interface SaveData {
   version: number;
   seed: number;
@@ -86,6 +87,7 @@ export interface SaveData {
   owner: Int16Array;
   units: Record<string, any>;
   kingdoms: any[];
+  extras?: Record<string, any>;
 }
 
 export interface SaveMeta {

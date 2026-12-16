@@ -25,6 +25,20 @@ export const REBEL_COOLDOWN = 3000;
 
 const lastRebellion = new WeakMap<World, Map<number, number>>();
 
+// when each kingdom last had a rebellion, as a list of [kingdom, tick]; saved with the world
+export function exportRebellions(w: World): number[][] {
+  const out: number[][] = [];
+  const map = lastRebellion.get(w);
+  if (map) map.forEach((tick: number, id: number) => out.push([id, tick]));
+  return out;
+}
+
+export function importRebellions(w: World, list: number[][]): void {
+  const map = new Map<number, number>();
+  for (const p of list) map.set(p[0], p[1]);
+  lastRebellion.set(w, map);
+}
+
 function note(w: World, kd: Kingdom, text: string): void {
   pushEvent(w, 'info', text, kd.cx, kd.cy, kd.id);
 }
