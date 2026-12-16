@@ -2,7 +2,7 @@ import { Container, Sprite, Texture } from 'pixi.js';
 import { TILE, KINGDOM_COLORS, BUB, MAX_UNITS } from '../shared/constants';
 import { FX, FX_STRIDE } from '../shared/fx';
 import { ROLE } from '../shared/look';
-import type { UnitFrame } from '../shared/protocol';
+import type { Stats, UnitFrame } from '../shared/protocol';
 import type { GameRenderer } from './GameRenderer';
 import { SWORD, CLAW, FIST, SWING_MS, swingKindOf, swingPhase } from './swing';
 
@@ -13,6 +13,7 @@ import { SWORD, CLAW, FIST, SWING_MS, swingKindOf, swingPhase } from './swing';
 // - Deaths: blood and dust for a violent death with a body that stays for a while, pale wisps for a quiet one.
 // - Buildings: arrows from towers, flames and smoke where a raider strikes, dust, debris, smoke and embers where one collapses, and a ruin that smoulders for a while.
 // - Armies: a general wears a gold crown and stands in a ring of his kingdom's colour; soldiers on the march raise dust.
+// - Sieges: a bar over a village that is being taken fills in the attacker's colour.
 // - Work: wood chips, stone sparks, crop bits and building dust where villagers work.
 // The layer is hidden when you are zoomed out far, the work effects and generals only show closer in, and the number of particles, swings and soldiers is capped.
 const MAX_PARTICLES = 700;
@@ -29,6 +30,9 @@ const MAX_EVENTS_PER_FRAME = 40;
 const MIN_ZOOM = 0.5;
 const GENERAL_ZOOM = 0.6;
 const WORK_ZOOM = 1.0;
+// the capture bar: its width in pixels, and how far above the village center it floats
+const BAR_W = 24;
+const BAR_LIFT = 34;
 
 const BLOOD = [0xb3262e, 0x8e1c24, 0xd23a3a];
 const SPARK = [0xffffff, 0xfff1a8, 0xffc247];
@@ -63,6 +67,14 @@ interface Smoulder {
   y: number;
   until: number;
   next: number;
+}
+
+// a village that is being taken: where it is (tiles), how far the siege has come (0 to 100) and the colour number of the attacker
+interface CaptureMark {
+  x: number;
+  y: number;
+  p: number;
+  color: number;
 }
 
 function rnd(a: number, b: number): number {
@@ -186,6 +198,9 @@ export class CombatFx {
   private bodyTex = new Map<number, Texture>();
   private bodies: Body[] = [];
   private smoulders: Smoulder[] = [];
+  private marks: CaptureMark[] = [];
+  private barBacks: Sprite[] = [];
+  private barFills: Sprite[] = [];
   // where everyone is, between the last two frames, so the effects follow the walking people smoothly
   private curX = new Float32Array(MAX_UNITS);
   private curY = new Float32Array(MAX_UNITS);
@@ -234,6 +249,27 @@ export class CombatFx {
       else if (kind === FX.COLLAPSE) this.collapse(x, y);
       else if (kind === FX.STRIKE) this.strike(x, y);
     }
+  }
+
+  // the villages that are being taken, from the wars in the latest stats: each gets a bar in the colour of the kingdom that is taking it
+  setCaptures(stats: Stats): void {
+    if (this.dead) return;
+    const marks: CaptureMark[] = [];
+    const wars = stats.wars;
+    if (wars) {
+      for (const w of wars) {
+        let ka = null;
+        let kb = null;
+        for (const k of stats.list) {
+          if (k.id === w.a) ka = k;
+          else if (k.id === w.b) kb = k;
+        }
+        if (!ka || !kb) continue;
+        if (w.captureAB > 0) marks.push({ x: kb.x, y: kb.y, p: w.captureAB, color: ka.color });
+        if (w.captureBA > 0) marks.push({ x: ka.x, y: ka.y, p: w.captureBA, color: kb.color });
+      }
+    }
+    this.marks = marks;
   }
 
   // the units of the latest frame: who is fighting, who is a soldier or a general and who is hard at work; kmeta has the colour of every kingdom
@@ -403,6 +439,7 @@ export class CombatFx {
     this.updateSmoulders(now);
     this.updateSwings(now, t);
     this.updateGenerals(now, t, zoom >= GENERAL_ZOOM);
+    this.updateCaptures();
     this.updateMarch(now, t);
     if (zoom >= WORK_ZOOM) this.updateWork(now, t);
   }
@@ -461,6 +498,42 @@ export class CombatFx {
       this.smoulders[keep++] = s;
     }
     this.smoulders.length = keep;
+  }
+
+  // a dark bar over every village that is being taken, filling from the left in the attacker's colour
+  private updateCaptures(): void {
+    const n = this.marks.length;
+    for (let j = 0; j < n; j++) {
+      let back = this.barBacks[j];
+      let fill = this.barFills[j];
+      if (!back || !fill) {
+        back = new Sprite(Texture.WHITE);
+        back.anchor.set(0.5);
+        back.tint = 0x2a1f2d;
+        back.width = BAR_W + 2;
+        back.height = 6;
+        fill = new Sprite(Texture.WHITE);
+        fill.anchor.set(0, 0.5);
+        fill.height = 4;
+        this.layer.addChild(back);
+        this.layer.addChild(fill);
+        this.barBacks[j] = back;
+        this.barFills[j] = fill;
+      }
+      const m = this.marks[j];
+      const cx = m.x * TILE + TILE / 2;
+      const cy = m.y * TILE - BAR_LIFT;
+      back.visible = true;
+      back.position.set(Math.round(cx), Math.round(cy));
+      fill.visible = true;
+      fill.tint = colorNumber(m.color);
+      fill.width = Math.max(1, Math.round((BAR_W * Math.min(100, m.p)) / 100));
+      fill.position.set(Math.round(cx - BAR_W / 2), Math.round(cy));
+    }
+    for (let j = n; j < this.barBacks.length; j++) {
+      this.barBacks[j].visible = false;
+      this.barFills[j].visible = false;
+    }
   }
 
   // where someone is right now, between the last two frames
