@@ -74,7 +74,7 @@ const LAW_LIST: { key: keyof Laws; label: string; hint: string }[] = [
   { key: 'harm', label: 'Disasters hurt people', hint: 'When off, lightning, fire, meteors and earthquakes leave people and animals unharmed.' },
   { key: 'rulers', label: 'Rulers and taxes matter', hint: 'When off, a ruler\'s trait and the tax level change nothing, and kingdoms play as they did before rulers existed.' },
   { key: 'politics', label: 'Diplomacy and rebellions', hint: 'When off, kingdoms do not form alliances, nurse rivalries or rebel on their own. Your war, peace, alliance and rebellion buttons still work.' },
-  { key: 'culture', label: 'Faith and culture matter', hint: 'When off, a kingdom\'s culture gives no bonus and faith does not change how kingdoms feel about each other. Names, clans, families and faiths still show.' },
+  { key: 'culture', label: 'Faith, culture and knowledge', hint: 'When off, a kingdom\'s culture gives no bonus, faith does not change how kingdoms feel about each other, and kingdoms gather no knowledge. Names, clans, families and faiths still show.' },
 ];
 const LAW_KEYS: (keyof Laws)[] = ['fire', 'weather', 'harm', 'rulers', 'politics', 'culture'];
 const LAWS_KEY = 'pixelworld.laws';
@@ -98,7 +98,7 @@ const RUN_SPEEDS = [1, 2, 5, 10];
 const BRUSH_SIZES = [1, 2, 4];
 const BRUSH_DOT = [8, 16, 28];
 const BRUSH_NAME = ['Small', 'Medium', 'Large'];
-const TOAST_KINDS = ['found', 'fall', 'starve', 'stage', 'predator', 'war', 'peace', 'rebel', 'alliance', 'info'];
+const TOAST_KINDS = ['found', 'fall', 'starve', 'stage', 'predator', 'war', 'peace', 'rebel', 'alliance', 'info', 'discovery'];
 const CAT_LABEL: Record<Cat, string> = { god: 'God', terrain: 'Terrain', life: 'Life', weather: 'Weather', disasters: 'Disasters', influence: 'Influence' };
 const CATS: Cat[] = ['god', 'terrain', 'life', 'weather', 'disasters', 'influence'];
 // the realms list has its own button on the dock, so it is not one of the menu's tabs
@@ -461,6 +461,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
             <div className="row" style={{ flexWrap: 'wrap', marginTop: 6 }}>
               <button className="px-btn" onClick={rename}>Rename realm</button>
               <button className="px-btn" onClick={() => edit('gift')}>Gift supplies</button>
+              <button className="px-btn" onClick={() => edit('teach')}>Teach</button>
               <button className="px-btn" onClick={() => edit('tax')}>Change taxes</button>
             </div>
           )}
