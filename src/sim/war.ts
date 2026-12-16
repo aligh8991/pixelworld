@@ -1,10 +1,12 @@
 import { KIND, ADULT_AGE, MAX_UNITS } from '../shared/constants';
+import { FX } from '../shared/fx';
 import { BX } from '../shared/buildings';
 import { builtCounts } from './industry';
 import { killUnit, releaseJob } from './units';
 import { pushEvent, touch } from './world';
 import { wreck } from './rebuild';
 import { allied, setAlliance, alliesOf } from './relations';
+import { pushFx } from './fx';
 import type { World } from './world';
 
 // soldier[i] is 1 for a villager who has joined the army. Soldiers, wars, sieges and calm times are saved with the world (see exportWar).
@@ -216,6 +218,8 @@ function towers(w: World): void {
         }
       }
       if (best >= 0) {
+        // the arrow is only drawn, it does its work at once
+        pushFx(w, FX.ARROW, p.x + 1, p.y + 1, u.x[best], u.y[best]);
         u.hp[best] -= dmg;
         if (u.hp[best] <= 0) killUnit(w, best, 'arrow');
       }
@@ -246,7 +250,10 @@ function raid(w: World): void {
     }
     if (spots.length === 0) continue;
     const pick = spots[w.rng.int(spots.length)];
-    if (wreck(w, pick % n, Math.floor(pick / n)) > 0) warStats.wrecked++;
+    if (wreck(w, pick % n, Math.floor(pick / n)) > 0) {
+      warStats.wrecked++;
+      pushFx(w, FX.COLLAPSE, (pick % n) + 0.5, Math.floor(pick / n) + 0.5, 0, 0);
+    }
   }
 }
 
