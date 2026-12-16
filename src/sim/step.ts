@@ -11,6 +11,7 @@ import { updateDisasters, summonMeteor, summonQuake } from './disaster';
 import { magnet, updateMagnet } from './magnet';
 import { updateRulers, rulerLine, rulesKingdom } from './ruler';
 import { taxLine } from './court';
+import { updatePolitics, politicsLines } from './politics';
 import { rebuildGrid, touch, yearOf, queryNear, tileOf, countKind } from './world';
 import type { World } from './world';
 import type { Brush, InspectInfo, Stats, KingdomInfo } from '../shared/protocol';
@@ -38,6 +39,7 @@ export function step(w: World): void {
     updateRulers(w);
     updateIndustry(w);
     updateWar(w);
+    updatePolitics(w);
   }
   if (w.tick % 20 === 5) foundingScan(w);
   updateWeather(w);
@@ -259,6 +261,7 @@ export function inspectAt(w: World, x: number, y: number): InspectInfo | null {
     if (ruler) lines.push(ruler);
     const tax = taxLine(w, kd);
     if (tax) lines.push(tax);
+    for (const l of politicsLines(w, kd)) lines.push(l);
     return { title: BUILDING_NAMES[b], lines, x, y, kingdom: ow, unit: -1 };
   }
   const lines = [TERRAIN_NAMES[w.type[idx]]];

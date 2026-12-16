@@ -11,7 +11,7 @@ import { allied, setAlliance, alliesOf, opinionOf, addOpinion } from './relation
 // Diplomacy and rebellions.
 // The player's buttons (war, peace, alliance, rebellion) always work and act on the kingdom that was inspected: war and alliance on the nearest other kingdom that is not already an enemy or an ally,
 // peace and ending alliances on all of them. With the politics law on, kingdoms also act on their own, every ten seconds of game time:
-// near kingdoms form opinions of each other (kind and wise rulers are liked, greedy ones are not, neighbors rub against each other, trade and shared enemies help),
+// near kingdoms form opinions of each other (kind and wise rulers are liked, greedy ones are not, neighbors rub against each other, trade helps),
 // a pair that likes each other enough becomes allies (at most three alliances each), allies who come to dislike each other part ways, and a pair that dislikes each other may go to war.
 // A kingdom whose people are unhappy may rebel.
 export const ALLY_AT = 12;
@@ -168,6 +168,18 @@ export function startRebellion(w: World, id: number): boolean {
       }
     }
   }
+  for (const r of ['food', 'wood', 'stone', 'iron'] as const) {
+    const take = kd[r] * REBEL_SHARE;
+    kd[r] -= take;
+    rebel[r] += take;
+  }
+  addOpinion(w, id, rebel.id, -30);
+  const map = lastRebellion.get(w) || new Map<number, number>();
+  map.set(id, w.tick);
+  lastRebellion.set(w, map);
+  pushEvent(w, 'rebel', rebel.name + ' rose in rebellion against ' + kd.name, sx, sy, rebel.id);
+  // the war comes before the men take up arms, because it makes sure the war records belong to this world
+  declareWar(w, id, rebel.id, kd.name + ' is at war with the rebels of ' + rebel.name);
   cands.sort((p, q) => Math.hypot(u.x[p] - sx, u.y[p] - sy) - Math.hypot(u.x[q] - sx, u.y[q] - sy));
   const count = Math.max(3, Math.floor(cands.length * REBEL_SHARE));
   for (let k = 0; k < count; k++) {
@@ -181,18 +193,7 @@ export function startRebellion(w: World, id: number): boolean {
     u.timer[m] = 0;
     soldier[m] = u.sex[m] === 0 ? 1 : 0;
   }
-  for (const r of ['food', 'wood', 'stone', 'iron'] as const) {
-    const take = kd[r] * REBEL_SHARE;
-    kd[r] -= take;
-    rebel[r] += take;
-  }
   rebel.pop = count;
-  addOpinion(w, id, rebel.id, -30);
-  const map = lastRebellion.get(w) || new Map<number, number>();
-  map.set(id, w.tick);
-  lastRebellion.set(w, map);
-  pushEvent(w, 'rebel', rebel.name + ' rose in rebellion against ' + kd.name, sx, sy, rebel.id);
-  declareWar(w, id, rebel.id, kd.name + ' is at war with the rebels of ' + rebel.name);
   return true;
 }
 
@@ -252,7 +253,8 @@ export function updatePolitics(w: World): void {
   lastRebellion.set(w, map);
   for (const kd of w.kingdoms) {
     if (!kd.alive || kd.pop < REBEL_MIN_POP || kd.popularity >= REBEL_BELOW) continue;
-    if (w.tick - (map.get(kd.id) ?? -REBEL_COOLDOWN) < REBEL_COOLDOWN) continue;
+    const last = map.get(kd.id);
+    if (last !== undefined && w.tick - last < REBEL_COOLDOWN) continue;
     if (w.rng.chance(0.02)) startRebellion(w, kd.id);
   }
 }
