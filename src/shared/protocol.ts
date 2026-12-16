@@ -38,7 +38,8 @@ export interface KingdomInfo {
   y: number;
 }
 
-// a war going on, for the Wars page: the two kingdoms (a has the lower number), how many seconds it has lasted, how many each side has lost and how many soldiers each has now
+// A war going on, for the Wars page: the two kingdoms (a has the lower number), how many seconds it has lasted, how many each side has lost,
+// how many soldiers each has now, and how far each has come in taking the other's village (captureAB is a taking b's, from 0 to 100).
 export interface WarView {
   a: number;
   b: number;
@@ -47,6 +48,8 @@ export interface WarView {
   deadB: number;
   armyA: number;
   armyB: number;
+  captureAB: number;
+  captureBA: number;
 }
 
 // a war being plotted: who plots against whom, and how far the plot has come (0 to 1)
