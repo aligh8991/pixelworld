@@ -1,4 +1,4 @@
-import { T, R, B, DT, KIND_NAMES, TERRAIN_NAMES, BUILDING_NAMES, JOB_NAMES, KIND, ST, isForestLike } from '../shared/constants';
+import { T, R, B, DT, KIND_NAMES, TERRAIN_NAMES, BUILDING_NAMES, JOB_NAMES, RES_NAMES, KIND, ST, isForestLike } from '../shared/constants';
 import { updateUnit, spawnUnit, killUnit, releaseJob } from './units';
 import { foundingScan, updateKingdoms } from './kingdom';
 import { updatePorts, updateBoat } from './ports';
@@ -170,7 +170,8 @@ export function kingdomInfos(w: World): KingdomInfo[] {
     alive: k.alive,
     pop: k.pop,
     housing: k.housing,
-    wealth: Math.round(k.food + k.wood + k.stone * 2 + k.iron * 3),
+    // ore counts in a kingdom's wealth: copper twice as much as a stone, gold five times and gems eight times
+    wealth: Math.round(k.food + k.wood + k.stone * 2 + k.iron * 3 + (k.copper || 0) * 2 + (k.gold || 0) * 5 + (k.gems || 0) * 8),
     popularity: k.popularity,
     stage: k.stage,
     stageDone: k.stageDone,
@@ -225,18 +226,14 @@ export function inspectAt(w: World, x: number, y: number): InspectInfo | null {
   const b = w.bld[idx];
   if (b !== B.NONE && ow >= 0) {
     const kd = w.kingdoms[ow];
-    return {
-      title: BUILDING_NAMES[b],
-      lines: ['Kingdom: ' + kd.name, 'Population ' + kd.pop + ' / ' + kd.housing, 'Food ' + Math.floor(kd.food) + ', wood ' + Math.floor(kd.wood) + ', stone ' + Math.floor(kd.stone), 'Popularity ' + kd.popularity, 'Castle stage ' + kd.stageDone],
-      x,
-      y,
-      kingdom: ow,
-      unit: -1,
-    };
+    const lines = ['Kingdom: ' + kd.name, 'Population ' + kd.pop + ' / ' + kd.housing, 'Food ' + Math.floor(kd.food) + ', wood ' + Math.floor(kd.wood) + ', stone ' + Math.floor(kd.stone), 'Popularity ' + kd.popularity, 'Castle stage ' + kd.stageDone];
+    const ore = (kd.copper || 0) + (kd.gold || 0) + (kd.gems || 0);
+    if (ore > 0) lines.push('Ore: ' + Math.floor(kd.copper || 0) + ' copper, ' + Math.floor(kd.gold || 0) + ' gold, ' + Math.floor(kd.gems || 0) + ' gems');
+    return { title: BUILDING_NAMES[b], lines, x, y, kingdom: ow, unit: -1 };
   }
   const lines = [TERRAIN_NAMES[w.type[idx]]];
   const rr = w.res[idx];
-  if (rr !== R.NONE) lines.push(['', 'Tree', 'Rock', 'Iron ore', 'Fertile land', 'Hops'][rr]);
+  if (rr !== R.NONE) lines.push(RES_NAMES[rr]);
   if (ow >= 0) lines.push('Territory of ' + w.kingdoms[ow].name);
   return { title: 'Tile ' + Math.floor(x) + ', ' + Math.floor(y), lines, x, y, kingdom: ow, unit: -1 };
 }

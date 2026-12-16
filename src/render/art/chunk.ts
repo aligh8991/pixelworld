@@ -6,6 +6,7 @@ import type { Img, Sprite } from './img';
 import { hash2, hexc, mix, dark, rgb } from './color';
 import { paintTerrain, PX, terrainBaseColor } from './terrain';
 import { treeSprite, pineSprite, boulderSprite, moundSprite, peakSprite, wheatSprite, hopsSprite, stockpileSprite, wallSprite, gateSprite, keepSprite, rubbleSprite } from './objects';
+import { oreSprite } from './ores';
 import { birchSprite, cactusSprite, palmSprite, acaciaSprite, baobabSprite, jungleTreeSprite, spruceSprite, tundraTreeSprite, frostShrubSprite, dryShrubSprite, deadTreeSprite, autumnTreeSprite } from './trees';
 import { setSway } from './sway';
 import { buildingSprite, HOUSE_TIER_COUNT } from './buildings';
@@ -237,6 +238,8 @@ export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: 
           add(lib('rock' + (h % 3), () => boulderSprite(h % 3, false)), bx + jx, by + jy, by + jy);
         } else if (r === R.IRON) {
           add(lib('iron' + (h % 3), () => boulderSprite(h % 3, true)), bx + jx, by + jy, by + jy);
+        } else if (r === R.COPPER || r === R.GOLD || r === R.GEMS) {
+          add(lib('ore' + r + '_' + (h % 3), () => oreSprite(r, h % 3)), bx + jx, by + jy, by + jy);
         } else if (r === R.FERTILE) {
           add(lib('wheat' + (h % 3), () => wheatSprite(h % 3)), bx - 3 + (h % 5), by - 3, by - 3);
           if (h % 3 === 0) add(lib('wheat' + ((h >> 3) % 3), () => wheatSprite((h >> 3) % 3)), bx + 3, by + 1, by + 1);
