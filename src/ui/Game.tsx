@@ -397,6 +397,8 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   };
   const list = tools[cat];
   const timeIcon = localSettings.timeMode === 'day' ? sunIcon() : localSettings.timeMode === 'night' ? moonIcon() : autoIcon();
+  // only people have a lifespan to edit; the inspect window shows it as a line
+  const hasLifespan = !!info && info.unit >= 0 && info.lines.some((l) => l.indexOf('Lifespan') === 0);
 
   return (
     <div className="game">
@@ -450,6 +452,8 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
               <button className="px-btn" onClick={() => edit('feed')}>Feed</button>
               <button className="px-btn" onClick={() => edit('older')}>+10 years</button>
               <button className="px-btn" onClick={() => edit('younger')}>-10 years</button>
+              {hasLifespan && <button className="px-btn" onClick={() => edit('longer')}>Longer life</button>}
+              {hasLifespan && <button className="px-btn" onClick={() => edit('shorter')}>Shorter life</button>}
               <button className="px-btn danger" onClick={() => edit('smite')}>Smite</button>
             </div>
           )}
