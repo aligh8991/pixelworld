@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { T, R, KIND_NAMES, TERRAIN_NAMES, TILE, KINGDOM_COLORS } from '../shared/constants';
+import { TILE, KINGDOM_COLORS } from '../shared/constants';
 import type { TerrainStyle } from '../shared/constants';
 import type { Brush, EditOp, FromWorker, GameEvent, GenOptions, InspectInfo, Laws, SaveData, Stats } from '../shared/protocol';
 import { GameRenderer } from '../render/GameRenderer';
@@ -10,105 +10,18 @@ import { SimClient } from './SimClient';
 import { putSave } from '../save/storage';
 import { resolutionCap, saveSettings } from '../save/settings';
 import type { Settings, TimeMode } from '../save/settings';
-import { terrainIcon, treeIcon, unitIcon, smiteIcon, wreckIcon, handIcon, menuIcon, pauseIcon, playIcon, sunIcon, moonIcon, autoIcon } from './icons';
-import { rainIcon, snowIcon, heatIcon, clearSkyIcon, lightningIcon, fireIcon, putOutIcon, meteorIcon, quakeIcon } from './weatherIcons';
-import { magnetIcon, editIcon, lawsIcon, boulderIcon, clearResourceIcon, raiseIcon, smoothIcon, islandIcon } from './influenceIcons';
-import { KingdomList, HistoryLog, SettingsPanel } from './Panels';
-import { Section } from './kit';
+import { menuIcon, pauseIcon, playIcon, sunIcon, moonIcon, autoIcon } from './icons';
+import { InspectPanel } from './InspectPanel';
+import { GameMenu } from './GameMenu';
+import { buildTools, CATS, CAT_LABEL, BRUSH_SIZES, BRUSH_DOT, BRUSH_NAME } from './tools';
+import type { Cat, Tool } from './tools';
+import { loadLaws, saveLaws } from './lawList';
 
 export type StartConfig = { mode: 'new'; seed: number; size: number; style: TerrainStyle; options?: GenOptions } | { mode: 'load'; data: SaveData };
 
-interface Tool {
-  id: string;
-  label: string;
-  icon: string;
-  brush: Brush | null;
-}
-
-type Cat = 'god' | 'terrain' | 'life' | 'weather' | 'disasters' | 'influence';
-
-function buildTools(): Record<Cat, Tool[]> {
-  const terrain: Tool[] = [T.DEEP, T.OCEAN, T.SAND, T.GRASS, T.FOREST, T.HILLS, T.MOUNTAIN, T.SNOW, T.SWAMP, T.LAVA, T.DESERT, T.SAVANNA, T.JUNGLE, T.TAIGA, T.TUNDRA, T.AUTUMN].map((t) => ({
-    id: 't' + t,
-    label: TERRAIN_NAMES[t],
-    icon: terrainIcon(t),
-    brush: { kind: 'terrain', terrain: t } as Brush,
-  }));
-  terrain.push({ id: 'tree', label: 'Tree', icon: treeIcon(), brush: { kind: 'tree' } });
-  // the map tools: raise or lower the ground a step, smooth out odd patches, stamp an island into the sea
-  terrain.push({ id: 'm-raise', label: 'Raise', icon: raiseIcon(true), brush: { kind: 'map', op: 'raise' } });
-  terrain.push({ id: 'm-lower', label: 'Lower', icon: raiseIcon(false), brush: { kind: 'map', op: 'lower' } });
-  terrain.push({ id: 'm-smooth', label: 'Smooth', icon: smoothIcon(), brush: { kind: 'map', op: 'smooth' } });
-  terrain.push({ id: 'm-island', label: 'Island', icon: islandIcon(), brush: { kind: 'map', op: 'island' } });
-  // ores and stone are painted on the land like trees; the last tool clears whatever lies on the ground
-  terrain.push({ id: 'r-rock', label: 'Stone', icon: boulderIcon('#8f8c9a', '#b4b1c0', '#615e6e'), brush: { kind: 'resource', res: R.ROCK } });
-  terrain.push({ id: 'r-iron', label: 'Iron ore', icon: boulderIcon('#7a8aa8', '#aab8d0', '#4a5878'), brush: { kind: 'resource', res: R.IRON } });
-  terrain.push({ id: 'r-copper', label: 'Copper ore', icon: boulderIcon('#d98a4a', '#f2b478', '#9a5a2a'), brush: { kind: 'resource', res: R.COPPER } });
-  terrain.push({ id: 'r-gold', label: 'Gold ore', icon: boulderIcon('#ffd23a', '#fff4a8', '#c4901a'), brush: { kind: 'resource', res: R.GOLD } });
-  terrain.push({ id: 'r-gems', label: 'Gems', icon: boulderIcon('#46d2ff', '#c9f4ff', '#1f8fc0'), brush: { kind: 'resource', res: R.GEMS } });
-  terrain.push({ id: 'r-clear', label: 'Clear ground', icon: clearResourceIcon(), brush: { kind: 'resource', res: R.NONE } });
-  const life: Tool[] = [0, 1, 2, 3, 4, 5, 6].map((k) => ({ id: 'k' + k, label: KIND_NAMES[k], icon: unitIcon(k), brush: { kind: 'spawn', unit: k } as Brush }));
-  life.push({ id: 'erase', label: 'Smite', icon: smiteIcon(), brush: { kind: 'erase' } });
-  life.push({ id: 'wreck', label: 'Wreck', icon: wreckIcon(), brush: { kind: 'wreck' } });
-  const weather: Tool[] = [
-    { id: 'rain', label: 'Rain', icon: rainIcon(), brush: { kind: 'weather', what: 'rain' } },
-    { id: 'snow', label: 'Snow', icon: snowIcon(), brush: { kind: 'weather', what: 'snow' } },
-    { id: 'heat', label: 'Heat', icon: heatIcon(), brush: { kind: 'weather', what: 'heat' } },
-    { id: 'clear', label: 'Clear sky', icon: clearSkyIcon(), brush: { kind: 'weather', what: 'clear' } },
-  ];
-  const disasters: Tool[] = [
-    { id: 'lightning', label: 'Lightning', icon: lightningIcon(), brush: { kind: 'disaster', what: 'lightning' } },
-    { id: 'meteor', label: 'Meteor', icon: meteorIcon(), brush: { kind: 'disaster', what: 'meteor' } },
-    { id: 'quake', label: 'Earthquake', icon: quakeIcon(), brush: { kind: 'disaster', what: 'quake' } },
-    { id: 'fire', label: 'Fire', icon: fireIcon(), brush: { kind: 'disaster', what: 'fire' } },
-    { id: 'putout', label: 'Put out', icon: putOutIcon(), brush: { kind: 'disaster', what: 'extinguish' } },
-  ];
-  // the Edit tool has no brush: tapping with it opens the inspect window, which has the edit buttons; Laws opens the laws menu
-  const influence: Tool[] = [
-    { id: 'magnet', label: 'Magnet', icon: magnetIcon(), brush: { kind: 'magnet', phase: 'grab' } },
-    { id: 'edit', label: 'Edit', icon: editIcon(), brush: null },
-    { id: 'laws', label: 'Laws', icon: lawsIcon(), brush: null },
-  ];
-  return { god: [{ id: 'inspect', label: 'Inspect', icon: handIcon(), brush: null }], terrain, life, weather, disasters, influence };
-}
-
-// the world laws, with the words the player sees
-const LAW_LIST: { key: keyof Laws; label: string; hint: string }[] = [
-  { key: 'fire', label: 'Fire spreads', hint: 'When off, nothing catches fire and burning stops.' },
-  { key: 'weather', label: 'Weather changes the land', hint: 'When off, rain, snow and heat do not change the ground, the trees or the farms.' },
-  { key: 'harm', label: 'Disasters hurt people', hint: 'When off, lightning, fire, meteors and earthquakes leave people and animals unharmed.' },
-  { key: 'rulers', label: 'Rulers and taxes matter', hint: 'When off, a ruler\'s trait and the tax level change nothing, and kingdoms play as they did before rulers existed.' },
-  { key: 'politics', label: 'Diplomacy and rebellions', hint: 'When off, kingdoms do not form alliances, nurse rivalries or rebel on their own. Your war, peace, alliance and rebellion buttons still work.' },
-  { key: 'culture', label: 'Faith, culture and knowledge', hint: 'When off, a kingdom\'s culture gives no bonus, faith does not change how kingdoms feel about each other, and kingdoms gather no knowledge. Names, clans, families and faiths still show.' },
-];
-const LAW_KEYS: (keyof Laws)[] = ['fire', 'weather', 'harm', 'rulers', 'politics', 'culture'];
-const LAWS_KEY = 'pixelworld.laws';
-
-function loadLaws(): Laws {
-  const laws: Laws = { fire: true, weather: true, harm: true, rulers: true, politics: true, culture: true };
-  try {
-    const raw = window.localStorage.getItem(LAWS_KEY);
-    if (raw) {
-      const p = JSON.parse(raw);
-      for (const k of LAW_KEYS) if (typeof p[k] === 'boolean') laws[k] = p[k];
-    }
-  } catch (err) {
-    // an unreadable choice means the defaults
-  }
-  return laws;
-}
-
 // the game speeds you can step through; pause is its own button
 const RUN_SPEEDS = [1, 2, 5, 10];
-const BRUSH_SIZES = [1, 2, 4];
-const BRUSH_DOT = [8, 16, 28];
-const BRUSH_NAME = ['Small', 'Medium', 'Large'];
 const TOAST_KINDS = ['found', 'fall', 'starve', 'stage', 'predator', 'war', 'peace', 'rebel', 'alliance', 'info', 'discovery'];
-const CAT_LABEL: Record<Cat, string> = { god: 'God', terrain: 'Terrain', life: 'Life', weather: 'Weather', disasters: 'Disasters', influence: 'Influence' };
-const CATS: Cat[] = ['god', 'terrain', 'life', 'weather', 'disasters', 'influence'];
-// the realms list has its own button on the dock, so it is not one of the menu's tabs
-const MENU_TABS = ['main', 'history', 'save', 'laws', 'settings'];
-const MENU_LABEL: Record<string, string> = { main: 'Menu', kingdoms: 'Realms', history: 'History', save: 'Save', laws: 'Laws', settings: 'Settings' };
 const TIME_NEXT: Record<TimeMode, TimeMode> = { auto: 'day', day: 'night', night: 'auto' };
 const TIME_NAME: Record<TimeMode, string> = { auto: 'Auto', day: 'Always day', night: 'Always night' };
 
@@ -155,7 +68,6 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   lawsRef.current = laws;
   const toastId = useRef(1);
   const hudTimer = useRef(0);
-  const pendingSlot = useRef<string>('auto');
 
   const post = useCallback((m: Parameters<SimClient['post']>[0]) => sim.current?.post(m), []);
 
@@ -362,11 +274,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   const toggleLaw = (key: keyof Laws) => {
     const next = { ...laws, [key]: !laws[key] };
     setLaws(next);
-    try {
-      window.localStorage.setItem(LAWS_KEY, JSON.stringify(next));
-    } catch (err) {
-      // the choice still holds for this game
-    }
+    saveLaws(next);
     post({ type: 'laws', laws: next });
   };
   const pick = (c: Cat, id: string) => {
@@ -402,8 +310,6 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   };
   const list = tools[cat];
   const timeIcon = localSettings.timeMode === 'day' ? sunIcon() : localSettings.timeMode === 'night' ? moonIcon() : autoIcon();
-  // only people have a lifespan to edit; the inspect window shows it as a line
-  const hasLifespan = !!info && info.unit >= 0 && info.lines.some((l) => l.indexOf('Lifespan') === 0);
 
   return (
     <div className="game">
@@ -444,103 +350,27 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
         ))}
       </div>
 
-      {info && (
-        <div className="inspect px-panel">
-          <button className="px-btn sq close" aria-label="Close" onClick={() => setInfo(null)}>x</button>
-          <b>{info.title}</b>
-          {info.lines.map((l, i) => (
-            <div key={i}>{l}</div>
-          ))}
-          {info.unit >= 0 && (
-            <div className="row" style={{ flexWrap: 'wrap', marginTop: 6 }}>
-              <button className="px-btn" onClick={() => edit('heal')}>Heal</button>
-              <button className="px-btn" onClick={() => edit('feed')}>Feed</button>
-              <button className="px-btn" onClick={() => edit('older')}>+10 years</button>
-              <button className="px-btn" onClick={() => edit('younger')}>-10 years</button>
-              {hasLifespan && <button className="px-btn" onClick={() => edit('longer')}>Longer life</button>}
-              {hasLifespan && <button className="px-btn" onClick={() => edit('shorter')}>Shorter life</button>}
-              <button className="px-btn danger" onClick={() => edit('smite')}>Smite</button>
-            </div>
-          )}
-          {info.kingdom >= 0 && (
-            <div className="row" style={{ flexWrap: 'wrap', marginTop: 6 }}>
-              <button className="px-btn" onClick={rename}>Rename realm</button>
-              <button className="px-btn" onClick={() => edit('gift')}>Gift supplies</button>
-              <button className="px-btn" onClick={() => edit('teach')}>Teach</button>
-              <button className="px-btn" onClick={() => edit('tax')}>Change taxes</button>
-            </div>
-          )}
-          {info.kingdom >= 0 && info.unit < 0 && (
-            <div className="row" style={{ flexWrap: 'wrap', marginTop: 6 }}>
-              <button className="px-btn danger" onClick={() => edit('war')}>Make war</button>
-              <button className="px-btn" onClick={() => edit('peace')}>Make peace</button>
-              <button className="px-btn" onClick={() => edit('ally')}>Ally</button>
-              <button className="px-btn" onClick={() => edit('unally')}>End alliances</button>
-              <button className="px-btn danger" onClick={() => edit('rebel')}>Rebellion</button>
-            </div>
-          )}
-        </div>
-      )}
+      {info && <InspectPanel info={info} onClose={() => setInfo(null)} onEdit={(op) => edit(op)} onRename={rename} />}
 
       {menu && (
-        <div className="scrim" onClick={(e) => { if (e.target === e.currentTarget) closeMenu(); }}>
-          <div className="sheet px-panel">
-            <div className="sheet-head">
-              <h2 className="sheet-title">{MENU_LABEL[menu]}</h2>
-              <button className="px-btn sq" aria-label="Close" onClick={closeMenu}>x</button>
-            </div>
-            {menu !== 'kingdoms' && (
-              <div className="seg" role="group">
-                {MENU_TABS.map((m) => (
-                  <button key={m} className={'px-btn' + (menu === m ? ' on' : '')} onClick={() => { setMenu(m); setConfirmQuit(false); }}>{MENU_LABEL[m]}</button>
-                ))}
-              </div>
-            )}
-            <div className="sheet-body">
-              {menu === 'main' && (
-                <Section title="Game">
-                  <button className="px-btn big primary wide" onClick={closeMenu}>Resume</button>
-                  <button className="px-btn big wide" onClick={saveAndQuit}>Save and quit</button>
-                  {!confirmQuit && <button className="px-btn big danger wide" onClick={() => setConfirmQuit(true)}>Quit without saving</button>}
-                  {confirmQuit && (
-                    <div className="stack">
-                      <p className="hint">Everything since your last save is lost. Quit anyway?</p>
-                      <div className="row">
-                        <button className="px-btn big" style={{ flex: 1 }} onClick={() => setConfirmQuit(false)}>Stay</button>
-                        <button className="px-btn big danger" style={{ flex: 1 }} onClick={onExit}>Quit</button>
-                      </div>
-                    </div>
-                  )}
-                  {note && <p className="hint">{note}</p>}
-                </Section>
-              )}
-              {menu === 'kingdoms' && <KingdomList list={stats ? stats.list : []} onJump={jump} />}
-              {menu === 'history' && <HistoryLog events={log} onJump={jump} />}
-              {menu === 'save' && (
-                <Section title="Save your world">
-                  {['1', '2', '3'].map((s) => (
-                    <button key={s} className="px-btn big wide" onClick={() => { pendingSlot.current = s; post({ type: 'save', slot: s }); }}>Save to slot {s}</button>
-                  ))}
-                  {note && <p className="hint">{note}</p>}
-                </Section>
-              )}
-              {menu === 'laws' && (
-                <Section title="World laws">
-                  {LAW_LIST.map((l) => (
-                    <div key={l.key} className="stack">
-                      <button className={'px-btn big wide' + (laws[l.key] ? ' on' : '')} onClick={() => toggleLaw(l.key)}>
-                        {l.label}: {laws[l.key] ? 'On' : 'Off'}
-                      </button>
-                      <p className="hint">{l.hint}</p>
-                    </div>
-                  ))}
-                  <p className="hint">Your choices are remembered in this browser and apply to every world you open.</p>
-                </Section>
-              )}
-              {menu === 'settings' && <SettingsPanel settings={localSettings} onChange={applySettings} />}
-            </div>
-          </div>
-        </div>
+        <GameMenu
+          menu={menu}
+          confirmQuit={confirmQuit}
+          note={note}
+          stats={stats}
+          log={log}
+          laws={laws}
+          settings={localSettings}
+          onTab={(tab) => { setMenu(tab); setConfirmQuit(false); }}
+          onClose={closeMenu}
+          onJump={jump}
+          onSaveSlot={(slot) => post({ type: 'save', slot })}
+          onSaveAndQuit={saveAndQuit}
+          onAskQuit={setConfirmQuit}
+          onQuit={onExit}
+          onToggleLaw={toggleLaw}
+          onSettings={applySettings}
+        />
       )}
 
       <div className="dock px-panel">
