@@ -73,12 +73,13 @@ const LAW_LIST: { key: keyof Laws; label: string; hint: string }[] = [
   { key: 'weather', label: 'Weather changes the land', hint: 'When off, rain, snow and heat do not change the ground, the trees or the farms.' },
   { key: 'harm', label: 'Disasters hurt people', hint: 'When off, lightning, fire, meteors and earthquakes leave people and animals unharmed.' },
   { key: 'rulers', label: 'Rulers and taxes matter', hint: 'When off, a ruler\'s trait and the tax level change nothing, and kingdoms play as they did before rulers existed.' },
+  { key: 'politics', label: 'Diplomacy and rebellions', hint: 'When off, kingdoms do not form alliances, nurse rivalries or rebel on their own. Your war, peace, alliance and rebellion buttons still work.' },
 ];
-const LAW_KEYS: (keyof Laws)[] = ['fire', 'weather', 'harm', 'rulers'];
+const LAW_KEYS: (keyof Laws)[] = ['fire', 'weather', 'harm', 'rulers', 'politics'];
 const LAWS_KEY = 'pixelworld.laws';
 
 function loadLaws(): Laws {
-  const laws: Laws = { fire: true, weather: true, harm: true, rulers: true };
+  const laws: Laws = { fire: true, weather: true, harm: true, rulers: true, politics: true };
   try {
     const raw = window.localStorage.getItem(LAWS_KEY);
     if (raw) {
@@ -96,7 +97,7 @@ const RUN_SPEEDS = [1, 2, 5, 10];
 const BRUSH_SIZES = [1, 2, 4];
 const BRUSH_DOT = [8, 16, 28];
 const BRUSH_NAME = ['Small', 'Medium', 'Large'];
-const TOAST_KINDS = ['found', 'fall', 'starve', 'stage', 'predator', 'war', 'peace'];
+const TOAST_KINDS = ['found', 'fall', 'starve', 'stage', 'predator', 'war', 'peace', 'rebel', 'alliance', 'info'];
 const CAT_LABEL: Record<Cat, string> = { god: 'God', terrain: 'Terrain', life: 'Life', weather: 'Weather', disasters: 'Disasters', influence: 'Influence' };
 const CATS: Cat[] = ['god', 'terrain', 'life', 'weather', 'disasters', 'influence'];
 // the realms list has its own button on the dock, so it is not one of the menu's tabs
@@ -456,6 +457,15 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
               <button className="px-btn" onClick={rename}>Rename realm</button>
               <button className="px-btn" onClick={() => edit('gift')}>Gift supplies</button>
               <button className="px-btn" onClick={() => edit('tax')}>Change taxes</button>
+            </div>
+          )}
+          {info.kingdom >= 0 && info.unit < 0 && (
+            <div className="row" style={{ flexWrap: 'wrap', marginTop: 6 }}>
+              <button className="px-btn danger" onClick={() => edit('war')}>Make war</button>
+              <button className="px-btn" onClick={() => edit('peace')}>Make peace</button>
+              <button className="px-btn" onClick={() => edit('ally')}>Ally</button>
+              <button className="px-btn" onClick={() => edit('unally')}>End alliances</button>
+              <button className="px-btn danger" onClick={() => edit('rebel')}>Rebellion</button>
             </div>
           )}
         </div>
