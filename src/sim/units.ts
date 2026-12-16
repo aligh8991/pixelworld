@@ -1,4 +1,4 @@
-import { DT, YEAR_SEC, ADULT_AGE, T, R, B, ST, JOB, BUB, KIND, KIND_SPEED, KIND_DMG, KIND_HUNGER, WOOD_MUL, STONE_MUL, SOLID, MAX_UNITS } from '../shared/constants';
+import { DT, YEAR_SEC, ADULT_AGE, T, R, B, ST, JOB, BUB, KIND, KIND_SPEED, KIND_DMG, KIND_HUNGER, WOOD_MUL, STONE_MUL, SOLID, MAX_UNITS, ORES } from '../shared/constants';
 import { BX } from '../shared/buildings';
 import { rebuildReady, rebuildFirst } from './rebuild';
 import { soldier, warStats, enemiesOf } from './war';
@@ -195,8 +195,19 @@ function tryAssign(w: World, i: number, kd: Kingdom, job: number): boolean {
     target = findNearest(w, x, y, 0, R.TREE, 16, kd);
     if (target < 0) kd.noWoodUntil = w.tick + 200;
   } else if (job === JOB.STONE) {
-    target = findNearest(w, x, y, 0, R.ROCK, 24, kd);
-    if (target < 0) target = findNearest(w, x, y, 0, R.IRON, 24, kd);
+    // copper, gold and gems that lie close by are dug now and then, and when there is no stone left to dig
+    let ore = -1;
+    for (const o of ORES) {
+      ore = findNearest(w, x, y, 0, o, 12, kd);
+      if (ore >= 0) break;
+    }
+    if (ore >= 0 && w.rng.chance(0.4)) {
+      target = ore;
+    } else {
+      target = findNearest(w, x, y, 0, R.ROCK, 24, kd);
+      if (target < 0) target = findNearest(w, x, y, 0, R.IRON, 24, kd);
+      if (target < 0) target = ore;
+    }
     if (target < 0) kd.noStoneUntil = w.tick + 300;
   } else if (job === JOB.FARM) {
     // go to a different field than the one we are standing on, so farmers move between fields
@@ -286,8 +297,12 @@ function finishWork(w: World, i: number): void {
     }
     w.reserved[idx] = 0;
   } else if (job === JOB.STONE) {
-    if (w.res[idx] === R.ROCK) kd.stone += Math.round(2 * STONE_MUL[race]);
-    else if (w.res[idx] === R.IRON) kd.iron += 1;
+    const found = w.res[idx];
+    if (found === R.ROCK) kd.stone += Math.round(2 * STONE_MUL[race]);
+    else if (found === R.IRON) kd.iron += 1;
+    else if (found === R.COPPER) kd.copper = (kd.copper || 0) + 1;
+    else if (found === R.GOLD) kd.gold = (kd.gold || 0) + 1;
+    else if (found === R.GEMS) kd.gems = (kd.gems || 0) + 1;
     w.res[idx] = R.NONE;
     touch(w, idx);
     w.reserved[idx] = 0;
