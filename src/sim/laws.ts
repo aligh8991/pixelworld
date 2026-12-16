@@ -1,9 +1,9 @@
 import type { World } from './world';
 import type { Laws } from '../shared/protocol';
 
-// A bare world has the three natural laws on. The rulers and politics laws are off here and are switched on by the game's interface (it sends the player's choices, with both on by default),
-// so simulations run without the interface play out as they did before rulers, taxes, alliances and rebellions existed.
-export const DEFAULT_LAWS: Laws = { fire: true, weather: true, harm: true, rulers: false, politics: false };
+// A bare world has the three natural laws on. The rulers, politics and culture laws are off here and are switched on by the game's interface (it sends the player's choices, with all of them on by default),
+// so simulations run without the interface play out as they did before rulers, taxes, alliances, rebellions and culture existed.
+export const DEFAULT_LAWS: Laws = { fire: true, weather: true, harm: true, rulers: false, politics: false, culture: false };
 
 const byWorld = new WeakMap<World, Laws>();
 

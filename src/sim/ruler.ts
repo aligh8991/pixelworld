@@ -1,6 +1,7 @@
 import { ADULT_AGE, KIND } from '../shared/constants';
 import { pushEvent } from './world';
 import type { World } from './world';
+import { personName } from './culture';
 
 // Every kingdom has one ruler: its oldest grown-up. When the ruler dies, the oldest of the rest takes over, and the history says so.
 // A ruler has a trait. With the rulers law on (see court.ts) the trait shapes the kingdom's economy: a wise ruler makes more food, an industrious one more wood and stone,
@@ -16,9 +17,6 @@ export interface Ruler {
 }
 
 const byWorld = new WeakMap<World, Map<number, Ruler>>();
-
-const FIRST = ['Al', 'Bran', 'Cor', 'Dun', 'El', 'Fen', 'Gar', 'Hal', 'Ira', 'Jor', 'Kel', 'Lor', 'Mar', 'Nor', 'Ost', 'Per', 'Quin', 'Ras', 'Sel', 'Tor', 'Ulf', 'Val', 'Wen', 'Yor', 'Zan'];
-const LAST = ['an', 'ard', 'bert', 'dric', 'el', 'gar', 'ian', 'mund', 'na', 'o', 'ric', 'sa', 'thos', 'wyn', 'a', 'ys'];
 
 function rulersOf(w: World): Map<number, Ruler> {
   let m = byWorld.get(w);
@@ -37,10 +35,9 @@ function mixed(w: World, unit: number, salt: number): number {
   return h >>> 0;
 }
 
-// a name for a ruler from a hash of who they are, not from the world's random numbers
+// a ruler has the name everyone knows them by (see culture.ts)
 export function rulerName(w: World, unit: number): string {
-  const u = mixed(w, unit, 17);
-  return FIRST[u % FIRST.length] + LAST[(u >>> 8) % LAST.length];
+  return personName(w, unit);
 }
 
 // the trait of a ruler, from a hash as well
