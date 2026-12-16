@@ -26,6 +26,10 @@ interface Plot {
   ends: number;
 }
 const plots: Map<number, Plot> = new Map();
+// How far an attacking kingdom has come in taking a village, from 0 to 100: the key is attacker * 256 + defender. Not saved: a loaded siege starts again.
+const capture: Map<number, number> = new Map();
+// the sieges that have been announced, so the message comes once
+const announced: Set<number> = new Set();
 // Each army has a general: its strongest soldier. He is chosen again whenever there is none, so generals are not saved with the world.
 // In a war the army gathers around him before it marches: gathered is true once most of the soldiers are near him and the army is strong enough (or after a wait), and stays true until the war ends.
 const generals: Map<number, number> = new Map();
@@ -50,6 +54,13 @@ const MUSTER_WAIT = 1500;
 const COMMAND_RADIUS = 8;
 const ROUT_TICKS = 150;
 const MAX_ARMY = 24;
+// a village needs at least this many attackers at its center to be besieged; every defender counts for one and a half, a watchtower for one and an archer tower for two
+const SIEGE_MIN = 3;
+const DEFENDER_WEIGHT = 1.5;
+// capture points gained each second for every attacker the defence does not cancel (at most ten count), and lost each second when the siege weakens or stops
+const CAPTURE_GAIN = 1.2;
+const CAPTURE_DECAY = 3;
+const CAPTURE_IDLE_DECAY = 2;
 
 function key(a: number, b: number): number {
   return a < b ? a * 256 + b : b * 256 + a;
@@ -85,6 +96,11 @@ export function armySize(w: World, kingdom: number): number {
   let n = 0;
   for (let i = 0; i < u.count; i++) if (u.alive[i] === 1 && soldier[i] === 1 && u.kingdom[i] === kingdom) n++;
   return n;
+}
+
+// how far the attacking kingdom has come in taking the village of the defending one, from 0 to 100
+export function captureOf(attacker: number, defender: number): number {
+  return Math.round(capture.get(attacker * 256 + defender) || 0);
 }
 
 // the unit number of a kingdom's general, or -1
@@ -196,6 +212,8 @@ function own(w: World): void {
     calm.clear();
     deaths.clear();
     plots.clear();
+    capture.clear();
+    announced.clear();
     generals.clear();
     gathered.clear();
     rallyFrom.clear();
@@ -225,6 +243,8 @@ export function importWar(w: World, d: { wars: number[][]; siege: number[][]; ca
   calm.clear();
   deaths.clear();
   plots.clear();
+  capture.clear();
+  announced.clear();
   generals.clear();
   gathered.clear();
   rallyFrom.clear();
@@ -240,6 +260,10 @@ function endWar(w: World, a: number, b: number, text: string, kind: string): voi
   wars.delete(key(a, b));
   siege.delete(key(a, b));
   deaths.delete(key(a, b));
+  capture.delete(a * 256 + b);
+  capture.delete(b * 256 + a);
+  announced.delete(a * 256 + b);
+  announced.delete(b * 256 + a);
   calm.set(key(a, b), w.tick + CALM_SEC * 10);
   const ka = w.kingdoms[a];
   pushEvent(w, kind, text, ka.cx, ka.cy, a);
@@ -478,6 +502,33 @@ function raid(w: World): void {
   }
 }
 
+// The siege of one village by one kingdom, once a second. With three or more attackers at its center the capture bar fills by 1.2 points for every attacker
+// that the defence does not cancel out (a defender soldier at home cancels one and a half, a watchtower one, an archer tower two; at most ten count).
+// When the defence is stronger or the attackers leave, it drains. Returns true when the bar is full and the village has fallen.
+function besiege(w: World, att: number, def: number, attackers: number, defenders: number): boolean {
+  const ck = att * 256 + def;
+  let p = capture.get(ck) || 0;
+  if (attackers >= SIEGE_MIN) {
+    const built = builtCounts(w, w.kingdoms[def]);
+    const rate = attackers - defenders * DEFENDER_WEIGHT - built[BX.WATCHTOWER] - built[BX.ARCHERTOWER] * 2;
+    p = rate > 0 ? p + Math.min(rate, 10) * CAPTURE_GAIN : p - CAPTURE_DECAY;
+  } else {
+    p -= CAPTURE_IDLE_DECAY;
+  }
+  p = Math.max(0, Math.min(100, p));
+  if (p > 0) capture.set(ck, p);
+  else {
+    capture.delete(ck);
+    announced.delete(ck);
+  }
+  if (p >= 50 && !announced.has(ck)) {
+    announced.add(ck);
+    const kd = w.kingdoms[def];
+    pushEvent(w, 'war', w.kingdoms[att].name + ' is taking the village of ' + kd.name, kd.cx, kd.cy, att);
+  }
+  return p >= 100;
+}
+
 export function updateWar(w: World): void {
   own(w);
   const u = w.units;
@@ -534,28 +585,26 @@ export function updateWar(w: World): void {
         }
         continue;
       }
-      // a siege: three or more soldiers at the enemy center and nobody left to defend it
+      // the siege of each village: when a capture bar is full the village falls, its kingdom pays tribute and gives up land, and the war ends
       for (const pair of [[a, b], [b, a]]) {
         const att = pair[0];
         const def = pair[1];
-        if ((near[att * 256 + def] || 0) >= 3 && home[def] === 0) {
-          const s = (siege.get(kk) || 0) + 1;
-          siege.set(kk, s);
-          if (s >= 12) {
-            const win = w.kingdoms[att];
-            const lose = w.kingdoms[def];
-            for (const r of ['food', 'wood', 'stone', 'iron'] as const) {
-              const loot = lose[r] * 0.4;
-              lose[r] -= loot;
-              win[r] += loot;
-            }
-            warStats.tribute++;
-            const land = takeLand(w, att, def);
-            warStats.captured += land;
-            endWar(w, a, b, lose.name + ' paid tribute to ' + win.name + ' and the war ended' + (land > 0 ? ', giving up ' + land + ' tiles of land' : ''), 'peace');
-            break;
-          }
+        if (!besiege(w, att, def, near[att * 256 + def] || 0, home[def])) continue;
+        const win = w.kingdoms[att];
+        const lose = w.kingdoms[def];
+        for (const r of ['food', 'wood', 'stone', 'iron'] as const) {
+          const loot = lose[r] * 0.4;
+          lose[r] -= loot;
+          win[r] += loot;
         }
+        warStats.tribute++;
+        const land = takeLand(w, att, def);
+        warStats.captured += land;
+        // the village is taken: its defenders break and the attackers cheer, with flames and smoke over the center
+        routUntil.set(def, w.tick + ROUT_TICKS);
+        for (let s = 0; s < 4; s++) pushFx(w, FX.STRIKE, lose.cx + 0.5 + (s % 2) * 2 - 1, lose.cy + 0.5 + (s >> 1) * 2 - 1, 0, 0);
+        endWar(w, a, b, win.name + ' captured the village of ' + lose.name + (land > 0 ? ' and took ' + land + ' tiles of land' : ''), 'peace');
+        break;
       }
       if (!wars.has(kk)) continue;
       if (w.tick - started > WAR_SEC * 10 || (army[a] === 0 && army[b] === 0)) {
