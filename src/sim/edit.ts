@@ -3,6 +3,7 @@ import type { EditOp } from '../shared/protocol';
 import { pushEvent } from './world';
 import type { World } from './world';
 import { killUnit } from './units';
+import { cycleTax } from './court';
 
 export const MAX_NAME = 24;
 
@@ -49,5 +50,7 @@ export function giftKingdom(w: World, id: number): void {
 export function applyEdit(w: World, m: { op: EditOp; unit: number; kingdom: number; name?: string }): void {
   if (m.op === 'rename') renameKingdom(w, m.kingdom, m.name || '');
   else if (m.op === 'gift') giftKingdom(w, m.kingdom);
-  else editUnit(w, m.unit, m.op);
+  else if (m.op === 'tax') {
+    if (w.kingdoms[m.kingdom] && w.kingdoms[m.kingdom].alive) cycleTax(w, m.kingdom);
+  } else editUnit(w, m.unit, m.op);
 }

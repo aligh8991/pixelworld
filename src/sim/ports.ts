@@ -3,6 +3,7 @@ import { findPath, isSea } from './pathfind';
 import { planMap } from './castle';
 import { spawnUnit, killUnit } from './units';
 import { pushEvent } from './world';
+import { tradeOre } from './trade';
 import type { World, Kingdom } from './world';
 
 // Boat jobs live in u.job as 10 + phase so the villager job bookkeeping never touches them.
@@ -308,6 +309,8 @@ function arrive(w: World, i: number, kd: Kingdom): void {
       if (owner >= 0 && w.kingdoms[owner].alive) {
         w.kingdoms[owner].food += 4;
         w.kingdoms[owner].wood += 3;
+        // the ship also sells ore to a foreign port: no ore, no sale
+        if (owner !== kd.id) tradeOre(w, kd, w.kingdoms[owner]);
       }
       if (!goHome(w, i)) {
         u.state[i] = 0;
