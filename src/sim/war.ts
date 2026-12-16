@@ -227,7 +227,8 @@ function towers(w: World): void {
   }
 }
 
-// raiders in enemy land now and then knock down a building next to them
+// Raiders in enemy land now and then knock down a building next to them. The random numbers are used exactly as before the pictures existed:
+// the raider that is not lucky this second only makes a strike to be drawn, chosen without them, about one second in three.
 function raid(w: World): void {
   const u = w.units;
   const n = w.size;
@@ -239,7 +240,8 @@ function raid(w: World): void {
     const ty = Math.floor(u.y[i]);
     if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue;
     const ow = w.owner[ty * n + tx];
-    if (ow < 0 || foes.indexOf(ow) < 0 || !w.rng.chance(0.12)) continue;
+    if (ow < 0 || foes.indexOf(ow) < 0) continue;
+    const lucky = w.rng.chance(0.12);
     const spots: number[] = [];
     for (let dy = -2; dy <= 2; dy++) {
       for (let dx = -2; dx <= 2; dx++) {
@@ -249,6 +251,13 @@ function raid(w: World): void {
       }
     }
     if (spots.length === 0) continue;
+    if (!lucky) {
+      if ((Math.floor(w.tick / 10) + i) % 3 === 0) {
+        const s = spots[(w.tick + i) % spots.length];
+        pushFx(w, FX.STRIKE, (s % n) + 0.5, Math.floor(s / n) + 0.5, 0, 0);
+      }
+      continue;
+    }
     const pick = spots[w.rng.int(spots.length)];
     if (wreck(w, pick % n, Math.floor(pick / n)) > 0) {
       warStats.wrecked++;

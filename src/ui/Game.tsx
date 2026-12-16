@@ -103,7 +103,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     const handle = (m: FromWorker) => {
       if (m.type === 'ready') {
         r.setTiles(m.tiles, m.kmeta);
-        // the fight and collapse effects join the map once it exists
+        // the life of the map (fights, banners, work and ruins) joins it once it exists
         if (!combat.current) combat.current = new CombatFx(r);
         post({ type: 'speed', value: 1 });
         post({ type: 'laws', laws: lawsRef.current });
@@ -114,7 +114,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
         r.setClouds(m.clouds);
         setFireData(m.fires, m.bolts, m.effects);
         if (combat.current) {
-          combat.current.setUnits(m.units);
+          combat.current.setUnits(m.units, m.kmeta);
           combat.current.addEvents(m.fx);
         }
         setYear(m.year);
