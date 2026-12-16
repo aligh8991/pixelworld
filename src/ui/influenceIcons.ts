@@ -1,4 +1,4 @@
-// Small pixel icons for the Influence tools and the ore tools, drawn on a 16 by 16 canvas.
+// Small pixel icons for the Influence tools, the ore tools and the map tools, drawn on a 16 by 16 canvas.
 function icon(draw: (ctx: CanvasRenderingContext2D) => void): string {
   const c = document.createElement('canvas');
   c.width = 16;
@@ -98,5 +98,59 @@ export function clearResourceIcon(): string {
       ctx.fillRect(2 + i, 2 + i, 2, 2);
       ctx.fillRect(13 - i, 2 + i, 2, 2);
     }
+  });
+}
+
+// the ground with an arrow pointing up (raise) or down (lower)
+export function raiseIcon(up: boolean): string {
+  return icon((ctx) => {
+    ctx.fillStyle = '#6a9a4a';
+    ctx.fillRect(1, 10, 14, 5);
+    ctx.fillStyle = '#8a6a44';
+    ctx.fillRect(1, 13, 14, 2);
+    ctx.fillStyle = '#f2f4f8';
+    if (up) {
+      ctx.fillRect(7, 2, 2, 7);
+      ctx.fillRect(5, 4, 6, 1);
+      ctx.fillRect(6, 3, 4, 1);
+    } else {
+      ctx.fillRect(7, 1, 2, 7);
+      ctx.fillRect(5, 6, 6, 1);
+      ctx.fillRect(6, 7, 4, 1);
+    }
+  });
+}
+
+// a smooth wave
+export function smoothIcon(): string {
+  return icon((ctx) => {
+    ctx.fillStyle = '#3b7bd4';
+    ctx.fillRect(1, 6, 3, 2);
+    ctx.fillRect(4, 5, 3, 2);
+    ctx.fillRect(7, 6, 3, 2);
+    ctx.fillRect(10, 5, 3, 2);
+    ctx.fillRect(13, 6, 2, 2);
+    ctx.fillStyle = '#8fc3f2';
+    ctx.fillRect(1, 10, 14, 1);
+    ctx.fillRect(2, 12, 12, 1);
+  });
+}
+
+// a small island with a palm in the sea
+export function islandIcon(): string {
+  return icon((ctx) => {
+    ctx.fillStyle = '#2f6fbf';
+    ctx.fillRect(0, 9, 16, 7);
+    ctx.fillStyle = '#e8d7a0';
+    ctx.fillRect(3, 9, 10, 3);
+    ctx.fillRect(5, 8, 6, 1);
+    ctx.fillStyle = '#6a9a4a';
+    ctx.fillRect(5, 9, 6, 2);
+    ctx.fillStyle = '#7a5a34';
+    ctx.fillRect(8, 4, 1, 5);
+    ctx.fillStyle = '#3f8a3a';
+    ctx.fillRect(6, 3, 5, 1);
+    ctx.fillRect(5, 4, 2, 1);
+    ctx.fillRect(10, 4, 2, 1);
   });
 }

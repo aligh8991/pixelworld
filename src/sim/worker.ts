@@ -174,7 +174,7 @@ function loop(): void {
 ctx.onmessage = (e: MessageEvent) => {
   const m = e.data as ToWorker;
   if (m.type === 'init') {
-    world = createWorld(m.seed, m.size, m.style);
+    world = createWorld(m.seed, m.size, m.style, m.options);
     sendReady(world);
   } else if (m.type === 'load') {
     world = deserializeWorld(m.data);

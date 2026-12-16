@@ -3,7 +3,7 @@ import type { Rng } from './rng';
 import { generateWorld } from './worldgen';
 import { MAX_UNITS, DT, YEAR_SEC, KIND, T, KIND_HP } from '../shared/constants';
 import type { TerrainStyle } from '../shared/constants';
-import type { GameEvent } from '../shared/protocol';
+import type { GameEvent, GenOptions } from '../shared/protocol';
 
 export interface PlanItem {
   t: number;
@@ -174,8 +174,8 @@ export function emptyWorld(seed: number, size: number, style: TerrainStyle, type
   };
 }
 
-export function createWorld(seed: number, size: number, style: TerrainStyle): World {
-  const gen = generateWorld(seed, size, style);
+export function createWorld(seed: number, size: number, style: TerrainStyle, options?: GenOptions): World {
+  const gen = generateWorld(seed, size, style, options);
   const t = gen.tiles;
   const w = emptyWorld(seed, size, style, t.type, t.res, t.bld, t.bvar, t.owner);
   for (const a of gen.animals) {

@@ -95,6 +95,106 @@ function paintResource(w: World, res: number, x: number, y: number, radius: numb
   }
 }
 
+// Changes the ground of one tile. A building cannot stand on water, lava or a mountain, so it is destroyed like a wreck and its kingdom plans around it;
+// the village center cannot be destroyed, so the ground under it stays. On other ground a building stays and nothing grows under it.
+function setTerrain(w: World, tx: number, ty: number, t: number): void {
+  const idx = ty * w.size + tx;
+  const was = w.type[idx];
+  if (was === t) return;
+  w.type[idx] = t;
+  if (w.bld[idx] !== B.NONE) {
+    if (t <= T.OCEAN || t === T.LAVA || t === T.MOUNTAIN) {
+      wreck(w, tx, ty);
+      if (w.bld[idx] !== B.NONE) {
+        w.type[idx] = was;
+        return;
+      }
+    } else {
+      w.res[idx] = R.NONE;
+      touch(w, idx);
+      return;
+    }
+  }
+  decorate(w, idx, t);
+  touch(w, idx);
+}
+
+// the steps of the ground from the deep sea up to the mountains
+const LADDER = [T.DEEP, T.OCEAN, T.SAND, T.GRASS, T.HILLS, T.MOUNTAIN];
+
+function levelOf(t: number): number {
+  if (t === T.DEEP) return 0;
+  if (t === T.OCEAN) return 1;
+  if (t === T.SAND) return 2;
+  if (t === T.HILLS) return 4;
+  if (t === T.MOUNTAIN || t === T.SNOW || t === T.LAVA) return 5;
+  return 3;
+}
+
+// The map tools. Raise and lower move the ground one step along the ladder (deep sea, sea, shore, meadow, hills, mountain). Smooth gives every tile the ground
+// most of its neighbors have, if at least five of the nine tiles around it (itself included) agree and it is not already the most common. Island stamps meadow with a sandy shore
+// into the sea, 7, 10 or 16 tiles wide for the three brush sizes.
+function mapEdit(w: World, op: 'raise' | 'lower' | 'smooth' | 'island', x: number, y: number, radius: number): void {
+  const n = w.size;
+  const r = op === 'island' ? 4 + radius * 3 : radius + 0.5;
+  const x0 = Math.max(0, Math.floor(x - r));
+  const x1 = Math.min(n - 1, Math.ceil(x + r));
+  const y0 = Math.max(0, Math.floor(y - r));
+  const y1 = Math.min(n - 1, Math.ceil(y + r));
+  const tilesAt: number[] = [];
+  const wanted: number[] = [];
+  const counts = new Int32Array(16);
+  for (let ty = y0; ty <= y1; ty++) {
+    for (let tx = x0; tx <= x1; tx++) {
+      const d = Math.hypot(tx + 0.5 - x, ty + 0.5 - y);
+      if (d > r) continue;
+      const idx = ty * n + tx;
+      const t = w.type[idx];
+      if (op === 'raise') {
+        const l = levelOf(t);
+        if (l < 5) {
+          tilesAt.push(idx);
+          wanted.push(LADDER[l + 1]);
+        }
+      } else if (op === 'lower') {
+        const l = levelOf(t);
+        if (l > 0) {
+          tilesAt.push(idx);
+          wanted.push(LADDER[l - 1]);
+        }
+      } else if (op === 'island') {
+        if (t <= T.OCEAN) {
+          tilesAt.push(idx);
+          wanted.push(d / r < 0.75 ? T.GRASS : T.SAND);
+        }
+      } else {
+        counts.fill(0);
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const xx = tx + dx;
+            const yy = ty + dy;
+            if (xx >= 0 && yy >= 0 && xx < n && yy < n) counts[w.type[yy * n + xx]]++;
+          }
+        }
+        let best = t;
+        let bc = counts[t];
+        for (let k = 0; k < 16; k++) {
+          if (counts[k] > bc) {
+            best = k;
+            bc = counts[k];
+          }
+        }
+        if (best !== t && bc >= 5) {
+          tilesAt.push(idx);
+          wanted.push(best);
+        }
+      }
+    }
+  }
+  // all the changes are worked out first and made afterwards, so a tool does not feed on its own work
+  for (let k = 0; k < tilesAt.length; k++) setTerrain(w, tilesAt[k] % n, Math.floor(tilesAt[k] / n), wanted[k]);
+}
+
 export function applyBrush(w: World, brush: Brush, x: number, y: number, radius: number): void {
   const n = w.size;
   const cx = Math.floor(x);
@@ -134,6 +234,10 @@ export function applyBrush(w: World, brush: Brush, x: number, y: number, radius:
     paintResource(w, brush.res, x, y, radius);
     return;
   }
+  if (brush.kind === 'map') {
+    mapEdit(w, brush.op, x, y, radius);
+    return;
+  }
   if (brush.kind === 'magnet') {
     magnet(w, brush.phase, x, y, radius);
     return;
@@ -164,28 +268,7 @@ export function applyBrush(w: World, brush: Brush, x: number, y: number, radius:
         }
         continue;
       }
-      const t = brush.terrain;
-      const was = w.type[idx];
-      if (was === t) continue;
-      w.type[idx] = t;
-      if (w.bld[idx] !== B.NONE) {
-        if (t <= T.OCEAN || t === T.LAVA || t === T.MOUNTAIN) {
-          // a building cannot stand there: it is destroyed like a wreck, and its kingdom plans around it
-          wreck(w, tx, ty);
-          if (w.bld[idx] !== B.NONE) {
-            // the village center cannot be destroyed, so the ground under it stays
-            w.type[idx] = was;
-            continue;
-          }
-        } else {
-          // the building stays; no tree, rock or field grows under it
-          w.res[idx] = R.NONE;
-          touch(w, idx);
-          continue;
-        }
-      }
-      decorate(w, idx, t);
-      touch(w, idx);
+      setTerrain(w, tx, ty, brush.terrain);
     }
   }
 }
