@@ -3,10 +3,15 @@ import { pushEvent } from './world';
 import type { World } from './world';
 
 // Every kingdom has one ruler: its oldest grown-up. When the ruler dies, the oldest of the rest takes over, and the history says so.
-// Rulers are only named and shown for now; they do not change how a kingdom plays. Rulers are not saved with the world: after loading, the oldest grown-ups are crowned again.
+// A ruler has a trait. With the rulers law on (see court.ts) the trait shapes the kingdom's economy: a wise ruler makes more food, an industrious one more wood and stone,
+// a greedy one taxes the people heavily and a kind one lightly. Rulers are not saved with the world: after loading, the oldest grown-ups are crowned again.
+export type Trait = 'wise' | 'industrious' | 'greedy' | 'kind';
+export const TRAITS: Trait[] = ['wise', 'industrious', 'greedy', 'kind'];
+
 export interface Ruler {
   unit: number;
   name: string;
+  trait: Trait;
   crowned: number;
 }
 
@@ -24,14 +29,23 @@ function rulersOf(w: World): Map<number, Ruler> {
   return m;
 }
 
-// a name for a ruler from a hash of who they are, not from the world's random numbers
-export function rulerName(w: World, unit: number): string {
-  let h = Math.imul(unit + 1, 2654435761) ^ Math.imul(w.seed | 0, 2246822519) ^ Math.imul(w.units.look[unit] + 17, 374761393);
+function mixed(w: World, unit: number, salt: number): number {
+  let h = Math.imul(unit + 1, 2654435761) ^ Math.imul(w.seed | 0, 2246822519) ^ Math.imul(w.units.look[unit] + salt, 374761393);
   h = Math.imul(h ^ (h >>> 15), 2246822519);
   h = Math.imul(h ^ (h >>> 13), 3266489917);
   h ^= h >>> 16;
-  const u = h >>> 0;
+  return h >>> 0;
+}
+
+// a name for a ruler from a hash of who they are, not from the world's random numbers
+export function rulerName(w: World, unit: number): string {
+  const u = mixed(w, unit, 17);
   return FIRST[u % FIRST.length] + LAST[(u >>> 8) % LAST.length];
+}
+
+// the trait of a ruler, from a hash as well
+export function traitFor(w: World, unit: number): Trait {
+  return TRAITS[mixed(w, unit, 91) % TRAITS.length];
 }
 
 // the title of a ruler, by the race of the kingdom and whether the ruler is a man or a woman
@@ -63,7 +77,7 @@ export function rulerLine(w: World, kingdom: number): string {
   const r = rulerOf(w, kingdom);
   if (!r) return '';
   const kd = w.kingdoms[kingdom];
-  return 'Ruler: ' + rulerTitle(kd.race, w.units.sex[r.unit] === 1) + ' ' + r.name + ', age ' + Math.floor(w.units.age[r.unit]);
+  return 'Ruler: ' + rulerTitle(kd.race, w.units.sex[r.unit] === 1) + ' ' + r.name + ', age ' + Math.floor(w.units.age[r.unit]) + ', ' + r.trait;
 }
 
 // Called every second of game time. It never touches the random numbers.
@@ -89,7 +103,7 @@ export function updateRulers(w: World): void {
     }
     const heir = best.get(kd.id);
     if (heir === undefined) continue;
-    const r: Ruler = { unit: heir, name: rulerName(w, heir), crowned: w.tick };
+    const r: Ruler = { unit: heir, name: rulerName(w, heir), trait: traitFor(w, heir), crowned: w.tick };
     rulers.set(kd.id, r);
     pushEvent(w, 'ruler', rulerTitle(kd.race, u.sex[heir] === 1) + ' ' + r.name + ' now rules ' + kd.name, kd.cx, kd.cy, kd.id);
   }

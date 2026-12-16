@@ -98,14 +98,17 @@ export interface SaveMeta {
   kingdoms: number;
 }
 
-// The world laws the player can switch on and off: whether fire spreads, whether weather changes the land and the farms, and whether disasters hurt people and animals.
+// The world laws the player can switch on and off: whether fire spreads, whether weather changes the land and the farms,
+// whether disasters hurt people and animals, and whether rulers and taxes shape a kingdom's economy.
 export interface Laws {
   fire: boolean;
   weather: boolean;
   harm: boolean;
+  rulers: boolean;
 }
 
-export type EditOp = 'heal' | 'feed' | 'older' | 'younger' | 'smite' | 'rename' | 'gift';
+// tax: cycles a kingdom's tax level through your orders (low, normal, high) and back to leaving it to its ruler
+export type EditOp = 'heal' | 'feed' | 'older' | 'younger' | 'smite' | 'rename' | 'gift' | 'tax';
 
 // resource: paints a resource (see R in constants.ts: rock, iron, copper, gold or gems) on the land, or clears whatever lies there when res is 0
 export type Brush =

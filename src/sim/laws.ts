@@ -1,11 +1,13 @@
 import type { World } from './world';
 import type { Laws } from '../shared/protocol';
 
-export const DEFAULT_LAWS: Laws = { fire: true, weather: true, harm: true };
+// A bare world has the three natural laws on. The rulers law is off here and is switched on by the game's interface (it sends the player's choices, with this law on by default),
+// so simulations run without the interface play out as they did before rulers and taxes existed.
+export const DEFAULT_LAWS: Laws = { fire: true, weather: true, harm: true, rulers: false };
 
 const byWorld = new WeakMap<World, Laws>();
 
-// The laws of this world. Every world starts with all of them on; the interface sends the player's choices when a world opens.
+// The laws of this world.
 export function lawsOf(w: World): Laws {
   let l = byWorld.get(w);
   if (!l) {

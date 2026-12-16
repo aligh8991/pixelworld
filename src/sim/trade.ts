@@ -1,0 +1,45 @@
+import { pushEvent } from './world';
+import type { World, Kingdom } from './world';
+
+// Trade ships carry ore. When one reaches a port of another kingdom, its home kingdom sells one piece of the ore it can spare and the other kingdom pays in food, wood and stone, a third of the price of each.
+// The price is what the buyer would pay: it is higher for a kingdom that has none of that ore and lower for one with plenty.
+export interface OreTrade {
+  key: 'gems' | 'gold' | 'copper';
+  label: string;
+  value: number;
+  keep: number;
+}
+
+// the best ore first; keep is how many pieces the seller never sells
+export const ORE_TRADES: OreTrade[] = [
+  { key: 'gems', label: 'gems', value: 24, keep: 1 },
+  { key: 'gold', label: 'gold', value: 15, keep: 5 },
+  { key: 'copper', label: 'copper', value: 6, keep: 3 },
+];
+
+export function orePrice(buyer: Kingdom, ore: OreTrade): number {
+  const have = buyer[ore.key] || 0;
+  const scarcity = have < 1 ? 1.4 : have > 8 ? 0.7 : 1;
+  return ore.value * scarcity;
+}
+
+// returns true when a piece of ore changed hands
+export function tradeOre(w: World, seller: Kingdom, buyer: Kingdom): boolean {
+  if (seller.id === buyer.id || !seller.alive || !buyer.alive) return false;
+  for (const ore of ORE_TRADES) {
+    if ((seller[ore.key] || 0) - ore.keep < 1) continue;
+    const each = orePrice(buyer, ore) / 3;
+    if (buyer.food < each || buyer.wood < each || buyer.stone < each) continue;
+    seller[ore.key] = (seller[ore.key] || 0) - 1;
+    buyer[ore.key] = (buyer[ore.key] || 0) + 1;
+    buyer.food -= each;
+    buyer.wood -= each;
+    buyer.stone -= each;
+    seller.food += each;
+    seller.wood += each;
+    seller.stone += each;
+    pushEvent(w, 'trade', 'A trade ship of ' + seller.name + ' sold ' + ore.label + ' to ' + buyer.name, buyer.cx, buyer.cy, seller.id);
+    return true;
+  }
+  return false;
+}
