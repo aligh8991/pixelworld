@@ -1,0 +1,52 @@
+import { TIER } from '../shared/look';
+import { BX } from '../shared/buildings';
+import { builtCounts } from './industry';
+import type { World } from './world';
+
+// What the weapons and the metal of a soldier do in a fight (the pictures are in render/art/gear.ts, who carries what is in gear.ts).
+// A soldier hits harder or softer by the weapon he carries, and harder by the metal of his kingdom; a soldier takes less damage by the metal of his armour.
+// - The weapon: a mace hits hardest (1.2), then a sword (1.1), a spear (1), a crossbow (0.95) and a bow (0.85): the bows are made for a distance and are clumsy in a melee.
+//   Every army has all five, so the differences even out across an army.
+// - The metal of the kingdom: wood 1, copper 1.1, iron 1.25 times the damage. It is iron when the kingdom has a smithy and iron, copper when it has copper, wood otherwise.
+// - The armour: a soldier takes 0.6 of the damage a villager would (wood, as before), 0.54 in copper and 0.46 in iron.
+export const BASE_TAKEN = 0.6;
+const WEAPON_POWER = [1, 1.1, 1.0, 0.85, 1.2, 0.95];
+const TIER_POWER = [1.0, 1.1, 1.25];
+const TIER_TAKEN = [BASE_TAKEN, 0.54, 0.46];
+
+const tierCache = new WeakMap<World, { tick: number; tier: number[] }>();
+
+// the metal tier of every kingdom, worked out again every two seconds of game time (it is the same for every soldier of the kingdom)
+export function tiersOf(w: World): number[] {
+  const c = tierCache.get(w);
+  if (c && w.tick >= c.tick && w.tick - c.tick < 20 && c.tier.length === w.kingdoms.length) return c.tier;
+  const tier = w.kingdoms.map((kd) => {
+    if (!kd.alive) return TIER.WOOD;
+    if (builtCounts(w, kd)[BX.SMITHY] > 0 && kd.iron >= 1) return TIER.IRON;
+    if ((kd.copper || 0) >= 1) return TIER.COPPER;
+    return TIER.WOOD;
+  });
+  tierCache.set(w, { tick: w.tick, tier });
+  return tier;
+}
+
+export function tierOf(w: World, kingdom: number): number {
+  return kingdom >= 0 ? tiersOf(w)[kingdom] || TIER.WOOD : TIER.WOOD;
+}
+
+// the weapon of a soldier, one to five, from the look of the person
+export function weaponOfLook(look: number): number {
+  return ((look * 7 + (look >> 3)) % 5) + 1;
+}
+
+// how much harder than a plain soldier this soldier hits, by his weapon and the metal of his kingdom
+export function attackOf(w: World, i: number): number {
+  const u = w.units;
+  if (u.kind[i] >= 4) return 1;
+  return WEAPON_POWER[weaponOfLook(u.look[i])] * TIER_POWER[tierOf(w, u.kingdom[i])];
+}
+
+// how much of the damage of a blow this soldier takes, by the metal of his kingdom
+export function takenOf(w: World, i: number): number {
+  return TIER_TAKEN[tierOf(w, w.units.kingdom[i])];
+}

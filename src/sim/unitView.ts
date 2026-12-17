@@ -4,13 +4,15 @@ import type { UnitView } from '../shared/protocol';
 import { isSoldier, generalOf } from './war';
 import { rulesKingdom } from './ruler';
 import { frameGear, baseRole, gearBits } from './gear';
+import { attackOf, takenOf } from './arms';
 import type { World } from './world';
 
 // the colour number that means no kingdom (see NEUTRAL_COLOR in render/art/units.ts)
 const NO_KINGDOM = 8;
 
 // What the creature window needs about one person or animal. The damage and armour are what the fighting code really uses:
-// a soldier hits 2.2 times as hard and takes 40% less, a general hits 30% harder again and takes 30% less than a soldier.
+// a soldier hits 2.2 times as hard as a villager, by his weapon and the metal of his kingdom (see arms.ts), and takes 0.6 of a blow in wood, 0.54 in copper and 0.46 in iron;
+// a general hits 30% harder again and takes 30% less than a soldier.
 export function buildUnitView(w: World, i: number): UnitView {
   const u = w.units;
   const kind = u.kind[i];
@@ -21,8 +23,8 @@ export function buildUnitView(w: World, i: number): UnitView {
   const role = person ? baseRole(w, i) : ROLE.NONE;
   const gear = person ? gearBits(w, i, frameGear(w), role) : 0;
   const hp = Math.max(0, Math.ceil(u.hp[i]));
-  const damage = KIND_DMG[kind] * (soldier ? 2.2 : 1) * (general ? 1.3 : 1);
-  const armor = soldier ? Math.round((1 - 0.6 * (general ? 0.7 : 1)) * 100) : 0;
+  const damage = KIND_DMG[kind] * (soldier ? 2.2 * attackOf(w, i) : 1) * (general ? 1.3 : 1);
+  const armor = soldier ? Math.round((1 - takenOf(w, i) * (general ? 0.7 : 1)) * 100) : 0;
   return {
     kind,
     sex: u.sex[i],
