@@ -5,6 +5,7 @@ import { foundingScan, updateKingdoms } from './kingdom';
 import { updatePorts, updateBoat } from './ports';
 import { updateIndustry } from './industry';
 import { updateWar, isSoldier, armySize } from './war';
+import { applyArmour } from './armour';
 import { updateSiege } from './siege';
 import { wreck } from './rebuild';
 import { pushFx } from './fx';
@@ -36,6 +37,8 @@ export function step(w: World): void {
     if (u.kind[i] >= KIND.FISHBOAT) updateBoat(w, i);
     else updateUnit(w, i);
   }
+  // the better armour of copper and iron gives back part of the damage taken in the blows of this tick
+  applyArmour(w);
   updateMagnet(w);
   // the siege engines of the kingdoms at war roll and strike every tick
   updateSiege(w);

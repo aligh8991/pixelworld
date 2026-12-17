@@ -7,6 +7,7 @@ import { pushEvent, touch } from './world';
 import { wreck } from './rebuild';
 import { allied, setAlliance, alliesOf } from './relations';
 import { pushFx } from './fx';
+import { attackOf } from './arms';
 import type { World, Kingdom } from './world';
 
 // soldier[i] is 1 for a villager who has joined the army. Soldiers, wars, sieges and calm times are saved with the world (see exportWar).
@@ -120,13 +121,14 @@ export function isRouting(w: World, kingdom: number): boolean {
   return until !== undefined && w.tick < until;
 }
 
-// How much harder a soldier hits: the general by 30%, the soldiers near him by 15%.
+// How much harder a soldier hits: by his weapon and the metal of his kingdom (see arms.ts), the general by 30% more, the soldiers near him by 15% more.
 export function commandBonus(w: World, i: number): number {
   const u = w.units;
+  const power = attackOf(w, i);
   const g = generalOf(u.kingdom[i]);
-  if (g < 0) return 1;
-  if (g === i) return 1.3;
-  return Math.hypot(u.x[g] - u.x[i], u.y[g] - u.y[i]) < COMMAND_RADIUS ? 1.15 : 1;
+  if (g < 0) return power;
+  if (g === i) return 1.3 * power;
+  return (Math.hypot(u.x[g] - u.x[i], u.y[g] - u.y[i]) < COMMAND_RADIUS ? 1.15 : 1) * power;
 }
 
 // a soldier or villager of this kingdom has died in war: it counts against the kingdom in every war it is fighting
