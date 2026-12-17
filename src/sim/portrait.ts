@@ -1,4 +1,4 @@
-import { KIND_NAMES, JOB, JOB_NAMES } from '../shared/constants';
+import { KIND_NAMES, JOB } from '../shared/constants';
 import { BX } from '../shared/buildings';
 import { builtCounts } from './industry';
 import { isSoldier } from './war';
@@ -84,5 +84,3 @@ export function kingdomLines(w: World, kd: Kingdom): string[] {
   for (const l of knowledgeLines(w, kd)) out.push(l);
   return out;
 }
-
-export const JOB_WORDS = JOB_NAMES;

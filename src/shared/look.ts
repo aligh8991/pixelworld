@@ -3,7 +3,6 @@ import { ADULT_AGE, JOB, ST } from './constants';
 // Appearance helpers shared by the simulation worker and the renderer.
 export const STAGE = { CHILD: 0, ADULT: 1, ELDER: 2 };
 export const ROLE = { NONE: 0, WOOD: 1, STONE: 2, FARM: 3, BUILD: 4, SOLDIER: 5 };
-export const SEX = { MALE: 0, FEMALE: 1 };
 
 // children are younger than ADULT_AGE, elders are in the last quarter of their life
 export function stageOf(kind: number, age: number, maxAge: number): number {

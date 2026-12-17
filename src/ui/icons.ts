@@ -100,7 +100,7 @@ export function handIcon(): string {
   });
 }
 
-// ---- icons of the interface: menu, pause, play, sun, moon, sun-and-moon, lock ----
+// ---- icons of the interface: menu, pause, play, sun, moon and sun-and-moon ----
 
 export function menuIcon(): string {
   return pixelIcon('menu', (x, y) => (x >= 2 && x <= 9 && (y === 2 || y === 3 || y === 5 || y === 6 || y === 8 || y === 9) ? INK : null));
@@ -150,13 +150,4 @@ export function moonIcon(): string {
 // half sun, half moon: the day runs by itself
 export function autoIcon(): string {
   return outlined('auto', (x, y) => (dist(x, y, 5.5, 5.5) <= 4.3 ? (x < 6 ? '#ffcf3a' : '#cfe2ff') : null));
-}
-
-export function lockIcon(): string {
-  return pixelIcon('lock', (x, y) => {
-    if (y >= 6 && y <= 10 && x >= 2 && x <= 9) return y === 8 && (x === 5 || x === 6) ? INK : y === 6 || y === 10 || x === 2 || x === 9 ? INK : '#8a5a2b';
-    if (y >= 2 && y <= 5 && (x === 3 || x === 8)) return INK;
-    if (y === 1 && x >= 4 && x <= 7) return INK;
-    return null;
-  });
 }

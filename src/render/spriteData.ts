@@ -1,7 +1,4 @@
 // Pure pixel-art data (no DOM) so it can be unit-tested.
-export const UNIT_W = 12;
-export const UNIT_H = 14;
-
 export function humanoidRows(race: number, frame: number): string[] {
   const rows = [
     '...oooo...',

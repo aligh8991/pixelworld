@@ -14,8 +14,3 @@ export function calcPopularity(i: PopularityInput): number {
   if (!i.housed) p -= 10;
   return Math.max(0, Math.min(100, Math.round(p)));
 }
-
-export function birthInterval(pop: number, popularity: number): number {
-  const base = Math.max(3, 14 - pop * 0.25);
-  return base * (popularity >= 70 ? 0.8 : 1);
-}

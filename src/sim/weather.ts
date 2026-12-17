@@ -63,10 +63,6 @@ export function summonWeather(w: World, kind: number, x: number, y: number, radi
   list.push({ id: nextId++, kind, x, y, r, vx: 0.01, vy: 0.003, age: 0, life: CLOUD_LIFE });
 }
 
-export function summonRain(w: World, x: number, y: number, radius: number): void {
-  summonWeather(w, RAIN, x, y, radius);
-}
-
 export function clearWeather(w: World, x: number, y: number, radius: number): void {
   const list = cloudsOf(w);
   for (let i = list.length - 1; i >= 0; i--) {
