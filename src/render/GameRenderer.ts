@@ -6,7 +6,6 @@ import { paintChunk, paintOverviewTile, kingdomColors, CHUNK_PX, OV } from './ar
 import { paintLiquid, LIQ_FRAMES } from './art/terrain';
 import { windTuning } from './windTuning';
 import { qualityOf } from './quality';
-import type { QualityProfile } from './quality';
 import { newSky, skyAtDay, layerTint, easeDay, SKY_START } from './sky';
 import { WaterFx } from './waterFx';
 import { WeatherFx } from './weatherFx';
@@ -91,8 +90,7 @@ export class GameRenderer {
   private skyDay = SKY_START;
   private skyShown = SKY_START;
   private sky = newSky();
-  // the quality preset in use, and the resolution cap the screen was last set to
-  private q: QualityProfile = qualityOf('medium');
+  // the resolution cap the screen was last set to (the quality preset sets it)
   private resApplied = 1;
   private destroyed = false;
 
@@ -491,7 +489,6 @@ export class GameRenderer {
     const now = performance.now();
     // the quality preset can change at any time from the settings
     const q = qualityOf(windTuning.quality);
-    this.q = q;
     if (q.resolution !== this.resApplied) this.applyResolution(q.resolution);
     const dt = this.lastWindAt > 0 ? Math.min(100, now - this.lastWindAt) : 0;
     this.lastWindAt = now;
