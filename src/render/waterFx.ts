@@ -17,6 +17,9 @@ const MAX_SHIP_FX = 240;
 const GLINT_STEPS = [0, 1, 2, 1, -1, -1, -1, -1];
 // numbers stored for each ship: x, y, dx, dy, flipped, kind, race, color, heading, frame
 export const SHIP_FX_STRIDE = 10;
+// The sea is calm: only a few glints in the open water (this many in a thousand tiles) and, where the sun or the moon shines, a lighter stripe of them (at most this many in a thousand).
+const CALM_GLINTS = 10;
+const GLITTER_SHARE = 200;
 
 // Reflections of shore trees, docks and ships, sun and moon glitter, glints on the water, and rings and wakes around ships,
 // all as sprites in one layer. How many of each is drawn depends on the quality preset.
@@ -135,7 +138,7 @@ export class WaterFx {
               const wgt = ws >= wm ? ws : wm;
               if (wgt > 0.08) {
                 const g = hash2(x * 7 + 1, y * 5 + 9);
-                if (g % 1000 < 380 * wgt * gd) {
+                if (g % 1000 < GLITTER_SHARE * wgt * gd) {
                   const step = GLINT_STEPS[(Math.floor(clock / 170) + (g >>> 12)) % GLINT_STEPS.length];
                   if (step >= 0) {
                     const s = this.pooled(this.glintSprites, gs);
@@ -153,7 +156,7 @@ export class WaterFx {
               }
             }
             const h = hash2(x * 13 + 5, y * 29 + 11);
-            if (h % 1000 >= 45 * gd) continue;
+            if (h % 1000 >= CALM_GLINTS * gd) continue;
             const step = GLINT_STEPS[(Math.floor(clock / 210) + (h >>> 12)) % GLINT_STEPS.length];
             if (step < 0) continue;
             const s = this.pooled(this.glintSprites, gs);

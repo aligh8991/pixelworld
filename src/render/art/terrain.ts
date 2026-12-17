@@ -17,7 +17,8 @@ const RAMPS: number[][] = [
   ramp(['#4a4e63', '#5f647d', '#767c96', '#9097b0', '#aab1c8']),
   ramp(['#aab9d4', '#c4d1e6', '#dde6f2', '#eef3f9', '#ffffff']),
   ramp(['#44563a', '#566b46', '#667d4a', '#76905a', '#88a46a']),
-  ramp(['#7a1f10', '#b83a14', '#e8541c', '#ff8a22', '#ffcf3a']),
+  // lava: one colour, a warm yellow, in a few close shades (it glows at night, see LIGHT.LAVA in chunk.ts)
+  ramp(['#d19a12', '#e6b21e', '#f4c82e', '#ffd84a', '#ffe680']),
   // desert
   ramp(['#c9a25e', '#dab875', '#e8cb8a', '#f3dc9f', '#fdebb8']),
   // savanna
@@ -433,6 +434,8 @@ function hasLiquidNear(type: Uint8Array, n: number, cx: number, cy: number): boo
 
 // Fills one half-size buffer per animation frame with the water and lava of a chunk. Returns false when the chunk has neither.
 // Ground is painted as sea too, so there is never a hole where the land layer above it is see-through.
+// The sea is calm and clean, like the sea of WorldBox: two or three flat shades in wide soft patches that drift slowly from frame to frame, a smooth ramp of pale blue towards the shore,
+// and a thin line of foam on the coast. There are no dots or dithering in it. The lava is one yellow in a few close shades, drifting the same way.
 export function paintLiquid(tiles: TileArrays, cx: number, cy: number, outs: Uint32Array[]): boolean {
   const n = tiles.size;
   const type = tiles.type;
@@ -481,29 +484,23 @@ export function paintLiquid(tiles: TileArrays, cx: number, cy: number, outs: Uin
         }
       }
       const s1 = t1[((Y & 127) << 7) | (X & 127)];
-      const s2 = t2[(Y % 113) * 127 + (X % 127)];
-      const bay = bayer(bx, by);
       if (lava) {
         for (let k = 0; k < LIQ_FRAMES; k++) {
-          const f2 = t2[(Y % 113) * 127 + ((X + k * 3) % 127)];
+          // wide soft patches of the one yellow, drifting a little each frame
           const f1 = t1[((Y & 127) << 7) | ((X + k * 2) & 127)];
-          let c = pick(RAMPS[9], Math.round(2 + (f2 - 0.5) * 3 + (bay - 0.5)));
-          if (f2 > 0.66) c = bay > 0.6 ? RAMPS[9][1] : RAMPS[9][0];
-          if (Math.abs(f1 - 0.5) < 0.03 + k * 0.008) c = RAMPS[9][4];
-          if ((hash2(bx * 7 + k * 13, by * 11 + k * 5) & 255) < 3) c = WHITE;
-          outs[k][o] = c;
+          outs[k][o] = pick(RAMPS[9], Math.round(2 + (f1 - 0.5) * 2.2));
         }
         continue;
       }
-      let v0 = 2 + (s1 - 0.5) * 1.2 + (bay - 0.5) * 0.8;
-      if (s2 > 0.7 && (bx + by) % 2 === 0) v0 += 1;
-      const ds0 = toLand ? sampleField(toLand, fl, wxs, wys) + (s1 - 0.5) * 0.3 + (bay - 0.5) * 0.22 : 99;
+      const ds0 = toLand ? sampleField(toLand, fl, wxs, wys) + (s1 - 0.5) * 0.3 : 99;
       for (let k = 0; k < LIQ_FRAMES; k++) {
-        let v = v0 + ((((X >> 2) + (Y >> 2) + k) & 1) !== 0 ? 0.3 : 0);
+        // wide soft patches, moving slowly: the same picture shifted two pixels more in each frame
+        const drift = t1[((Y & 127) << 7) | ((X + k * 2) & 127)];
+        let v = 2 + (drift - 0.5) * 2.2;
         // the shore bands breathe in and out a little from frame to frame
         const ds = ds0 + (k - 1) * 0.07;
         let c = 0;
-        if (ds < 0.55 || (ds < 0.66 && bayer(bx + 1, by) > 0.4)) {
+        if (ds < 0.6) {
           c = FOAM;
         } else {
           let shallow = -1;
@@ -514,7 +511,6 @@ export function paintLiquid(tiles: TileArrays, cx: number, cy: number, outs: Uin
           else if (ds < 3.6) v += 1.3;
           else if (ds < 4.4) v += 0.6;
           c = shallow >= 0 ? SHALLOW[shallow] : pick(RAMPS[deep ? 0 : 1], Math.round(v));
-          if ((hash2(bx * 3 + k * 11, by * 7 + k * 5) & 127) === 0) c = mix(c, FOAM, 0.55);
         }
         outs[k][o] = c;
       }

@@ -23,11 +23,11 @@ export const KEEP_UNITS = 0.3;
 export const KEEP_SMOKE = 0.2;
 export const KEEP_WEATHER = 0.4;
 
-// the glow of each kind of light: color, and how bright it gets at night (see LIGHT in art/chunk.ts)
-export const LIGHT_COLORS = [[255, 200, 110], [255, 120, 45], [255, 170, 70], [225, 235, 255]];
-export const LIGHT_BRIGHT = [0.7, 0.9, 0.85, 0.55];
-// forges and torches flicker more than windows
-export const LIGHT_FLICKER = [0.08, 0.2, 0.25, 0.05];
+// the glow of each kind of light: color, and how bright it gets at night (see LIGHT in art/chunk.ts); the last is lava, a warm yellow
+export const LIGHT_COLORS = [[255, 200, 110], [255, 120, 45], [255, 170, 70], [225, 235, 255], [255, 214, 70]];
+export const LIGHT_BRIGHT = [0.7, 0.9, 0.85, 0.55, 0.8];
+// forges and torches flicker more than windows; lava breathes slowly
+export const LIGHT_FLICKER = [0.08, 0.2, 0.25, 0.05, 0.1];
 
 export interface PlantGround {
   chance: number;
