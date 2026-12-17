@@ -1,14 +1,16 @@
 import { KIND, KINGDOM_COLORS } from '../../shared/constants';
-import { STAGE, ROLE } from '../../shared/look';
+import { STAGE, ROLE, WEAPON } from '../../shared/look';
 import { newImg, setPx, fillRect, outlineImg, shadowEllipse, getPx } from './img';
 import type { Img } from './img';
-import { hexc, mix, dark, shadowTint, WHITE, ca } from './color';
+import { hexc, mix, dark, shadowTint, WHITE } from './color';
 import { SHEEP_ROWS, SHEEP_ROWS_B, WOLF_ROWS, WOLF_ROWS_B, BEAR_ROWS } from '../spriteData';
+import { tierMetal, drawWeapon, drawCrown, drawScepter } from './gear';
 
 export const UNIT_CELL_W = 18;
 export const UNIT_CELL_H = 20;
 export const NEUTRAL_COLOR = 8;
 
+// gear: what the person carries and wears besides the tool of the job (see WEAPON in shared/look.ts). Left out, a soldier has a spear and silver armour, as before.
 export interface UnitSpec {
   kind: number;
   sex: number;
@@ -17,6 +19,7 @@ export interface UnitSpec {
   look: number;
   color: number;
   frame: number;
+  gear?: number;
 }
 
 const CX = 9;
@@ -93,7 +96,8 @@ function vline(img: Img, x: number, y0: number, y1: number, c: number): void {
   for (let y = y0; y <= y1; y++) setPx(img, x, y, c);
 }
 
-function drawTool(img: Img, role: number, pose: number, hx: number, hy: number): void {
+// the tools of work: an axe, a pickaxe, a hoe or a scythe, a hammer, and the old plain spear of a soldier whose weapon is not given
+function drawTool(img: Img, role: number, pose: number, hx: number, hy: number, scythe: boolean): void {
   let pts: number[][];
   if (pose === 0) pts = [[hx, hy], [hx, hy - 1], [hx, hy - 2], [hx, hy - 3], [hx, hy - 4]];
   else if (pose === 1) pts = [[hx, hy], [hx, hy - 1], [hx + 1, hy - 2], [hx + 1, hy - 3], [hx + 1, hy - 4]];
@@ -111,9 +115,18 @@ function drawTool(img: Img, role: number, pose: number, hx: number, hy: number):
     for (let i = -1; i <= 1; i++) setPx(img, ex + i, ey - 1, i === 0 ? METAL[2] : METAL[1]);
     setPx(img, ex, ey - 2, METAL[0]);
   } else if (role === ROLE.FARM) {
-    setPx(img, ex + 1, ey - 1, METAL[2]);
-    setPx(img, ex + 1, ey, METAL[1]);
-    setPx(img, ex + 2, ey, METAL[1]);
+    if (scythe) {
+      // a long curved blade swept out from the top of the shaft
+      setPx(img, ex, ey - 1, METAL[0]);
+      setPx(img, ex + 1, ey - 1, METAL[1]);
+      setPx(img, ex + 2, ey - 1, METAL[2]);
+      setPx(img, ex + 3, ey, METAL[2]);
+      setPx(img, ex + 3, ey + 1, METAL[1]);
+    } else {
+      setPx(img, ex + 1, ey - 1, METAL[2]);
+      setPx(img, ex + 1, ey, METAL[1]);
+      setPx(img, ex + 2, ey, METAL[1]);
+    }
   } else if (role === ROLE.BUILD) {
     for (let i = -1; i <= 1; i++) {
       setPx(img, ex + i, ey - 1, i === 1 ? METAL[0] : METAL[1]);
@@ -134,6 +147,14 @@ function humanoid(s: UnitSpec): Img {
   const female = s.sex === 1;
   const child = s.stage === STAGE.CHILD;
   const elder = s.stage === STAGE.ELDER;
+  // the gear byte: bits 0-2 the weapon (6 and 7 are the crowns), bits 3-4 the metal tier, bit 5 a scythe
+  const gear = s.gear || 0;
+  const weapon = gear & 7;
+  const tier = (gear >> 3) & 3;
+  const scythe = (gear & 32) !== 0;
+  const crowned = weapon === WEAPON.KING || weapon === WEAPON.QUEEN;
+  // the metal of the helmet, armour and shield: silver when no gear is given, else wood, copper or iron by tier
+  const tm = s.gear === undefined ? METAL : tierMetal(tier);
   // frames 0-3 are the walking cycle (apart, left foot up, together, right foot up); 4 and 5 are the work swing
   const work = s.frame >= 4;
   const step = s.frame === 1 || s.frame === 3 ? 1 : 0;
@@ -352,14 +373,14 @@ function humanoid(s: UnitSpec): Img {
     }
   }
 
-  // soldiers: a metal helmet with a crest of the race, a breastplate and a shield in the kingdom color
+  // soldiers: a helmet with a crest of the race, a breastplate and a shield in the kingdom color, all in the metal of the tier
   if (s.role === ROLE.SOLDIER && !child) {
     for (let x = hx0; x <= hxr; x++) {
-      const m = METAL[x === hx0 ? 2 : x === hxr ? 0 : 1];
+      const m = tm[x === hx0 ? 2 : x === hxr ? 0 : 1];
       if ((x !== hx0 && x !== hxr) || b.headW < 5) setPx(img, x, hy0, m);
       setPx(img, x, hy0 + 1, m);
     }
-    setPx(img, midX, hy0 + 2, METAL[0]);
+    setPx(img, midX, hy0 + 2, tm[0]);
     if (kind === KIND.HUMAN) {
       setPx(img, midX, hy0 - 1, cloth[2]);
     } else if (kind === KIND.ELF) {
@@ -371,10 +392,10 @@ function humanoid(s: UnitSpec): Img {
       setPx(img, hxr + 1, hy0 - 1, WHITE);
       setPx(img, hxr + 2, hy0 - 2, WHITE);
     } else {
-      setPx(img, midX, hy0 - 1, METAL[2]);
+      setPx(img, midX, hy0 - 1, tm[2]);
     }
     for (let x = tl; x <= tr; x++) {
-      const m = METAL[x === tl ? 2 : x === tr ? 0 : 1];
+      const m = tm[x === tl ? 2 : x === tr ? 0 : 1];
       setPx(img, x, yt, m);
       setPx(img, x, yt + 1, m);
     }
@@ -382,14 +403,22 @@ function humanoid(s: UnitSpec): Img {
     for (let j = 0; j < 4; j++) {
       for (let i = 0; i < 3; i++) {
         const border = i === 0 || i === 2 || j === 0 || j === 3;
-        setPx(img, lx - 2 + i, yt + j, border ? METAL[1] : cloth[2]);
+        setPx(img, lx - 2 + i, yt + j, border ? tm[1] : cloth[2]);
       }
     }
   }
 
-  // tools and cane
-  if (s.role !== ROLE.NONE && !child) drawTool(img, s.role, pose, handX, handY);
-  else if (elder) {
+  // a king or a queen: a crown on the head and a scepter in the free hand
+  if (crowned && !child) {
+    drawCrown(img, hx0, hxr, hy0, midX, weapon === WEAPON.QUEEN);
+    drawScepter(img, lx - 1, yt - 3, yt + b.armLen, weapon === WEAPON.QUEEN);
+  }
+
+  // tools, weapons and cane
+  if (s.role !== ROLE.NONE && !child) {
+    if (s.role === ROLE.SOLDIER && weapon >= WEAPON.SWORD && weapon <= WEAPON.CROSSBOW) drawWeapon(img, weapon, tier, pose, handX, handY, YB);
+    else drawTool(img, s.role, pose, handX, handY, scythe);
+  } else if (elder) {
     vline(img, rx + 1, handY, YB - 1, WOODC[1]);
     setPx(img, rx, handY, WOODC[2]);
   }
@@ -480,9 +509,4 @@ function animal(s: UnitSpec): Img {
 
 export function unitImage(spec: UnitSpec): Img {
   return spec.kind <= KIND.DWARF ? humanoid(spec) : animal(spec);
-}
-
-export function hasAlpha(img: Img): boolean {
-  for (let i = 0; i < img.px.length; i++) if (ca(img.px[i]) > 0) return true;
-  return false;
 }

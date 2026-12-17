@@ -11,6 +11,7 @@ import { KingdomPanel, colorOfKingdom } from './KingdomPanel';
 
 // The creature window: tabs for the overview, the details, the powers and, for someone who belongs to a kingdom, the kingdom.
 // The overview has the portrait (its frame gold for a king and silver for a general, with the banner of its kingdom), a bar for health and one for hunger, and six numbers in boxes.
+// The portrait wears and carries what the creature does on the map (its weapon, crown or tool).
 // The window keeps its tab when the creature is edited: it is refreshed by the creature's number.
 interface Props {
   info: InspectInfo;
@@ -26,7 +27,7 @@ const SCALE = 4;
 
 // the portrait of the creature, drawn by the same code as the map and enlarged without blurring
 function portraitUrl(v: UnitView): string {
-  const img = unitImage({ kind: v.kind, sex: v.sex, stage: v.stage, role: v.role, look: v.look, color: v.color, frame: 0 });
+  const img = unitImage({ kind: v.kind, sex: v.sex, stage: v.stage, role: v.role, look: v.look, color: v.color, frame: 0, gear: v.gear || 0 });
   const c = document.createElement('canvas');
   c.width = img.w;
   c.height = img.h;
@@ -56,7 +57,7 @@ function hungerColor(h: number): string {
 
 export function UnitWindow({ info, view, stats, onClose, onEdit, onRename, onJump }: Props) {
   const [tab, setTab] = useState('overview');
-  const url = useMemo(() => portraitUrl(view), [view.kind, view.sex, view.stage, view.role, view.look, view.color]);
+  const url = useMemo(() => portraitUrl(view), [view.kind, view.sex, view.stage, view.role, view.gear, view.look, view.color]);
   const person = view.kind < 4;
   const hasLifespan = info.lines.some((line) => line.startsWith('Lifespan'));
   const yearsLeft = Math.max(0, view.maxAge - view.age);

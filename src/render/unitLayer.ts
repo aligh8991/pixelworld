@@ -28,6 +28,7 @@ function clamp01(v: number): number {
 // and draws the units between them, so they glide instead of jumping from frame to frame.
 // People walk with a cycle that advances with the distance walked, and bob up a pixel on every step; at work they swing their tool and sink a pixel with the blow;
 // in a fight they swing it much faster, lunge at the enemy, and shake and flash red as the blow lands. New units fade in.
+// What a person carries and wears (the gear byte of the frame) is part of the picture, so every kind of outfit is drawn once and kept in the atlas.
 export class UnitLayer {
   // what the water effects need to know about every ship in view this frame (see SHIP_FX_STRIDE in waterFx.ts)
   shipFx: number[] = [];
@@ -95,16 +96,16 @@ export class UnitLayer {
     this.frame = f;
   }
 
-  private unitTexture(kind: number, sex: number, stage: number, role: number, look: number, color: number, frame: number): Texture {
+  private unitTexture(kind: number, sex: number, stage: number, role: number, look: number, color: number, frame: number, gear: number): Texture {
     const atlas = this.atlas;
     if (atlas.resets !== this.atlasResets) {
       this.atlasResets = atlas.resets;
       this.unitTex.clear();
     }
-    const key = unitKey(kind, sex, stage, role, look, color, frame);
+    const key = unitKey(kind, sex, stage, role, look, color, frame, gear);
     let tex = this.unitTex.get(key);
     if (!tex) {
-      const cell = atlas.get(key, () => unitImage({ kind, sex, stage, role, look, color, frame }));
+      const cell = atlas.get(key, () => unitImage({ kind, sex, stage, role, look, color, frame, gear }));
       if (atlas.resets !== this.atlasResets) {
         this.atlasResets = atlas.resets;
         this.unitTex.clear();
@@ -229,7 +230,7 @@ export class UnitLayer {
         }
         this.lastRX[id] = x;
         this.lastRY[id] = y;
-        s.texture = this.unitTexture(kind, f.sex[k], f.stage[k], f.role[k], f.look[k], color, frame);
+        s.texture = this.unitTexture(kind, f.sex[k], f.stage[k], f.role[k], f.look[k], color, frame, f.gear ? f.gear[k] : 0);
         s.tint = tint;
         const age = now - this.born[id];
         s.alpha = age < FADE_IN_MS ? clamp01(age / FADE_IN_MS) : 1;
