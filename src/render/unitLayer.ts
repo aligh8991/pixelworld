@@ -17,6 +17,8 @@ const FIRST_SHIP = 7;
 const NEAR_ZOOM = 1.6;
 // the first part of a swing, in which the one who is hit flashes red
 const FLASH_MS = 90;
+// a new unit (a birth, a spawn, or the first frame of a world) fades in over this long
+const FADE_IN_MS = 400;
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -24,7 +26,8 @@ function clamp01(v: number): number {
 
 // Everything that moves on the map: people, animals and ships, and the work bubbles above them. It keeps the last two positions of every unit
 // and draws the units between them, so they glide instead of jumping from frame to frame.
-// People walk with a cycle that advances with the distance walked; at work they swing their tool; in a fight they swing it much faster, lunge at the enemy and flash when hit.
+// People walk with a cycle that advances with the distance walked, and bob up a pixel on every step; at work they swing their tool and sink a pixel with the blow;
+// in a fight they swing it much faster, lunge at the enemy, and shake and flash red as the blow lands. New units fade in.
 export class UnitLayer {
   // what the water effects need to know about every ship in view this frame (see SHIP_FX_STRIDE in waterFx.ts)
   shipFx: number[] = [];
@@ -49,6 +52,8 @@ export class UnitLayer {
   private prevX = new Float32Array(MAX_UNITS);
   private prevY = new Float32Array(MAX_UNITS);
   private seen = new Uint8Array(MAX_UNITS);
+  // when each unit first appeared, to fade it in
+  private born = new Float64Array(MAX_UNITS);
   private frameTime = 0;
   private frameGap = 60;
 
@@ -80,6 +85,7 @@ export class UnitLayer {
       } else {
         this.prevX[id] = f.x[k];
         this.prevY[id] = f.y[k];
+        this.born[id] = now;
       }
       this.curX[id] = f.x[k];
       this.curY[id] = f.y[k];
@@ -172,6 +178,7 @@ export class UnitLayer {
           s.anchor.set(SHIP_AX / SHIP_W, SHIP_AY / SHIP_H);
           s.scale.x = flip ? -1 : 1;
           s.tint = 0xffffff;
+          s.alpha = 1;
           s.position.set(x, y);
           s.visible = true;
           shown++;
@@ -196,6 +203,9 @@ export class UnitLayer {
         // frames 0-3 walk (the cycle advances with distance walked), 4-5 are the work swing
         let frame = 0;
         let lunge = 0;
+        // small moves of a pixel or so that bring the frames to life: a step bobs up, a blow at work sinks, a hit shakes
+        let lift = 0;
+        let shake = 0;
         let tint = 0xffffff;
         if (bub === BUB.FIGHT) {
           // a fight: people swing their tool or weapon fast (raised, then struck), everyone leans into the blow, and a flash of red comes with each one
@@ -204,20 +214,27 @@ export class UnitLayer {
           const phase = swingPhase(now, id, period);
           if (kind < 4) frame = 4 + (phase < period / 2 ? 0 : 1);
           lunge = Math.round(Math.sin((phase / period) * Math.PI) * 2) * dir;
-          if (phase < FLASH_MS) tint = 0xffb4b4;
+          if (phase < FLASH_MS) {
+            tint = 0xffb4b4;
+            shake = (Math.floor(now / 30) + id) & 1 ? 1 : -1;
+          }
         } else if (flags & 4) {
           frame = 4 + ((Math.floor(now / 260) + id) & 1);
+          if (frame === 5) lift = 1;
         } else if (flags & 2) {
           const d = Math.min(12, Math.hypot(x - this.lastRX[id], y - this.lastRY[id]));
           this.walkAcc[id] += d;
           frame = Math.floor(this.walkAcc[id] / STRIDE) & 3;
+          if (frame & 1) lift = -1;
         }
         this.lastRX[id] = x;
         this.lastRY[id] = y;
         s.texture = this.unitTexture(kind, f.sex[k], f.stage[k], f.role[k], f.look[k], color, frame);
         s.tint = tint;
+        const age = now - this.born[id];
+        s.alpha = age < FADE_IN_MS ? clamp01(age / FADE_IN_MS) : 1;
         s.visible = true;
-        s.position.set(x + lunge, y + 2);
+        s.position.set(x + lunge + shake, y + 2 + lift);
         s.scale.x = dir;
         shown++;
         if (showBubbles && bub > 0) {
