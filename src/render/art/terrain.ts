@@ -17,8 +17,8 @@ const RAMPS: number[][] = [
   ramp(['#4a4e63', '#5f647d', '#767c96', '#9097b0', '#aab1c8']),
   ramp(['#aab9d4', '#c4d1e6', '#dde6f2', '#eef3f9', '#ffffff']),
   ramp(['#44563a', '#566b46', '#667d4a', '#76905a', '#88a46a']),
-  // lava: one colour, a warm yellow, in a few close shades (it glows at night, see LIGHT.LAVA in chunk.ts)
-  ramp(['#d19a12', '#e6b21e', '#f4c82e', '#ffd84a', '#ffe680']),
+  // lava: one colour, a glowing orange, in a few close shades (it glows at night, see LIGHT.LAVA in chunk.ts)
+  ramp(['#b8420c', '#d85a10', '#ee7418', '#ff9226', '#ffb24a']),
   // desert
   ramp(['#c9a25e', '#dab875', '#e8cb8a', '#f3dc9f', '#fdebb8']),
   // savanna
@@ -36,6 +36,7 @@ const LEAVES = ramp(['#c8452a', '#e0702a', '#e8a030', '#b83a22']);
 const FOAM = hexc('#f4fcff');
 // the pale water next to a beach, lightest at the shore
 const SHALLOW = ramp(['#4fb0d4', '#6cc4de', '#8fd6e8', '#b3e6f0']);
+const DEEP_TINT = hexc('#0f3a6e');
 const POOL = hexc('#4f8f8a');
 const SOIL = ramp(['#5a3a22', '#744c2c', '#8c6038', '#a8784a']);
 const CROP_GREEN = ramp(['#3f7a2e', '#5fa03a', '#8cc63f', '#b4e05a']);
@@ -49,11 +50,6 @@ const LEVEL_PX = [0, 4, 12];
 const MAX_WALL = 12;
 
 const TH = [0, 0.08, 0.18, 0.3, 0.34, 0.5, 0.95, 0.42, 0.26, 0.8, 0.3, 0.3, 0.34, 0.36, 0.36, 0.34];
-
-// the height step of a kind of ground: 0 for everything low, 1 for hills, 2 for mountains
-function levelOf(t: number): number {
-  return t === T.MOUNTAIN ? 2 : t === T.HILLS ? 1 : 0;
-}
 
 let T1: Float32Array | null = null;
 let T2: Float32Array | null = null;
@@ -87,6 +83,18 @@ function ensureTex(): void {
 
 function clampi(v: number, a: number, b: number): number {
   return v < a ? a : v > b ? b : v;
+}
+
+function smoothstep(a: number, b: number, x: number): number {
+  const t = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a);
+  return t * t * (3 - 2 * t);
+}
+
+// a colour between the shades of a ramp, so there are no steps: v 0 is the first shade and 4 the last
+function lerpRamp(r: number[], v: number): number {
+  const c = v < 0 ? 0 : v > r.length - 1 ? r.length - 1 : v;
+  const i = Math.floor(c);
+  return i >= r.length - 1 ? r[r.length - 1] : mix(r[i], r[i + 1], c - i);
 }
 
 // distance in tiles from every tile of a square grid to the nearest tile of the wanted kind (two-pass chamfer)
@@ -180,6 +188,22 @@ export function terrainHeight(type: number): number {
   return TH[type];
 }
 
+// How high a tile stands: 0 low ground, 1 hills, 2 mountains. Lava always sits up on a mountain, and so does snow on a mountain top:
+// the world generator marks mountain snow with a 1 in bvar (bvar is not used for ground with no building), and snow right next to bare mountain counts too (older worlds).
+// Without this the snow and the lava of a mountain top would be low ground with a cliff face round it, a hollow in the mountain.
+function levelOfTile(tiles: TileArrays, idx: number): number {
+  const tt = tiles.type[idx];
+  if (tt === T.MOUNTAIN || tt === T.LAVA) return 2;
+  if (tt === T.HILLS) return 1;
+  if (tt === T.SNOW) {
+    if (tiles.bvar[idx] === 1) return 2;
+    const n = tiles.size;
+    const x = idx % n;
+    if ((x > 0 && tiles.type[idx - 1] === T.MOUNTAIN) || (x < n - 1 && tiles.type[idx + 1] === T.MOUNTAIN) || (idx >= n && tiles.type[idx - n] === T.MOUNTAIN) || (idx < n * (n - 1) && tiles.type[idx + n] === T.MOUNTAIN)) return 2;
+  }
+  return 0;
+}
+
 // paints the terrain of one chunk (PX x PX pixels) into out
 export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: Int8Array, out: Uint32Array): void {
   ensureTex();
@@ -192,6 +216,9 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
   const oy = cy * PX;
 
   const tileAt = (X: number, Y: number): number => type[clampi(Y >> 4, 0, n - 1) * n + clampi(X >> 4, 0, n - 1)];
+  const lvlAt = (X: number, Y: number): number => levelOfTile(tiles, clampi(Y >> 4, 0, n - 1) * n + clampi(X >> 4, 0, n - 1));
+  // the height used for the shading of the ground: a high tile (mountain, lava, mountain snow) is as tall as a mountain
+  const thAtIdx = (idx: number): number => (levelOfTile(tiles, idx) === 2 ? TH[T.MOUNTAIN] : TH[type[idx]]);
   const heightAt = (X: number, Y: number): number => {
     const u = (X - 8) / TILE;
     const v = (Y - 8) / TILE;
@@ -199,22 +226,21 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
     const j0 = Math.floor(v);
     const fx = u - i0;
     const fy = v - j0;
-    const a = TH[type[clampi(j0, 0, n - 1) * n + clampi(i0, 0, n - 1)]];
-    const b = TH[type[clampi(j0, 0, n - 1) * n + clampi(i0 + 1, 0, n - 1)]];
-    const c = TH[type[clampi(j0 + 1, 0, n - 1) * n + clampi(i0, 0, n - 1)]];
-    const d = TH[type[clampi(j0 + 1, 0, n - 1) * n + clampi(i0 + 1, 0, n - 1)]];
+    const a = thAtIdx(clampi(j0, 0, n - 1) * n + clampi(i0, 0, n - 1));
+    const b = thAtIdx(clampi(j0, 0, n - 1) * n + clampi(i0 + 1, 0, n - 1));
+    const c = thAtIdx(clampi(j0 + 1, 0, n - 1) * n + clampi(i0, 0, n - 1));
+    const d = thAtIdx(clampi(j0 + 1, 0, n - 1) * n + clampi(i0 + 1, 0, n - 1));
     const h = a * (1 - fx) * (1 - fy) + b * fx * (1 - fy) + c * (1 - fx) * fy + d * fx * fy;
     const s = t2[(Y % 113) * 127 + (X % 127)];
     return h + (s - 0.5) * 0.1 * clampi((h - 0.3) * 4, 0, 1);
   };
 
   const hw = PX + 2;
-  // Chunks with no hills, mountains or lava skip the height work. A cliff face reaches up to 12 pixels below its ground, which stays inside the tile row below, so one tile of margin is enough.
+  // Chunks with no high ground skip the height work. A cliff face reaches up to 12 pixels below its ground, which stays inside the tile row below, so one tile of margin is enough.
   let needHeight = false;
   for (let ty = Math.max(0, cy * CHUNK - 1); ty <= Math.min(n - 1, cy * CHUNK + CHUNK) && !needHeight; ty++) {
     for (let tx = Math.max(0, cx * CHUNK - 1); tx <= Math.min(n - 1, cx * CHUNK + CHUNK); tx++) {
-      const tt = type[ty * n + tx];
-      if (tt === T.HILLS || tt === T.MOUNTAIN || tt === T.LAVA) {
+      if (levelOfTile(tiles, ty * n + tx) > 0) {
         needHeight = true;
         break;
       }
@@ -278,18 +304,17 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
 
       // The cliff face: hills and mountains stand up from the ground. A pixel of lower ground that has higher ground just above it (up to 4 pixels for hills, 12 for mountains) is part of the wall.
       // The wall is lit at the top and dark at the foot, with streaks running down it. It also covers the sea and the beach below a mountain.
-      const own = levelOf(t);
+      const own = lvlAt(wx, wy);
       if (needHeight && own < 2) {
         let wall = false;
         for (let d = 1; d <= MAX_WALL; d++) {
-          const up = tileAt(wx, wy - d);
-          const above = levelOf(up);
+          const above = lvlAt(wx, wy - d);
           if (above > own && d <= LEVEL_PX[above] - LEVEL_PX[own]) {
             const height = LEVEL_PX[above] - LEVEL_PX[own];
             let k = d === 1 ? 3 : d >= height ? 0 : d * 2 <= height ? 2 : 1;
             if (((X + Math.floor(s1 * 5)) % 5) === 0) k = Math.max(0, k - 1);
             if (k < 3 && bayer(X, Y) > 0.88) k = Math.min(3, k + 1);
-            out[o] = (up === T.MOUNTAIN ? ROCK_FACE : HILL_FACE)[k];
+            out[o] = (above === 2 ? ROCK_FACE : HILL_FACE)[k];
             wall = true;
             break;
           }
@@ -306,7 +331,7 @@ export function paintTerrain(tiles: TileArrays, cx: number, cy: number, kmeta: I
       const lit = needHeight ? (hbuf[hi + hw + 1] - hbuf[hi - hw - 1]) * 9 : 0;
       let v = 2 + lit * 1.6 + (s1 - 0.5) * 1.5 + (bayer(X, Y) - 0.5) * 0.9;
       // the top edge of high ground catches the light
-      if (needHeight && own > 0 && levelOf(tileAt(wx, wy - 2)) < own) v += 1.1;
+      if (needHeight && own > 0 && lvlAt(wx, wy - 2) < own) v += 1.1;
       const r = hash01(X, Y);
       let color = 0;
 
@@ -432,10 +457,24 @@ function hasLiquidNear(type: Uint8Array, n: number, cx: number, cy: number): boo
   return false;
 }
 
+// the colour of the sea at a distance from the shore (in tiles): foam fading into pale water, which fades step by step (without steps in the picture) into the open sea;
+// dk (0 to 1) darkens the open sea for deep water and drift (0 to 1) lightens or darkens it a very little
+function seaColor(ds: number, dk: number, drift: number): number {
+  let open = mix(RAMPS[1][2], DEEP_TINT, dk * 0.55);
+  const tint = (drift - 0.5) * 0.12;
+  open = tint > 0 ? mix(open, WHITE, tint) : mix(open, DEEP_TINT, -tint);
+  if (ds >= 4.6) return open;
+  if (ds < 0.75) return mix(FOAM, SHALLOW[3], smoothstep(0.3, 0.75, ds));
+  if (ds < 1.5) return mix(SHALLOW[3], SHALLOW[2], smoothstep(0.75, 1.5, ds));
+  if (ds < 2.3) return mix(SHALLOW[2], SHALLOW[1], smoothstep(1.5, 2.3, ds));
+  if (ds < 3.1) return mix(SHALLOW[1], SHALLOW[0], smoothstep(2.3, 3.1, ds));
+  return mix(SHALLOW[0], open, smoothstep(3.1, 4.6, ds));
+}
+
 // Fills one half-size buffer per animation frame with the water and lava of a chunk. Returns false when the chunk has neither.
 // Ground is painted as sea too, so there is never a hole where the land layer above it is see-through.
-// The sea is calm and clean, like the sea of WorldBox: two or three flat shades in wide soft patches that drift slowly from frame to frame, a smooth ramp of pale blue towards the shore,
-// and a thin line of foam on the coast. There are no dots or dithering in it. The lava is one yellow in a few close shades, drifting the same way.
+// The sea is as smooth as it can be: no dots, no dithering and no steps. The colour changes gradually from the foam on the coast through the pale shallows into the open sea,
+// deep water is a softer, darker blue, and very wide faint patches drift slowly from frame to frame. The lava is one orange in close shades, blended smoothly, drifting the same way.
 export function paintLiquid(tiles: TileArrays, cx: number, cy: number, outs: Uint32Array[]): boolean {
   const n = tiles.size;
   const type = tiles.type;
@@ -447,6 +486,7 @@ export function paintLiquid(tiles: TileArrays, cx: number, cy: number, outs: Uin
   const fl = makeFields(type, n, cx, cy, true);
   const toLand = fl.toLand;
   const tileAt = (X: number, Y: number): number => type[clampi(Y >> 4, 0, n - 1) * n + clampi(X >> 4, 0, n - 1)];
+  const deepAt = (X: number, Y: number): number => (tileAt(clampi(X, 0, W - 1), clampi(Y, 0, W - 1)) === T.DEEP ? 1 : 0);
 
   for (let by = 0; by < LQ; by++) {
     for (let bx = 0; bx < LQ; bx++) {
@@ -459,7 +499,6 @@ export function paintLiquid(tiles: TileArrays, cx: number, cy: number, outs: Uin
       }
       // lava wins over water if any of the four pixels of this block is lava
       let lava = false;
-      let deep = false;
       let wxs = X;
       let wys = Y;
       for (let j = 0; j < 2; j++) {
@@ -476,7 +515,6 @@ export function paintLiquid(tiles: TileArrays, cx: number, cy: number, outs: Uin
           const tq3 = tileAt(qx2, qy2);
           if (tq3 !== tq && ((PXX + PYY) & 1) === 0) tq = tq3;
           if (tq === T.LAVA) lava = true;
-          else if (tq === T.DEEP) deep = true;
           if (i === 0 && j === 0) {
             wxs = qx;
             wys = qy;
@@ -486,33 +524,19 @@ export function paintLiquid(tiles: TileArrays, cx: number, cy: number, outs: Uin
       const s1 = t1[((Y & 127) << 7) | (X & 127)];
       if (lava) {
         for (let k = 0; k < LIQ_FRAMES; k++) {
-          // wide soft patches of the one yellow, drifting a little each frame
+          // wide soft patches of the one orange, drifting a little each frame
           const f1 = t1[((Y & 127) << 7) | ((X + k * 2) & 127)];
-          outs[k][o] = pick(RAMPS[9], Math.round(2 + (f1 - 0.5) * 2.2));
+          outs[k][o] = lerpRamp(RAMPS[9], 2 + (f1 - 0.5) * 2.6);
         }
         continue;
       }
       const ds0 = toLand ? sampleField(toLand, fl, wxs, wys) + (s1 - 0.5) * 0.3 : 99;
+      // deep water fades in and out over a few tiles instead of ending on a line: the average of five samples round the block
+      const dk = (2 * deepAt(wxs, wys) + deepAt(wxs - 8, wys) + deepAt(wxs + 8, wys) + deepAt(wxs, wys - 8) + deepAt(wxs, wys + 8)) / 6;
       for (let k = 0; k < LIQ_FRAMES; k++) {
-        // wide soft patches, moving slowly: the same picture shifted two pixels more in each frame
         const drift = t1[((Y & 127) << 7) | ((X + k * 2) & 127)];
-        let v = 2 + (drift - 0.5) * 2.2;
         // the shore bands breathe in and out a little from frame to frame
-        const ds = ds0 + (k - 1) * 0.07;
-        let c = 0;
-        if (ds < 0.6) {
-          c = FOAM;
-        } else {
-          let shallow = -1;
-          if (ds < 1.0) shallow = 3;
-          else if (ds < 1.55) shallow = 2;
-          else if (ds < 2.15) shallow = 1;
-          else if (ds < 2.8) shallow = 0;
-          else if (ds < 3.6) v += 1.3;
-          else if (ds < 4.4) v += 0.6;
-          c = shallow >= 0 ? SHALLOW[shallow] : pick(RAMPS[deep ? 0 : 1], Math.round(v));
-        }
-        outs[k][o] = c;
+        outs[k][o] = seaColor(ds0 + (k - 1) * 0.07, dk, drift);
       }
     }
   }

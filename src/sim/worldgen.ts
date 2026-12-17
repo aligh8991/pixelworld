@@ -111,6 +111,8 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle, o
         t = T.MOUNTAIN;
         if (hn > 0.88 && fbm(nL, nx * 9, ny * 9, 3) > 0.35) t = T.LAVA;
         else if (temp < 0.3) t = T.SNOW;
+        // snow and lava on a mountain top sit up on the mountain: a 1 in bvar (which a bare tile does not use) tells the painter so (see levelOfTile in render/art/terrain.ts)
+        if (t === T.SNOW || t === T.LAVA) bvar[i] = 1;
       } else if (hn > 0.5) {
         t = T.HILLS;
       } else if (temp < 0.25) {
@@ -222,6 +224,7 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle, o
   if (options.blank === 'ocean' || options.blank === 'grass') {
     type.fill(options.blank === 'ocean' ? T.OCEAN : T.GRASS);
     res.fill(R.NONE);
+    bvar.fill(0);
     animals.length = 0;
   }
 
