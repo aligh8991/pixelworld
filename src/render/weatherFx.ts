@@ -19,13 +19,11 @@ const BOLT_FRAMES = 8;
 const METEOR_FALL = 8;
 // a cloud is drawn with big chunky pixels, six map pixels for each pixel of its picture, like the clouds of WorldBox
 const CLOUD_PIXEL = 6;
-// how wide a cloud is, as a multiple of the radius of the weather it brings: big, like the clouds of WorldBox
-const CLOUD_WIDTH = 4.2;
-// the rain falls only under the middle of the cloud: this share of its width, and this share of its height
-const RAIN_WIDE = 0.6;
-const RAIN_DEEP = 0.45;
-// how many raindrops fall for every tile of a cloud, as a share of the old number: a gentle rain
-const RAIN_SHARE = 0.55;
+// how wide a cloud is, as a multiple of the radius of the weather it brings: very big, like the clouds of WorldBox
+const CLOUD_WIDTH = 8.4;
+const CLOUD_MAX_PIXELS = 320;
+// how many drops of rain fall for each tile of ground under the cloud (the bumpy shape of the cloud covers about two thirds of its picture)
+const RAIN_PER_TILE = 0.12;
 
 // the burning tiles (x, y pairs), lightning bolts (x, y, age triples) and meteors and earthquakes (six numbers each) of the latest frame
 let fireData = new Int32Array(0);
@@ -59,17 +57,27 @@ function mix(a: number, b: number, t: number): number {
   return (Math.round(x[0] + (y[0] - x[0]) * k) << 16) | (Math.round(x[1] + (y[1] - x[1]) * k) << 8) | Math.round(x[2] + (y[2] - x[2]) * k);
 }
 
+interface CloudArt {
+  tex: Texture;
+  // 1 for every pixel of the picture that is cloud, so the rain can fall only under the cloud itself
+  mask: Uint8Array;
+  pw: number;
+  ph: number;
+  w: number;
+  h: number;
+}
+
 // One whole cloud as a single picture, like the clouds of WorldBox: a flat base under a bumpy top made of many round bumps joined into one body, with big chunky pixels
 // and a very smooth fill, white towards the top and the middle of each bump and a soft blue-grey towards the bottom, with no outline.
 // The shape comes from the number of the cloud, so every cloud has its own shape and keeps it. The renderer tints it (darker for rain) and makes it see-through.
-function cloudTexture(id: number, pw: number, ph: number): Texture {
+function makeCloud(id: number, pw: number, ph: number): CloudArt {
   let seed = (Math.imul(id + 7, 2654435761) >>> 0) || 1;
   const rnd = (): number => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
   const base = ph - 3;
-  const n = Math.max(7, Math.min(18, Math.round(pw / 8)));
+  const n = Math.max(7, Math.min(22, Math.round(pw / 8)));
   const bumps: number[][] = [];
   for (let i = 0; i < n; i++) {
     const u = (i + 0.2 + rnd() * 0.6) / n;
@@ -78,7 +86,8 @@ function cloudTexture(id: number, pw: number, ph: number): Texture {
     const lift = rnd() < 0.4 ? 0.7 + 0.3 * mid : 0.7;
     bumps.push([pw * (0.08 + 0.84 * u), base - r * lift, r]);
   }
-  return canvasTexture(pw, ph, (ctx) => {
+  const mask = new Uint8Array(pw * ph);
+  const tex = canvasTexture(pw, ph, (ctx) => {
     const img = ctx.createImageData(pw, ph);
     for (let y = 0; y < ph; y++) {
       if (y > base) continue;
@@ -86,7 +95,9 @@ function cloudTexture(id: number, pw: number, ph: number): Texture {
         let inside = false;
         let k = 0;
         for (let b = 0; b < bumps.length; b++) {
-          const d = Math.hypot(x - bumps[b][0], y - bumps[b][1]) / bumps[b][2];
+          const dx = x - bumps[b][0];
+          if (dx > bumps[b][2] * 1.6 || dx < -bumps[b][2] * 1.6) continue;
+          const d = Math.hypot(dx, y - bumps[b][1]) / bumps[b][2];
           if (d < 1) inside = true;
           if (d < 1.6) k += Math.pow(Math.max(0, 1 - d / 1.6), 1.5);
         }
@@ -98,6 +109,7 @@ function cloudTexture(id: number, pw: number, ph: number): Texture {
           k += 0.4;
         }
         if (!inside) continue;
+        mask[y * pw + x] = 1;
         const yf = y / base;
         const t = 0.5 + 0.38 * Math.min(1, k / 2.4) - 0.34 * yf * yf;
         let c = mix(0x9fb0cf, 0xffffff, t / 0.95);
@@ -111,6 +123,7 @@ function cloudTexture(id: number, pw: number, ph: number): Texture {
     }
     ctx.putImageData(img, 0, 0);
   });
+  return { tex, mask, pw, ph, w: pw * CLOUD_PIXEL, h: ph * CLOUD_PIXEL };
 }
 
 // A little pixel sun for the heat wave.
@@ -151,14 +164,8 @@ function flameTexture(frame: number): Texture {
   });
 }
 
-interface CloudArt {
-  tex: Texture;
-  w: number;
-  h: number;
-}
-
 // Weather made of one big smooth see-through cloud, like the clouds of WorldBox, with the shadow of the cloud on the ground in the same shape. A rain cloud is a darker blue-grey the thicker it is.
-// Rain falls gently from the middle of the cloud, only under its body, as slanted drops, and every drop splashes where it lands; snow falls as drifting flakes.
+// Rain falls from the whole cloud and only from it: every drop is placed on a pixel that is really cloud (the drops land on the ground right under the cloud), and every drop splashes where it lands; snow falls as drifting flakes.
 // A heat wave has no cloud: a glowing patch of ground, a sun above it and shimmer rising from the ground.
 // Fire, lightning, meteors and earthquakes are drawn here too: swaying flames with a warm glow, a flash and a jagged bolt for every lightning strike,
 // a falling fireball with a shock ring and smoke, and cracks and dust with a shaking screen.
@@ -263,9 +270,9 @@ export class WeatherFx {
   private cloudArt(id: number, width: number): CloudArt {
     let art = this.clouds.get(id);
     if (!art) {
-      const pw = Math.max(24, Math.min(260, Math.round(width / CLOUD_PIXEL)));
+      const pw = Math.max(24, Math.min(CLOUD_MAX_PIXELS, Math.round(width / CLOUD_PIXEL)));
       const ph = Math.max(12, Math.round(pw * 0.42));
-      art = { tex: cloudTexture(id, pw, ph), w: pw * CLOUD_PIXEL, h: ph * CLOUD_PIXEL };
+      art = makeCloud(id, pw, ph);
       this.clouds.set(id, art);
     }
     return art;
@@ -422,11 +429,10 @@ export class WeatherFx {
       if (thick <= 0) continue;
       // a young or fading cloud covers less ground
       const spread = 0.55 + 0.45 * Math.min(1, thick * 1.4);
-      const want = Math.floor((r / TILE) * (r / TILE) * 1.2 * RAIN_SHARE * thick);
-      const dc = Math.min(perCloud, want);
 
       if (kind === KIND_HEAT) {
         const alpha = 0.5 + 0.5 * Math.min(1, thick * 1.2);
+        const dc = Math.min(perCloud, Math.floor((r / TILE) * (r / TILE) * 0.66 * thick));
         const g = this.take(this.glows, this.glowLayer, gl++, 0.5);
         g.texture = this.glowTex;
         g.position.set(cx, cy);
@@ -463,11 +469,11 @@ export class WeatherFx {
       const bodyH = art.h * scale;
       const bodyW = art.w * scale;
 
-      // the shadow of the cloud on the ground is its own shape, squashed, dark blue and see-through
+      // the shadow of the cloud on the ground is its own shape, dark blue and see-through, right under the cloud
       const shadow = this.take(this.shadows, this.shadowLayer, ss++, 1);
       shadow.texture = art.tex;
-      shadow.scale.set(scale, scale * 0.6);
-      shadow.position.set(cx + 8, cy + 10);
+      shadow.scale.set(scale);
+      shadow.position.set(cx + 6, cy + 6);
       shadow.tint = 0x18284e;
       shadow.alpha = 0.22 * Math.min(1, thick * 1.2);
 
@@ -478,14 +484,27 @@ export class WeatherFx {
       body.tint = tint;
       body.alpha = alpha;
 
-      // the rain and snow fall only under the middle of the cloud, inside its body
+      // the rain and snow fall from the whole cloud and only from it: a spot of the picture that is cloud is picked for each drop (a few tries, then the drop is skipped),
+      // and the drop lands on the ground right under that spot
+      const dc = Math.min(perCloud, Math.floor(((bodyW * bodyH * 0.66) / (TILE * TILE)) * RAIN_PER_TILE * thick));
       for (let j = 0; j < dc; j++) {
-        const h = hash2(id * 29 + j, j * 5 + 11) >>> 0;
-        const gx = cx + ((h & 255) / 255 - 0.5) * bodyW * RAIN_WIDE;
-        const gy = cy + (((h >>> 8) & 255) / 255 - 0.5) * bodyH * RAIN_DEEP + 8;
+        const h0 = hash2(id * 29 + j, j * 5 + 11) >>> 0;
+        let u = 0;
+        let v = 0;
+        let found = false;
+        for (let t = 0; t < 8 && !found; t++) {
+          const h = t === 0 ? h0 : hash2(h0 + t * 977, j + t * 31) >>> 0;
+          u = (h & 1023) / 1024;
+          v = ((h >>> 10) & 1023) / 1024;
+          if (art.mask[Math.floor(v * art.ph) * art.pw + Math.floor(u * art.pw)] === 1) found = true;
+        }
+        if (!found) continue;
+        const gx = cx + (u - 0.5) * bodyW;
+        const gy = cy - bodyH * (1 - v);
+        const hp = (h0 >>> 20) & 255;
         if (snow) {
           // flakes fall slowly and sway from side to side
-          const phase = (now / 2400 + ((h >>> 16) & 255) / 255) % 1;
+          const phase = (now / 2400 + hp / 255) % 1;
           const d = this.take(this.drops, this.dropLayer, ds++, 1);
           d.texture = this.flakeTex;
           d.scale.set(1);
@@ -493,7 +512,7 @@ export class WeatherFx {
           d.alpha = (0.55 + 0.35 * thick) * Math.min(1, phase * 4) * Math.min(1, (1 - phase) * 8);
           continue;
         }
-        const phase = (now / 520 + ((h >>> 16) & 255) / 255) % 1;
+        const phase = (now / 520 + hp / 255) % 1;
         if (phase < LAND) {
           const fall = phase / LAND;
           const d = this.take(this.drops, this.dropLayer, ds++, 1);

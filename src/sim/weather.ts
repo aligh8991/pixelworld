@@ -25,6 +25,9 @@ export interface Cloud {
 
 export const MAX_CLOUDS = 14;
 export const CLOUD_LIFE = 900;
+// how fast a new cloud drifts, in tiles for each tick (it was 0.01 and 0.003 before, which was too slow to see)
+export const CLOUD_SPEED_X = 0.025;
+export const CLOUD_SPEED_Y = 0.008;
 
 const byWorld = new WeakMap<World, Cloud[]>();
 let nextId = 1;
@@ -60,7 +63,7 @@ export function summonWeather(w: World, kind: number, x: number, y: number, radi
     }
   }
   if (list.length >= MAX_CLOUDS) list.shift();
-  list.push({ id: nextId++, kind, x, y, r, vx: 0.01, vy: 0.003, age: 0, life: CLOUD_LIFE });
+  list.push({ id: nextId++, kind, x, y, r, vx: CLOUD_SPEED_X, vy: CLOUD_SPEED_Y, age: 0, life: CLOUD_LIFE });
 }
 
 export function clearWeather(w: World, x: number, y: number, radius: number): void {
@@ -105,6 +108,7 @@ function sample(w: World, c: Cloud, k: number, idx: number): void {
       if (w.rng.chance(0.06 * k)) {
         w.type[idx] = T.MOUNTAIN;
         w.res[idx] = R.ROCK;
+        w.bvar[idx] = 0;
         touch(w, idx);
       }
     } else if (w.bld[idx] === B.NONE && w.res[idx] === R.NONE && w.reserved[idx] === 0) {
@@ -127,6 +131,7 @@ function sample(w: World, c: Cloud, k: number, idx: number): void {
     if (c.kind === SNOW && w.rng.chance(0.05 * k)) {
       w.type[idx] = T.MOUNTAIN;
       w.res[idx] = R.ROCK;
+      w.bvar[idx] = 0;
       touch(w, idx);
     }
     return;
@@ -134,6 +139,8 @@ function sample(w: World, c: Cloud, k: number, idx: number): void {
   if (w.bld[idx] !== B.NONE) return;
   const next = (c.kind === SNOW ? COLD : WARM)[t];
   if (next !== undefined && w.rng.chance(0.04 * k)) {
+    // snow and the ground under it keep the same height: the mark of mountain snow goes with the snow
+    if (t === T.SNOW) w.bvar[idx] = 0;
     w.type[idx] = next;
     // a desert has no trees or fields
     if (next === T.DESERT && w.reserved[idx] === 0) w.res[idx] = R.NONE;
