@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { T } from '../shared/constants';
 import { CATS, CAT_LABEL, BRUSH_DOT, BRUSH_NAME } from './tools';
 import type { Cat, Tool } from './tools';
@@ -10,6 +10,7 @@ import { themeVars } from './theme';
 
 // The bottom dock, in the manner of WorldBox and without words, in the colours of the theme. A row of icon tabs along the bottom (the picked one is lifted and lit),
 // a row of icon tools above it that scrolls sideways, and at the right end of the tabs the two pages: the realms and the wars.
+// Tapping the open tab again folds the tool row away (and tapping any tab opens it again); tapping the picked tool again deselects it, and then a tap on the map just inspects.
 // A tool's name is in its aria-label and its title, so a screen reader and a long press still tell it.
 // Sizes are on the 8-pixel grid: 48-pixel buttons with 8 pixels around them, so the tool row is 68 pixels high and the tab row 64 (plus the safe area of the phone).
 // The classes start with dk-, so they never meet the classes of the windows.
@@ -25,6 +26,7 @@ const CSS = `
 .dk-tab{position:relative;flex:1;max-width:56px;height:48px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--wb-wood-light);border:2px solid var(--wb-wood-dark);box-shadow:inset 0 -4px 0 rgba(0,0,0,.25);cursor:pointer;color:#fff}
 .dk-tab img{width:32px;height:32px;image-rendering:pixelated;display:block}
 .dk-tab.on{transform:translateY(-8px);background:var(--wb-accent);border-color:var(--wb-gold)}
+.dk-tab.shut.on{background:var(--wb-wood);border-color:var(--wb-gold)}
 .dk-sep{flex:none;width:4px;align-self:stretch;background:var(--wb-wood)}
 .dk-dot{position:absolute;top:2px;right:2px;width:8px;height:8px;background:var(--wb-danger);border:2px solid var(--wb-wood-dark)}
 `;
@@ -42,6 +44,8 @@ interface DockProps {
 }
 
 export function Dock(p: DockProps) {
+  // whether the row of tools is unfolded
+  const [open, setOpen] = useState(true);
   // one picture for each tab, made once
   const tabIcon = useMemo<Record<Cat, string>>(() => ({
     god: handIcon(),
@@ -52,27 +56,40 @@ export function Dock(p: DockProps) {
     influence: magnetIcon(),
   }), []);
   const list = p.tools[p.cat];
-  // the brush size button belongs to every brush tab and to the magnet (its reach)
-  const sized = (p.cat !== 'god' && p.cat !== 'influence') || (p.cat === 'influence' && p.toolId === 'magnet');
+  // the brush size button belongs to every brush tab and to the magnet (its reach), and only while a tool is picked
+  const sized = p.toolId !== '' && ((p.cat !== 'god' && p.cat !== 'influence') || (p.cat === 'influence' && p.toolId === 'magnet'));
   const sizeName = BRUSH_NAME[p.size];
+  // the open tab folds the tools away; another tab opens its tools and picks the first of them
+  const tapTab = (c: Cat) => {
+    if (c === p.cat) {
+      setOpen(!open);
+      return;
+    }
+    setOpen(true);
+    p.onPick(c, p.tools[c][0].id);
+  };
+  // the picked tool, tapped again, is deselected (the empty name is nothing picked)
+  const tapTool = (id: string) => p.onPick(p.cat, p.toolId === id ? '' : id);
   return (
     <div className="dk-dock" style={themeVars()}>
       <style>{CSS}</style>
-      <div className="dk-tools">
-        {sized && (
-          <button className="dk-tile" aria-label={'Brush size: ' + sizeName} title={'Brush size: ' + sizeName} onClick={p.onSize}>
-            <i style={{ display: 'block', width: BRUSH_DOT[p.size], height: BRUSH_DOT[p.size], background: '#fff', border: '2px solid #3a2414', borderRadius: '50%', boxSizing: 'border-box', maxWidth: 32, maxHeight: 32 }} />
-          </button>
-        )}
-        {list.map((t) => (
-          <button key={t.id} className={'dk-tile' + (p.toolId === t.id ? ' on' : '')} aria-label={t.label} title={t.label} onClick={() => p.onPick(p.cat, t.id)}>
-            <img src={t.icon} alt="" />
-          </button>
-        ))}
-      </div>
+      {open && (
+        <div className="dk-tools">
+          {sized && (
+            <button className="dk-tile" aria-label={'Brush size: ' + sizeName} title={'Brush size: ' + sizeName} onClick={p.onSize}>
+              <i style={{ display: 'block', width: BRUSH_DOT[p.size], height: BRUSH_DOT[p.size], background: '#fff', border: '2px solid #3a2414', borderRadius: '50%', boxSizing: 'border-box', maxWidth: 32, maxHeight: 32 }} />
+            </button>
+          )}
+          {list.map((t) => (
+            <button key={t.id} className={'dk-tile' + (p.toolId === t.id ? ' on' : '')} aria-label={t.label} title={t.label} aria-pressed={p.toolId === t.id} onClick={() => tapTool(t.id)}>
+              <img src={t.icon} alt="" />
+            </button>
+          ))}
+        </div>
+      )}
       <div className="dk-bar">
         {CATS.map((c) => (
-          <button key={c} className={'dk-tab' + (p.cat === c ? ' on' : '')} aria-label={CAT_LABEL[c]} title={CAT_LABEL[c]} onClick={() => p.onPick(c, p.tools[c][0].id)}>
+          <button key={c} className={'dk-tab' + (p.cat === c ? ' on' : '') + (p.cat === c && !open ? ' shut' : '')} aria-label={CAT_LABEL[c]} title={CAT_LABEL[c]} aria-expanded={p.cat === c ? open : undefined} onClick={() => tapTab(c)}>
             <img src={tabIcon[c]} alt="" />
           </button>
         ))}

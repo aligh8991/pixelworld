@@ -80,8 +80,9 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
 
   const post = useCallback((m: Parameters<SimClient['post']>[0]) => sim.current?.post(m), []);
 
+  // with no tool picked (an empty name) the hand of the first tab is used: the map is dragged, and a tap inspects
   useEffect(() => {
-    toolRef.current = Object.values(tools).flat().find((t) => t.id === toolId) as Tool;
+    toolRef.current = (Object.values(tools).flat().find((t) => t.id === toolId) as Tool | undefined) || tools.god[0];
     sizeRef.current = BRUSH_SIZES[size];
     const r = rend.current;
     if (r) {
