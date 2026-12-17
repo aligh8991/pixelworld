@@ -18,10 +18,10 @@ const SLANT = 5;
 const BOLT_FRAMES = 8;
 // how many ticks a meteor falls before it hits (see METEOR_FALL in sim/disaster.ts)
 const METEOR_FALL = 8;
-// a cloud is drawn with big chunky pixels, six map pixels for each pixel of its picture, like the clouds of WorldBox (a very big cloud has bigger pixels, see CLOUD_MAX_PIXELS)
-const CLOUD_PIXEL = 6;
-// how wide a cloud is, as a multiple of the radius of the weather it brings: very big, like the clouds of WorldBox
-const CLOUD_WIDTH = 16.8;
+// a cloud is drawn with chunky pixels, two map pixels for each pixel of its picture (a very big cloud has bigger pixels, see CLOUD_MAX_PIXELS)
+const CLOUD_PIXEL = 2;
+// how wide a cloud is on screen, as a multiple of the radius of the weather it brings: big, like the clouds of WorldBox
+const CLOUD_WIDTH = 2.8;
 const CLOUD_MAX_PIXELS = 480;
 // A cloud has a fixed set of places where a drop can fall (slots), spread over the whole cloud, so the rain does not jump when you move the map. Only the slots that are on screen
 // and fully inside the cloud are drawn. This many slots for every tile of the cloud, and no more than this many for one cloud.
@@ -44,6 +44,11 @@ export function setFireData(fires: Int32Array, bolts: Float32Array, effects: Flo
 // the burning tiles of the latest frame (x, y pairs), for the smoke, ash and glow of fires (see fireFx.ts)
 export function getFireData(): Int32Array {
   return fireData;
+}
+
+// the meteors and earthquakes of the latest frame (six numbers each, see FromWorker in shared/protocol.ts), for the cracks in the ground (see quakeFx.ts)
+export function getEffectData(): Float32Array {
+  return effectData;
 }
 
 function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void): Texture {
@@ -82,6 +87,7 @@ interface CloudArt {
   tex: Texture;
   // 1 for every pixel of the picture that is cloud, so the rain can fall only inside the cloud itself
   mask: Uint8Array;
+  // the size of the picture in its own pixels (a sprite of it is scaled by the width on screen over this width)
   pw: number;
   ph: number;
   w: number;
@@ -89,7 +95,7 @@ interface CloudArt {
 }
 
 // One whole cloud as a single picture, like the clouds of WorldBox: a flat base under a top made of many round bumps of different sizes (big ones with small ones between and on them, so the top is full of curves)
-// joined into one body, with big chunky pixels and a smooth fill. The fill is white along the top and fades to a soft blue-grey towards the bottom, and every bump is shaded like a ball,
+// joined into one body, with chunky pixels and a smooth fill. The fill is white along the top and fades to a soft blue-grey towards the bottom, and every bump is shaded like a ball,
 // light on its upper left and darker on its lower right, so the inside has soft details and no outline.
 // The shape comes from the number of the cloud, so every cloud has its own shape and keeps it. The renderer tints it (darker for rain) and makes it see-through.
 function makeCloud(id: number, pw: number, ph: number): CloudArt {
@@ -165,7 +171,7 @@ function makeCloud(id: number, pw: number, ph: number): CloudArt {
     }
     ctx.putImageData(img, 0, 0);
   });
-  return { tex, mask, pw, ph, w: pw * CLOUD_PIXEL, h: ph * CLOUD_PIXEL };
+  return { tex, mask, pw, ph, w: pw, h: ph };
 }
 
 // is the spot (u and v from 0 to 1 across the picture) a pixel of the cloud?
@@ -188,25 +194,25 @@ function sunTexture(): Texture {
   });
 }
 
-// One frame of a flame, three of them swaying one way and the other: a red outline, an orange body and a yellow core, narrow at the tip.
+// One frame of a flame, three of them swaying one way and the other. The flame is round, a plump blob and not a triangle: a red body, an orange middle and a yellow core, each an ellipse,
+// a little narrower at the top and leaning with the sway.
 function flameTexture(frame: number): Texture {
   return canvasTexture(12, 16, (ctx) => {
     const lean = [-1, 0, 1][frame];
-    for (let y = 0; y < 16; y++) {
-      const t = y / 15;
-      const hw = Math.max(1, Math.round(0.5 + t * 5));
-      const sway = Math.round(lean * (1 - t) * 2);
-      ctx.fillStyle = '#d83a22';
-      ctx.fillRect(6 - hw + sway, y, hw * 2, 1);
-      if (y >= 4) {
-        const h2 = Math.max(1, hw - 1);
-        ctx.fillStyle = '#ff8c2a';
-        ctx.fillRect(6 - h2 + sway, y, h2 * 2, 1);
-      }
-      if (y >= 8) {
-        const h3 = Math.max(1, hw - 2);
-        ctx.fillStyle = '#ffe27a';
-        ctx.fillRect(6 - h3 + sway, y, h3 * 2, 1);
+    const layers = [
+      { color: '#d83a22', cy: 8.5, ry: 7.5, rx: 5.5 },
+      { color: '#ff8c2a', cy: 9.5, ry: 5.8, rx: 4 },
+      { color: '#ffe27a', cy: 10.5, ry: 3.8, rx: 2.4 },
+    ];
+    for (const l of layers) {
+      ctx.fillStyle = l.color;
+      for (let y = 0; y < 16; y++) {
+        const dy = (y + 0.5 - l.cy) / l.ry;
+        if (dy <= -1 || dy >= 1) continue;
+        const hw = Math.max(1, Math.round(l.rx * Math.sqrt(1 - dy * dy)));
+        // the top sways more than the bottom
+        const sway = Math.round(lean * (1 - y / 15) * 1.5);
+        ctx.fillRect(6 - hw + sway, y, hw * 2, 1);
       }
     }
   });
@@ -216,8 +222,8 @@ function flameTexture(frame: number): Texture {
 // Rain falls completely inside the cloud: the cloud has fixed slots for drops, and a slot is drawn only when it is on screen and its whole fall, from the spot down to where it splashes,
 // is on pixels that are really cloud. The rain is heavy (up to twice the drops of the quality preset), all of it on screen, and drawn in front of the cloud. Snow falls the same way as drifting flakes.
 // A heat wave has no cloud: a glowing patch of ground, a sun above it and shimmer rising from the ground.
-// Fire, lightning, meteors and earthquakes are drawn here too: flickering flames (the smoke, ash and light of fires are in fireFx.ts), a flash and a jagged bolt for every lightning strike,
-// a falling fireball with a shock ring and smoke, and cracking ground with dust and a shaking screen (the shaking can be switched off in the settings).
+// Fire, lightning, meteors and earthquakes are drawn here too: round flickering flames (the smoke, ash and light of fires are in fireFx.ts), a flash and a jagged bolt for every lightning strike,
+// a falling fireball with a shock ring and smoke, and dust and a shaking screen for an earthquake (the shaking can be switched off in the settings; the cracks in the ground are in quakeFx.ts).
 export class WeatherFx {
   private root: Container;
   private clouds = new Map<number, CloudArt>();
@@ -375,23 +381,7 @@ export class WeatherFx {
     }
   }
 
-  // One crack in the ground: a jagged line from the middle outwards, with a soft wide edge under a dark narrow core. seed makes each crack different but the same every frame.
-  private crack(g: Graphics, x0: number, y0: number, ang: number, len: number, segs: number, seed: number, width: number, fade: number): void {
-    const pts: number[] = [x0, y0];
-    for (let s = 1; s <= segs; s++) {
-      const t = s / segs;
-      const j = (((hash2(seed + s * 31, seed * 7 + s) >>> 0) & 15) - 7.5) * 0.7 * (0.4 + t);
-      pts.push(x0 + Math.cos(ang) * len * t + Math.cos(ang + 1.57) * j, y0 + Math.sin(ang) * len * t * 0.7 + Math.sin(ang + 1.57) * j * 0.7);
-    }
-    for (let p = 0; p < 2; p++) {
-      g.moveTo(pts[0], pts[1]);
-      for (let k = 2; k < pts.length; k += 2) g.lineTo(pts[k], pts[k + 1]);
-      if (p === 0) g.stroke({ width: width + 2, color: 0x5a4128, alpha: 0.35 * fade });
-      else g.stroke({ width, color: 0x140b06, alpha: 0.95 * fade });
-    }
-  }
-
-  // meteors fall as a fireball with a trail and burst into a flash, a shock ring and smoke; earthquakes split the ground with cracks that grow, branch and fade, raise dust, and shake the screen
+  // meteors fall as a fireball with a trail and burst into a flash, a shock ring and smoke; earthquakes raise dust and shake the screen (the cracks they leave in the ground are in quakeFx.ts)
   private updateEffects(now: number): void {
     const g = this.fxGfx;
     g.clear();
@@ -442,24 +432,6 @@ export class WeatherFx {
       } else {
         const q = a / life;
         const fade = 1 - Math.max(0, (q - 0.7) / 0.3);
-        const grow = Math.min(1, a / 12);
-        const sx = Math.floor(ex);
-        const sy = Math.floor(ey);
-        // a ring of cracks round the middle: each runs out jagged, and two short branches split off it
-        const cracks = 14;
-        for (let k = 0; k < cracks; k++) {
-          const hh = hash2(sx * 3 + k * 17, sy * 3 + k * 5) >>> 0;
-          const ang = (k * Math.PI * 2) / cracks + ((hh & 255) / 255 - 0.5) * 0.45;
-          const len = rp * (0.45 + 0.55 * (((hh >>> 8) & 255) / 255)) * grow;
-          this.crack(g, px, py, ang, len, 9, sx * 13 + k * 101 + sy, 3, fade);
-          for (let b = 0; b < 2; b++) {
-            const t = b === 0 ? 0.38 : 0.62;
-            const bx = px + Math.cos(ang) * len * t;
-            const by = py + Math.sin(ang) * len * t * 0.7;
-            const side = ((hh >>> (16 + b)) & 1) === 0 ? -1 : 1;
-            this.crack(g, bx, by, ang + side * (0.6 + 0.3 * b), len * 0.32, 4, sx * 17 + k * 53 + b * 7 + sy, 2, fade);
-          }
-        }
         for (let k = 0; k < 12; k++) {
           const hh = hash2(k * 13 + Math.floor(ex), k * 7 + Math.floor(ey)) >>> 0;
           const dx = ((hh & 255) / 255 - 0.5) * 2 * rp * 0.8;
@@ -530,7 +502,8 @@ export class WeatherFx {
 
       const snow = kind === KIND_SNOW;
       alive.add(id);
-      // one big cloud: its picture is made once and grows and shrinks smoothly with the cloud; rain clouds are darker, and more solid, the thicker they are
+      // one big cloud: its picture is made once and grows and shrinks smoothly with the cloud; rain clouds are darker, and more solid, the thicker they are.
+      // width is how wide the cloud is on screen, and a sprite of the picture is scaled by width over the width of the picture in its own pixels, so the sprite is exactly bodyW wide.
       const width = CLOUD_WIDTH * r * spread;
       const art = this.cloudArt(id, width);
       const scale = width / art.w;

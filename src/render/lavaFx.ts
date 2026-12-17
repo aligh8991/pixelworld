@@ -3,11 +3,12 @@ import { TILE, T } from '../shared/constants';
 import type { TileArrays } from '../shared/protocol';
 import type { GameRenderer } from './GameRenderer';
 import { FireFx } from './fireFx';
+import { QuakeFx } from './quakeFx';
 
 // Sparks that fly up from the lava: small glowing specks in yellow and orange that rise, curve over and fade out.
 // Twice a second it looks for the lava in view, and every frame a few sparks leave random spots of it (more where there is more lava, up to a cap).
 // Nothing here touches the simulation. It shows when you are zoomed in a little, and the number of sparks is capped.
-// The smoke, ash and light of fires (fireFx.ts) are made and removed together with it.
+// The smoke, ash and light of fires (fireFx.ts) and the cracks of earthquakes (quakeFx.ts) are made and removed together with it.
 const MAX_SPARKS = 140;
 const MIN_ZOOM = 0.7;
 const MAX_SPOTS = 500;
@@ -34,6 +35,7 @@ export class LavaFx {
   private host: GameRenderer;
   private tiles: TileArrays;
   private fire: FireFx;
+  private quake: QuakeFx;
   private tickFn = (): void => this.tick();
   private sparks: Spark[] = [];
   private spare: Sprite[] = [];
@@ -46,6 +48,7 @@ export class LavaFx {
     this.host = r;
     this.tiles = tiles;
     this.fire = new FireFx(r);
+    this.quake = new QuakeFx(r, tiles);
     r.addEffects(this.layer);
     r.onFrame(this.tickFn);
   }
@@ -54,6 +57,7 @@ export class LavaFx {
     if (this.dead) return;
     this.dead = true;
     this.fire.destroy();
+    this.quake.destroy();
     this.host.offFrame(this.tickFn);
     this.host.removeEffects(this.layer);
     this.layer.destroy({ children: true });
