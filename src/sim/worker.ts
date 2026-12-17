@@ -9,6 +9,7 @@ import { isSoldier, generalOf, makePeace, cancelPlot } from './war';
 import { buildWarView } from './warView';
 import { buildUnitView } from './unitView';
 import { frameGear, baseRole, gearBits } from './gear';
+import { engineFrame } from './siege';
 import { cloudsOf, intensity } from './weather';
 import { fireTiles, boltList } from './fire';
 import { effectsOf } from './disaster';
@@ -152,9 +153,10 @@ function sendFrame(w: World): void {
   const bolts = Float32Array.from(boltList(w));
   const effects = buildEffects(w);
   const fx = Float32Array.from(drainFx(w));
+  const engines = engineFrame(w);
   post(
-    { type: 'frame', tick: w.tick, year: yearOf(w), units: uf, patches, kmeta: km, clouds, fires, bolts, effects, fx, events, stats },
-    [uf.id.buffer, uf.x.buffer, uf.y.buffer, uf.kind.buffer, uf.kingdom.buffer, uf.bubble.buffer, uf.flags.buffer, uf.sex.buffer, uf.look.buffer, uf.stage.buffer, uf.role.buffer, uf.gear.buffer, patches.buffer, km.buffer, clouds.buffer, fires.buffer, bolts.buffer, effects.buffer, fx.buffer],
+    { type: 'frame', tick: w.tick, year: yearOf(w), units: uf, patches, kmeta: km, clouds, fires, bolts, effects, fx, engines, events, stats },
+    [uf.id.buffer, uf.x.buffer, uf.y.buffer, uf.kind.buffer, uf.kingdom.buffer, uf.bubble.buffer, uf.flags.buffer, uf.sex.buffer, uf.look.buffer, uf.stage.buffer, uf.role.buffer, uf.gear.buffer, patches.buffer, km.buffer, clouds.buffer, fires.buffer, bolts.buffer, effects.buffer, fx.buffer, engines.buffer],
   );
 }
 

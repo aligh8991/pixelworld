@@ -213,8 +213,9 @@ export type ToWorker =
 // fires: an x and a y tile per burning tile; bolts: x, y (tiles) and age (ticks) per lightning bolt
 // effects: six numbers per meteor or earthquake: kind (0 meteor, 1 quake), x, y (tiles), radius (tiles), age and life (ticks)
 // fx: five numbers per death, arrow or collapsing building to draw (see shared/fx.ts)
+// engines: nine numbers per siege engine (see sim/siege.ts); a frame without it (older code, tests) has none
 export type FromWorker =
   | { type: 'ready'; tiles: TileArrays; kmeta: Int8Array; seed: number; style: TerrainStyle }
-  | { type: 'frame'; tick: number; year: number; units: UnitFrame; patches: Int32Array; kmeta: Int8Array; clouds: Float32Array; fires: Int32Array; bolts: Float32Array; effects: Float32Array; fx: Float32Array; events: GameEvent[]; stats: Stats | null }
+  | { type: 'frame'; tick: number; year: number; units: UnitFrame; patches: Int32Array; kmeta: Int8Array; clouds: Float32Array; fires: Int32Array; bolts: Float32Array; effects: Float32Array; fx: Float32Array; engines?: Float32Array; events: GameEvent[]; stats: Stats | null }
   | { type: 'inspect'; req: number; info: InspectInfo | null }
   | { type: 'saved'; slot: string; data: SaveData; meta: SaveMeta };
