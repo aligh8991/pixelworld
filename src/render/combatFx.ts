@@ -5,12 +5,16 @@ import { ROLE } from '../shared/look';
 import type { Stats, UnitFrame } from '../shared/protocol';
 import type { GameRenderer } from './GameRenderer';
 import { SWORD, CLAW, FIST, SWING_MS, swingKindOf, swingPhase } from './swing';
+import { markDeath } from './deathMarks';
+import { windTuning } from './windTuning';
 
 // The life on top of the map, drawn in a layer of its own that moves and zooms with the map (it joins the map through GameRenderer.addEffects).
 // Nothing here touches the simulation: it only draws what the frames tell it.
 // - Fights: a swing for everyone who is fighting, different for swords (a crescent), claws (three scratches) and fists (a small burst), with an impact flash and sparks, blood or dust.
 //   The units swing their arms by the same clock (see swing.ts), so the flash lands as the arm comes down.
-// - Deaths: blood and dust for a violent death with a body that stays for a while, pale wisps for a quiet one.
+// - Deaths: blood and dust for a violent death with a body that stays for a while, pale wisps for a quiet one. The one who dies falls over first (see unitLayer.ts), which is told through deathMarks.ts.
+// - Births: a small puff of pale light where a new person or animal appears (not on the low quality setting).
+// - Crownings: a golden flash with a ring of sparks and rising glitter where a new ruler stands.
 // - Buildings: arrows from towers, flames and smoke where a raider strikes, dust, debris, smoke and embers where one collapses, and a ruin that smoulders for a while.
 // - Armies: a general wears a gold crown and stands in a ring of his kingdom's colour; soldiers on the march raise dust.
 // - Sieges: a bar over a village that is being taken fills in the attacker's colour.
@@ -27,6 +31,8 @@ const BODY_FADE = 2;
 const SMOULDER_MS = 6000;
 const MAX_SMOULDERS = 40;
 const MAX_EVENTS_PER_FRAME = 40;
+// at most this many births show a puff in one frame, so a big spawn does not flood the screen
+const MAX_BIRTHS_PER_FRAME = 12;
 const MIN_ZOOM = 0.5;
 const GENERAL_ZOOM = 0.6;
 const WORK_ZOOM = 1.0;
@@ -41,6 +47,8 @@ const FLAME = [0xff7a1a, 0xffb02e, 0xffe27a];
 const CHIPS = [0xc79a5a, 0x8a6a3a, 0xf0dcae];
 const ROCK_SPARKS = [0xffffff, 0xd8d8e0, 0xa0a0b0];
 const CROP_BITS = [0x8cc63f, 0xf2d35a, 0xb4e05a];
+const GOLD = [0xf2c230, 0xfff1a8, 0xffffff];
+const BIRTH = [0xf4f0d8, 0xfff1a8, 0xdff4d0];
 
 interface Particle {
   sprite: Sprite;
@@ -220,6 +228,8 @@ export class CombatFx {
   private workBubble = new Uint8Array(MAX_UNITS);
   private lastCycle = new Map<number, number>();
   private lastDust = new Map<number, number>();
+  // false until the first frame of the world has been seen, so the people who are there from the start do not all puff in at once
+  private started = false;
   private dead = false;
 
   constructor(r: GameRenderer) {
@@ -235,7 +245,7 @@ export class CombatFx {
     r.onFrame(this.tickFn);
   }
 
-  // what the simulation reported since the last frame: deaths, arrows, strikes and collapsing buildings
+  // what the simulation reported since the last frame: deaths, arrows, strikes, collapsing buildings and crownings
   addEvents(a: Float32Array): void {
     if (this.dead || !this.layer.visible) return;
     const n = Math.min(Math.floor(a.length / FX_STRIDE), MAX_EVENTS_PER_FRAME);
@@ -244,10 +254,14 @@ export class CombatFx {
       const kind = a[o];
       const x = a[o + 1] * TILE;
       const y = a[o + 2] * TILE;
-      if (kind === FX.DEATH) this.death(x, y, a[o + 3] | 0, a[o + 4] | 0);
-      else if (kind === FX.ARROW) this.arrow(x, y, a[o + 3] * TILE, a[o + 4] * TILE);
+      if (kind === FX.DEATH) {
+        // the unit layer makes the one who died fall over
+        markDeath(x, y);
+        this.death(x, y, a[o + 3] | 0, a[o + 4] | 0);
+      } else if (kind === FX.ARROW) this.arrow(x, y, a[o + 3] * TILE, a[o + 4] * TILE);
       else if (kind === FX.COLLAPSE) this.collapse(x, y);
       else if (kind === FX.STRIKE) this.strike(x, y);
+      else if (kind === FX.CROWN) this.crown(x, y);
     }
   }
 
@@ -272,7 +286,8 @@ export class CombatFx {
     this.marks = marks;
   }
 
-  // the units of the latest frame: who is fighting, who is a soldier or a general and who is hard at work; kmeta has the colour of every kingdom
+  // the units of the latest frame: who is fighting, who is a soldier or a general and who is hard at work; kmeta has the colour of every kingdom.
+  // A person or animal that was not there in the last frame (and this is not the first frame of the world) gets a birth puff.
   setUnits(f: UnitFrame, kmeta: Int8Array): void {
     if (this.dead) return;
     const now = performance.now();
@@ -285,6 +300,8 @@ export class CombatFx {
     this.soldiers.length = 0;
     this.generals.length = 0;
     this.workers.length = 0;
+    const puffs = this.started && this.layer.visible && windTuning.quality !== 'low';
+    let births = 0;
     for (let k = 0; k < f.n; k++) {
       const id = f.id[k];
       if (this.seen[id]) {
@@ -293,6 +310,10 @@ export class CombatFx {
       } else {
         this.prevX[id] = f.x[k];
         this.prevY[id] = f.y[k];
+        if (puffs && f.kind[k] < 7 && births < MAX_BIRTHS_PER_FRAME) {
+          births++;
+          this.birth(f.x[k] * TILE, f.y[k] * TILE);
+        }
       }
       this.curX[id] = f.x[k];
       this.curY[id] = f.y[k];
@@ -319,6 +340,7 @@ export class CombatFx {
       }
     }
     this.seen = seenNow;
+    this.started = true;
   }
 
   destroy(): void {
@@ -359,6 +381,27 @@ export class CombatFx {
 
   private flash(x: number, y: number): void {
     this.emit(x, y, 0, 0, 0.12, 3, 0xffffff, 0, 6, 0.9, false);
+  }
+
+  // a new person or animal: a soft puff of pale light with a few sparkles rising from it
+  private birth(x: number, y: number): void {
+    this.emit(x, y - 4, 0, 0, 0.45, 4, 0xf4f0d8, 0, 9, 0.55, false);
+    for (let i = 0; i < 5; i++) this.emit(x + rnd(-4, 4), y - 3, rnd(-8, 8), rnd(-22, -8), rnd(0.4, 0.8), 1.5, pickOf(BIRTH), 0, 0, 1, false);
+  }
+
+  // a new ruler is crowned: a bright flash, a ring of gold sparks that spreads out, and glitter that rises and fades (half as much on the low quality setting)
+  private crown(x: number, y: number): void {
+    const low = windTuning.quality === 'low';
+    const cy = y - 8;
+    this.emit(x, cy, 0, 0, 0.4, 4, 0xfff1a8, 0, 22, 0.8, false);
+    this.flash(x, cy);
+    const ring = low ? 8 : 16;
+    for (let i = 0; i < ring; i++) {
+      const a = (i / ring) * Math.PI * 2;
+      this.emit(x, cy, Math.cos(a) * 42, Math.sin(a) * 30, 0.7, 2, pickOf(GOLD), 0, 0, 1, false);
+    }
+    const glitter = low ? 4 : 9;
+    for (let i = 0; i < glitter; i++) this.emit(x + rnd(-6, 6), cy + rnd(-2, 4), rnd(-8, 8), rnd(-42, -18), rnd(0.8, 1.4), 1.5, pickOf(GOLD), 0, 0, 1, false);
   }
 
   private death(x: number, y: number, color: number, flags: number): void {
