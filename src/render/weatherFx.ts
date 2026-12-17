@@ -17,6 +17,12 @@ const SLANT = 5;
 const BOLT_FRAMES = 8;
 // how many ticks a meteor falls before it hits (see METEOR_FALL in sim/disaster.ts)
 const METEOR_FALL = 8;
+// the clouds are drawn with big chunky pixels, two map pixels for each pixel of the picture, like the clouds of WorldBox
+const CLOUD_PIXEL = 2;
+// how see-through the clouds are, so the land and the sea show a little through them
+const CLOUD_SEE = 0.82;
+// how many raindrops fall for every tile of a cloud, as a share of the old number: a gentle rain
+const RAIN_SHARE = 0.55;
 
 // the burning tiles (x, y pairs), lightning bolts (x, y, age triples) and meteors and earthquakes (six numbers each) of the latest frame
 let fireData = new Int32Array(0);
@@ -69,15 +75,18 @@ function mix(a: number, b: number, t: number): number {
   return (Math.round(x[0] + (y[0] - x[0]) * k) << 16) | (Math.round(x[1] + (y[1] - x[1]) * k) << 8) | Math.round(x[2] + (y[2] - x[2]) * k);
 }
 
-// One puff of cloud drawn pixel by pixel: a few round bumps on top of a flat base, lit from the top left, with a darker underside.
+// One puff of cloud, in the style of WorldBox: a few big round bumps on a flat base, drawn with big pixels (the picture is half the size and is drawn twice as big),
+// with no outline, in four flat shades from white on top to a soft blue-grey underneath. The sprites are tinted and made see-through by the renderer.
 function puffTexture(w: number, h: number, seed: number): Texture {
-  const base = h - 3;
+  const pw = Math.max(8, Math.round(w / CLOUD_PIXEL));
+  const ph = Math.max(6, Math.round(h / CLOUD_PIXEL));
+  const base = ph - 2;
   const bumps: number[][] = [];
-  const n = w >= 92 ? 7 : w >= 52 ? 5 : w >= 36 ? 4 : 3;
+  const n = pw >= 46 ? 7 : pw >= 26 ? 5 : pw >= 18 ? 4 : 3;
   for (let i = 0; i < n; i++) {
-    const r = h * (0.32 + 0.2 * (((seed * 7 + i * 13) % 5) / 4));
-    const cx = w * (0.2 + (0.6 * i) / (n - 1));
-    bumps.push([cx, base - r * 0.85, r]);
+    const r = ph * (0.34 + 0.22 * (((seed * 7 + i * 13) % 5) / 4));
+    const cx = pw * (0.18 + (0.64 * i) / (n - 1));
+    bumps.push([cx, base - r * 0.8, r]);
   }
   const inside = (x: number, y: number): number => {
     if (y > base) return -1;
@@ -92,23 +101,21 @@ function puffTexture(w: number, h: number, seed: number): Texture {
     }
     if (best >= 0) return best;
     // a wide low ellipse fills in the body between the bumps
-    const ex = (x - w / 2) / (w * 0.46);
-    const ey = (y - (base - h * 0.14)) / (h * 0.2);
+    const ex = (x - pw / 2) / (pw * 0.48);
+    const ey = (y - (base - ph * 0.16)) / (ph * 0.22);
     return ex * ex + ey * ey <= 1 ? 0 : -1;
   };
-  return canvasTexture(w, h, (ctx) => {
-    const img = ctx.createImageData(w, h);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
+  return canvasTexture(pw, ph, (ctx) => {
+    const img = ctx.createImageData(pw, ph);
+    for (let y = 0; y < ph; y++) {
+      for (let x = 0; x < pw; x++) {
         const o = inside(x, y);
         if (o < 0) continue;
         const b = bumps[o];
-        const s = ((b[1] - y) + (b[0] - x) * 0.5) / b[2];
-        let c = s > 0.35 ? 0xf6f8fd : s > -0.1 ? 0xdde3f1 : s > -0.55 ? 0xbcc5da : 0x9aa6c2;
-        if (y > base - 3) c = 0x8794b2;
-        const edge = inside(x - 1, y) < 0 || inside(x + 1, y) < 0 || inside(x, y - 1) < 0 || inside(x, y + 1) < 0;
-        if (edge) c = s > 0.35 && inside(x, y - 1) < 0 ? 0xd2daec : mix(c, 0x6a7694, 0.55);
-        const i = (y * w + x) * 4;
+        const s = (b[1] - y + (b[0] - x) * 0.4) / b[2];
+        let c = s > 0.3 ? 0xffffff : s > -0.2 ? 0xeef2fa : s > -0.6 ? 0xd2daec : 0xb4c0da;
+        if (y > base - 1) c = 0xa6b3d0;
+        const i = (y * pw + x) * 4;
         img.data[i] = (c >> 16) & 255;
         img.data[i + 1] = (c >> 8) & 255;
         img.data[i + 2] = c & 255;
@@ -157,8 +164,8 @@ function flameTexture(frame: number): Texture {
   });
 }
 
-// Weather made of several separate small clouds with sky between them, each a pixel-art puff with smaller puffs at its sides and a soft shadow under it.
-// Rain falls from each cloud as slanted drops that splash where they land, snow as drifting flakes.
+// Weather made of soft, see-through clouds in the style of WorldBox: big chunky-pixel puffs that crowd together into one mass with flat shading and no outline,
+// and the shadow of every puff on the ground, in the same shape. Rain clouds are a darker blue-grey. Rain falls gently from each cloud as slanted drops that splash where they land, snow as drifting flakes.
 // A heat wave has no cloud: a glowing patch of ground, a sun above it and shimmer rising from the ground.
 // Fire, lightning, meteors and earthquakes are drawn here too: swaying flames with a warm glow, a flash and a jagged bolt for every lightning strike,
 // a falling fireball with a shock ring and smoke, and cracks and dust with a shaking screen.
@@ -166,7 +173,6 @@ export class WeatherFx {
   private root: Container;
   private puffTex: Texture[];
   private flameTex: Texture[];
-  private shadowTex: Texture;
   private glowTex: Texture;
   private emberTex: Texture;
   private sunTex: Texture;
@@ -198,17 +204,6 @@ export class WeatherFx {
     this.root = layer;
     this.puffTex = PUFFS.map((p) => puffTexture(p[0], p[1], p[2]));
     this.flameTex = [0, 1, 2].map((f) => flameTexture(f));
-    this.shadowTex = canvasTexture(64, 32, (ctx) => {
-      const g = ctx.createRadialGradient(32, 16, 0, 32, 16, 32);
-      g.addColorStop(0, 'rgba(20,28,50,0.9)');
-      g.addColorStop(0.55, 'rgba(20,28,50,0.5)');
-      g.addColorStop(1, 'rgba(20,28,50,0)');
-      ctx.fillStyle = g;
-      ctx.save();
-      ctx.scale(1, 0.5);
-      ctx.fillRect(0, 0, 64, 64);
-      ctx.restore();
-    });
     this.glowTex = canvasTexture(64, 32, (ctx) => {
       const g = ctx.createRadialGradient(32, 16, 0, 32, 16, 32);
       g.addColorStop(0, 'rgba(255,190,80,0.8)');
@@ -426,8 +421,8 @@ export class WeatherFx {
       if (thick <= 0) continue;
       // a young or fading cloud covers less ground and is lighter
       const spread = 0.55 + 0.45 * Math.min(1, thick * 1.4);
-      const alpha = 0.5 + 0.5 * Math.min(1, thick * 1.2);
-      const want = Math.floor((r / TILE) * (r / TILE) * 1.2 * thick);
+      const alpha = (0.5 + 0.5 * Math.min(1, thick * 1.2)) * CLOUD_SEE;
+      const want = Math.floor((r / TILE) * (r / TILE) * 1.2 * RAIN_SHARE * thick);
       const dc = Math.min(perCloud, want);
 
       if (kind === KIND_HEAT) {
@@ -456,10 +451,11 @@ export class WeatherFx {
       }
 
       const snow = kind === KIND_SNOW;
-      const frontTint = snow ? mix(0xffffff, 0xe3e9f6, thick * 0.6) : mix(0xffffff, 0xc4cce0, thick * 0.7);
-      const backTint = snow ? mix(0xeaf0fb, 0xb4c0da, thick) : mix(0xdde3f0, 0x8995b2, thick);
+      // snow clouds are pale; rain clouds are a darker blue-grey the thicker they are
+      const frontTint = snow ? mix(0xffffff, 0xe3e9f6, thick * 0.6) : mix(0xffffff, 0x9aa8c2, thick * 0.75);
+      const backTint = snow ? mix(0xeaf0fb, 0xb4c0da, thick) : mix(0xdde3f0, 0x667594, thick);
 
-      // The weather is a grid of separate small clouds, each in its own cell, jittered inside it, with a few cells left empty.
+      // The cloud is a mass of big puffs that crowd together, each in its own cell and jittered inside it, with a few cells left empty.
       const mi = pickPuff(Math.max(52, Math.min(124, r * 0.28)));
       const mw = PUFFS[mi][0];
       const mh = PUFFS[mi][1];
@@ -467,8 +463,8 @@ export class WeatherFx {
       const backTex = this.puffTex[Math.max(0, mi - 1)];
       const areaW = 1.6 * r * spread;
       const areaH = 0.7 * r * spread;
-      const cols = Math.max(1, Math.floor(areaW / (mw * 1.7)));
-      const rows = Math.max(1, Math.floor(areaH / (mh * 1.5)));
+      const cols = Math.max(1, Math.floor(areaW / (mw * 1.1)));
+      const rows = Math.max(1, Math.floor(areaH / (mh * 1.1)));
       const cellW = areaW / cols;
       const cellH = areaH / rows;
       const gxs: number[] = [];
@@ -477,8 +473,8 @@ export class WeatherFx {
         for (let ii = 0; ii < cols; ii++) {
           const h = hash2(id * 41 + ii * 7, jj * 13 + id) >>> 0;
           if (gxs.length > 0 && cols * rows > 2 && h % 100 < 14) continue;
-          gxs.push(cx - areaW / 2 + (ii + 0.5) * cellW + (((h >>> 8) & 255) / 255 - 0.5) * cellW * 0.3);
-          gys.push(cy - areaH / 2 + (jj + 0.5) * cellH + (((h >>> 16) & 255) / 255 - 0.5) * cellH * 0.3);
+          gxs.push(cx - areaW / 2 + (ii + 0.5) * cellW + (((h >>> 8) & 255) / 255 - 0.5) * cellW * 0.5);
+          gys.push(cy - areaH / 2 + (jj + 0.5) * cellH + (((h >>> 16) & 255) / 255 - 0.5) * cellH * 0.5);
         }
       }
       const m = gxs.length;
@@ -488,21 +484,24 @@ export class WeatherFx {
         const baseY = gy - CLOUD_HEIGHT;
         const bob = Math.round(Math.sin(now / 1200 + id * 2 + q * 1.9));
 
-        const shadow = this.take(this.shadows, this.shadowLayer, ss++, 0.5);
-        shadow.texture = this.shadowTex;
-        shadow.position.set(gx + 4, gy + 6);
-        shadow.scale.set((mw * 1.6) / 64, (mw * 0.8) / 32);
-        shadow.alpha = 0.3 * thick;
+        // the shadow on the ground is the shape of the puff itself, squashed, dark blue and see-through
+        const shadow = this.take(this.shadows, this.shadowLayer, ss++, 1);
+        shadow.texture = this.puffTex[mi];
+        shadow.scale.set(CLOUD_PIXEL, CLOUD_PIXEL * 0.5);
+        shadow.position.set(gx + 6, gy + 8);
+        shadow.tint = 0x18284e;
+        shadow.alpha = 0.22 * thick;
 
         const back = this.take(this.backs, this.backLayer, bs++, 1);
         back.texture = backTex;
+        back.scale.set(CLOUD_PIXEL);
         back.position.set(gx - mw * 0.12, baseY - mh * 0.35 + bob);
         back.tint = backTint;
         back.alpha = alpha;
 
         const main = this.take(this.fronts, this.frontLayer, fs++, 1);
         main.texture = this.puffTex[mi];
-        main.scale.set(1);
+        main.scale.set(CLOUD_PIXEL);
         main.position.set(gx, baseY + bob);
         main.tint = frontTint;
         main.alpha = alpha;
@@ -510,14 +509,14 @@ export class WeatherFx {
         for (let side = 0; side < 2; side++) {
           const flank = this.take(this.fronts, this.frontLayer, fs++, 1);
           flank.texture = sideTex;
-          flank.scale.set(1);
+          flank.scale.set(CLOUD_PIXEL);
           flank.position.set(gx + (side === 0 ? -1 : 1) * mw * 0.38, baseY + 3 + side + bob);
           flank.tint = frontTint;
           flank.alpha = alpha;
         }
       }
 
-      // the rain and snow fall under the small clouds, not in the gaps between them
+      // the rain and snow fall under the clouds, not in the gaps between them
       for (let j = 0; j < dc; j++) {
         const h = hash2(id * 29 + j, j * 5 + 11) >>> 0;
         const q = j % m;
@@ -540,14 +539,14 @@ export class WeatherFx {
           d.texture = this.dropTex;
           d.scale.set(1);
           d.position.set(gx + SLANT * (1 - fall), gy - FALL * (1 - fall));
-          d.alpha = (0.4 + 0.45 * thick) * Math.min(1, fall * 4);
+          d.alpha = (0.35 + 0.4 * thick) * Math.min(1, fall * 4);
         } else if (j % 2 === 0) {
           const age = (phase - LAND) / (1 - LAND);
           const sp = this.take(this.splashes, this.splashLayer, ps++, 0.5);
           sp.texture = this.splashTex;
           sp.position.set(gx, gy);
           sp.scale.set(0.6 + age * 0.6);
-          sp.alpha = (1 - age) * 0.6 * thick;
+          sp.alpha = (1 - age) * 0.5 * thick;
         }
       }
     }
