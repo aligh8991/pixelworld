@@ -5,8 +5,9 @@ import { themeVars } from './theme';
 // Every information window is built from this one frame, so they all look and measure the same.
 // A centered pop-up on an 8-pixel grid (spaces of 4, 8, 16 and 24, boxes and buttons of 48 and 64): a 48-pixel title bar with the name and the close button,
 // a row of equal tabs under it, and a body with 16 pixels of padding and 16 pixels between its groups. The colours come from theme.ts.
+// It sits between the top bar (72 pixels) and the dock (140 pixels), each with the safe area of the phone added, and 8 pixels of air on each side.
 const CSS = `
-.wb-win{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:16px 16px calc(128px + env(safe-area-inset-bottom,0px));pointer-events:none;font-family:'Courier New',monospace}
+.wb-win{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:calc(80px + env(safe-area-inset-top,0px)) 16px calc(148px + env(safe-area-inset-bottom,0px));pointer-events:none;font-family:'Courier New',monospace}
 .wb-card{pointer-events:auto;width:100%;max-width:416px;max-height:100%;display:flex;flex-direction:column;background:var(--wb-paper);border:4px solid var(--wb-wood-dark);box-shadow:0 0 0 4px var(--wb-wood),0 8px 0 4px rgba(0,0,0,.35);color:var(--wb-ink)}
 .wb-head{flex:none;height:48px;display:flex;align-items:center;gap:8px;padding:0 4px 0 16px;background:var(--wb-wood);border-bottom:4px solid var(--wb-wood-dark);color:var(--wb-title);font-weight:bold;font-size:18px}
 .wb-head span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
