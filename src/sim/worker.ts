@@ -7,6 +7,7 @@ import { TICK_MS, ST, JOB } from '../shared/constants';
 import { stageOf, roleOf, ROLE } from '../shared/look';
 import { isSoldier, generalOf, makePeace, cancelPlot } from './war';
 import { buildWarView } from './warView';
+import { buildUnitView } from './unitView';
 import { shopRole } from './units';
 import { cloudsOf, intensity } from './weather';
 import { fireTiles, boltList } from './fire';
@@ -205,7 +206,10 @@ ctx.onmessage = (e: MessageEvent) => {
   } else if (world && m.type === 'laws') {
     setLaws(world, m.laws);
   } else if (world && m.type === 'inspect') {
-    post({ type: 'inspect', req: m.req, info: inspectAt(world, m.x, m.y) }, []);
+    const info = inspectAt(world, m.x, m.y);
+    // a person or an animal also comes with the numbers and the look for the creature window
+    if (info && info.unit >= 0) info.view = buildUnitView(world, info.unit);
+    post({ type: 'inspect', req: m.req, info }, []);
   } else if (world && m.type === 'save') {
     const data = serializeWorld(world);
     const st = buildStats(world);

@@ -86,7 +86,30 @@ export interface UnitFrame {
   role: Uint8Array;
 }
 
-// unit is the id of the person or animal that was inspected, or -1 when it was a building or a tile
+// What the creature window shows about a person or an animal: how to draw the portrait (kind, sex, stage, role, look and the kingdom colour, 8 for none),
+// and the numbers: age and lifespan in years, health, hunger in per cent, damage per second, armour in per cent and speed in tiles per second.
+export interface UnitView {
+  kind: number;
+  sex: number;
+  stage: number;
+  role: number;
+  look: number;
+  color: number;
+  age: number;
+  maxAge: number;
+  hp: number;
+  maxHp: number;
+  hunger: number;
+  damage: number;
+  armor: number;
+  speed: number;
+  soldier: boolean;
+  general: boolean;
+  king: boolean;
+  fighting: boolean;
+}
+
+// unit is the id of the person or animal that was inspected, or -1 when it was a building or a tile; view is there only for a person or an animal
 export interface InspectInfo {
   title: string;
   lines: string[];
@@ -94,6 +117,7 @@ export interface InspectInfo {
   y: number;
   kingdom: number;
   unit: number;
+  view?: UnitView;
 }
 
 // extras (save version 2 and later) holds what the world remembers besides its land, units and kingdoms: relations, wars, rulers, families, knowledge and more (see sim/extras.ts)
