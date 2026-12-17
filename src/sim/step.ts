@@ -5,6 +5,7 @@ import { foundingScan, updateKingdoms } from './kingdom';
 import { updatePorts, updateBoat } from './ports';
 import { updateIndustry } from './industry';
 import { updateWar, isSoldier, armySize } from './war';
+import { updateSiege } from './siege';
 import { wreck } from './rebuild';
 import { pushFx } from './fx';
 import { updateWeather, summonWeather, clearWeather, WEATHER_KIND } from './weather';
@@ -36,6 +37,8 @@ export function step(w: World): void {
     else updateUnit(w, i);
   }
   updateMagnet(w);
+  // the siege engines of the kingdoms at war roll and strike every tick
+  updateSiege(w);
   if (w.tick % 10 === 0) {
     updateKingdoms(w);
     updatePorts(w);
