@@ -17,8 +17,13 @@ const SLANT = 5;
 const BOLT_FRAMES = 8;
 // how many ticks a meteor falls before it hits (see METEOR_FALL in sim/disaster.ts)
 const METEOR_FALL = 8;
-// a cloud is drawn with big chunky pixels, four map pixels for each pixel of its picture, like the clouds of WorldBox
-const CLOUD_PIXEL = 4;
+// a cloud is drawn with big chunky pixels, six map pixels for each pixel of its picture, like the clouds of WorldBox
+const CLOUD_PIXEL = 6;
+// how wide a cloud is, as a multiple of the radius of the weather it brings: big, like the clouds of WorldBox
+const CLOUD_WIDTH = 4.2;
+// the rain falls only under the middle of the cloud: this share of its width, and this share of its height
+const RAIN_WIDE = 0.6;
+const RAIN_DEEP = 0.45;
 // how many raindrops fall for every tile of a cloud, as a share of the old number: a gentle rain
 const RAIN_SHARE = 0.55;
 
@@ -152,8 +157,8 @@ interface CloudArt {
   h: number;
 }
 
-// Weather made of one big smooth cloud, like the clouds of WorldBox, with the shadow of the cloud on the ground in the same shape. A rain cloud is a darker blue-grey the thicker it is.
-// Rain falls gently from the whole width of the cloud as slanted drops, and every drop splashes where it lands; snow falls as drifting flakes.
+// Weather made of one big smooth see-through cloud, like the clouds of WorldBox, with the shadow of the cloud on the ground in the same shape. A rain cloud is a darker blue-grey the thicker it is.
+// Rain falls gently from the middle of the cloud, only under its body, as slanted drops, and every drop splashes where it lands; snow falls as drifting flakes.
 // A heat wave has no cloud: a glowing patch of ground, a sun above it and shimmer rising from the ground.
 // Fire, lightning, meteors and earthquakes are drawn here too: swaying flames with a warm glow, a flash and a jagged bolt for every lightning strike,
 // a falling fireball with a shock ring and smoke, and cracks and dust with a shaking screen.
@@ -258,7 +263,7 @@ export class WeatherFx {
   private cloudArt(id: number, width: number): CloudArt {
     let art = this.clouds.get(id);
     if (!art) {
-      const pw = Math.max(24, Math.min(200, Math.round(width / CLOUD_PIXEL)));
+      const pw = Math.max(24, Math.min(260, Math.round(width / CLOUD_PIXEL)));
       const ph = Math.max(12, Math.round(pw * 0.42));
       art = { tex: cloudTexture(id, pw, ph), w: pw * CLOUD_PIXEL, h: ph * CLOUD_PIXEL };
       this.clouds.set(id, art);
@@ -449,10 +454,11 @@ export class WeatherFx {
       const snow = kind === KIND_SNOW;
       alive.add(id);
       // one big cloud: its picture is made once and grows and shrinks smoothly with the cloud; rain clouds are darker, and more solid, the thicker they are
-      const art = this.cloudArt(id, 1.7 * r * spread);
-      const scale = (1.7 * r * spread) / art.w;
+      const width = CLOUD_WIDTH * r * spread;
+      const art = this.cloudArt(id, width);
+      const scale = width / art.w;
       const tint = snow ? mix(0xffffff, 0xe3e9f6, thick * 0.6) : mix(0xffffff, 0x7a879f, Math.min(1, thick) * 0.95);
-      const alpha = snow ? 0.7 + 0.2 * Math.min(1, thick) : 0.78 + 0.2 * Math.min(1, thick);
+      const alpha = snow ? 0.45 + 0.1 * Math.min(1, thick) : 0.55 + 0.2 * Math.min(1, thick);
       const bob = Math.round(Math.sin(now / 1400 + id * 2));
       const bodyH = art.h * scale;
       const bodyW = art.w * scale;
@@ -463,7 +469,7 @@ export class WeatherFx {
       shadow.scale.set(scale, scale * 0.6);
       shadow.position.set(cx + 8, cy + 10);
       shadow.tint = 0x18284e;
-      shadow.alpha = 0.25 * Math.min(1, thick * 1.2);
+      shadow.alpha = 0.22 * Math.min(1, thick * 1.2);
 
       const body = this.take(this.fronts, this.frontLayer, fs++, 1);
       body.texture = art.tex;
@@ -472,11 +478,11 @@ export class WeatherFx {
       body.tint = tint;
       body.alpha = alpha;
 
-      // the rain and snow fall under the whole width of the cloud
+      // the rain and snow fall only under the middle of the cloud, inside its body
       for (let j = 0; j < dc; j++) {
         const h = hash2(id * 29 + j, j * 5 + 11) >>> 0;
-        const gx = cx + ((h & 255) / 255 - 0.5) * bodyW * 0.85;
-        const gy = cy + (((h >>> 8) & 255) / 255 - 0.4) * bodyH * 0.9 + 8;
+        const gx = cx + ((h & 255) / 255 - 0.5) * bodyW * RAIN_WIDE;
+        const gy = cy + (((h >>> 8) & 255) / 255 - 0.5) * bodyH * RAIN_DEEP + 8;
         if (snow) {
           // flakes fall slowly and sway from side to side
           const phase = (now / 2400 + ((h >>> 16) & 255) / 255) % 1;
