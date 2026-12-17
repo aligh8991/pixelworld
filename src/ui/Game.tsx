@@ -369,7 +369,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
 
       {localSettings.showFps && <FpsCounter fps={fps} />}
 
-      <Toasts toasts={toasts} onJump={jump} />
+      <Toasts toasts={toasts} kingdoms={stats ? stats.list : []} onJump={jump} />
 
       {info && <InspectPanel info={info} stats={stats} onClose={() => setInfo(null)} onEdit={(op) => edit(op)} onRename={rename} onJump={jump} />}
 
