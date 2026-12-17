@@ -12,10 +12,10 @@ import { SimClient } from './SimClient';
 import { putSave } from '../save/storage';
 import { resolutionCap, saveSettings } from '../save/settings';
 import type { Settings, TimeMode } from '../save/settings';
-import { menuIcon, pauseIcon, playIcon, sunIcon, moonIcon, autoIcon } from './icons';
 import { InspectPanel } from './InspectPanel';
 import { GameMenu } from './GameMenu';
 import { Dock } from './Dock';
+import { Hud } from './Hud';
 import { buildTools, BRUSH_SIZES } from './tools';
 import type { Cat, Tool } from './tools';
 import { loadLaws, saveLaws } from './lawList';
@@ -32,7 +32,7 @@ const TIME_NAME: Record<TimeMode, string> = { auto: 'Auto', day: 'Always day', n
 const UI_CSS = `
 .wb-win,.wb-win *{-webkit-font-smoothing:none;font-smooth:never;text-rendering:optimizeSpeed;font-family:'Courier New',monospace}
 .wb-win svg,.wb-win img{image-rendering:pixelated}
-.btn-tip{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 92px);transform:translateX(-50%);z-index:30;padding:4px 14px;background:#121410;border:3px solid #6b7064;box-shadow:0 0 0 2px #26281f;color:#7ff0e0;font:bold 14px 'Courier New',monospace;white-space:nowrap;pointer-events:none;animation:btntip 1.5s steps(8,end) forwards}
+.btn-tip{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 80px);transform:translateX(-50%);z-index:30;padding:4px 16px;background:#3a2414;border:4px solid #7a5434;color:#f0c75e;font:bold 14px 'Courier New',monospace;white-space:nowrap;pointer-events:none;animation:btntip 1.5s steps(8,end) forwards}
 @keyframes btntip{0%{opacity:0}10%{opacity:1}75%{opacity:1}100%{opacity:0}}
 `;
 
@@ -348,7 +348,6 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     window.clearTimeout(tipTimer.current);
     tipTimer.current = window.setTimeout(() => setTip(null), 1500);
   };
-  const timeIcon = localSettings.timeMode === 'day' ? sunIcon() : localSettings.timeMode === 'night' ? moonIcon() : autoIcon();
   // a red dot on the Wars button while a war is going on or being plotted
   const warring = !!(stats && ((stats.wars && stats.wars.length > 0) || (stats.plots && stats.plots.length > 0)));
 
@@ -358,27 +357,18 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
       <div ref={host} className="map-host" />
       <div ref={labelBox} style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 1 }} />
 
-      <div className="hud px-panel">
-        <button className="px-btn sq" aria-label="Menu" onClick={() => setMenu(menu ? null : 'main')}>
-          <img className="ico" src={menuIcon()} alt="" />
-        </button>
-        <div className="hud-info">
-          <div className="hud-year">
-            Year {year}
-            {period && <span className="period">{period}</span>}
-          </div>
-          <div className="hud-sub">{hudNote || (stats ? stats.persons + ' people, ' + stats.kingdoms + ' realms' : '...')}</div>
-        </div>
-        <button className={'px-btn sq' + (paused ? ' on' : '')} aria-label={paused ? 'Resume' : 'Pause'} onClick={togglePause}>
-          <img className="ico" src={paused ? playIcon() : pauseIcon()} alt="" />
-        </button>
-        <button className="px-btn sq" aria-label="Game speed" onClick={cycleSpeed}>
-          {RUN_SPEEDS[runIdx]}x
-        </button>
-        <button className="px-btn sq" aria-label="Time of day" onClick={cycleTime}>
-          <img className="ico" src={timeIcon} alt="" />
-        </button>
-      </div>
+      <Hud
+        year={year}
+        period={period}
+        sub={hudNote || (stats ? stats.persons + ' people, ' + stats.kingdoms + ' realms' : '...')}
+        paused={paused}
+        speed={RUN_SPEEDS[runIdx]}
+        timeMode={localSettings.timeMode}
+        onMenu={() => setMenu(menu ? null : 'main')}
+        onPause={togglePause}
+        onSpeed={cycleSpeed}
+        onTime={cycleTime}
+      />
 
       {tip && <div key={tip.n} className="btn-tip">{tip.text}</div>}
 
