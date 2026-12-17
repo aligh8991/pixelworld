@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
 import { TILE, KINGDOM_COLORS } from '../shared/constants';
 import type { TerrainStyle } from '../shared/constants';
 import type { Brush, EditOp, FromWorker, GameEvent, GenOptions, InspectInfo, Laws, SaveData, Stats } from '../shared/protocol';
@@ -26,6 +27,14 @@ const RUN_SPEEDS = [1, 2, 5, 10];
 const TOAST_KINDS = ['found', 'fall', 'starve', 'stage', 'predator', 'war', 'peace', 'rebel', 'alliance', 'info', 'discovery'];
 const TIME_NEXT: Record<TimeMode, TimeMode> = { auto: 'day', day: 'night', night: 'auto' };
 const TIME_NAME: Record<TimeMode, string> = { auto: 'Auto', day: 'Always day', night: 'Always night' };
+
+// Text and icons in the windows are drawn without smoothing, so the pixel art stays sharp. The label of a button that was just pressed fades out under the top bar.
+const UI_CSS = `
+.wb-win,.wb-win *{-webkit-font-smoothing:none;font-smooth:never;text-rendering:optimizeSpeed;font-family:'Courier New',monospace}
+.wb-win svg,.wb-win img{image-rendering:pixelated}
+.btn-tip{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 92px);transform:translateX(-50%);z-index:30;padding:4px 14px;background:#121410;border:3px solid #6b7064;box-shadow:0 0 0 2px #26281f;color:#7ff0e0;font:bold 14px 'Courier New',monospace;white-space:nowrap;pointer-events:none;animation:btntip 1.5s steps(8,end) forwards}
+@keyframes btntip{0%{opacity:0}10%{opacity:1}75%{opacity:1}100%{opacity:0}}
+`;
 
 interface Toast {
   id: number;
@@ -64,6 +73,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   const [ready, setReady] = useState(false);
   const [localSettings, setLocalSettings] = useState(settings);
   const [laws, setLaws] = useState<Laws>(loadLaws);
+  const [tip, setTip] = useState<{ text: string; n: number } | null>(null);
 
   const toolRef = useRef<Tool>(tools.god[0]);
   const sizeRef = useRef(1);
@@ -71,6 +81,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   lawsRef.current = laws;
   const toastId = useRef(1);
   const hudTimer = useRef(0);
+  const tipTimer = useRef(0);
 
   const post = useCallback((m: Parameters<SimClient['post']>[0]) => sim.current?.post(m), []);
 
@@ -304,12 +315,13 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     if (c === 'god') setInfo(null);
   };
   // The buttons of the information windows change the creature or the kingdom that was inspected, then the window is refreshed.
-  // A creature is asked for by its number, so the window never jumps to a neighbour (or to nothing but its own death) and keeps its tab.
+  // A creature is asked for by its number, a building by its tile alone (-2), so the window never jumps to a neighbour and keeps its tab.
   const edit = (op: EditOp, name?: string) => {
     if (!info) return;
     post({ type: 'edit', op, unit: info.unit, kingdom: info.kingdom, name });
     const at = info;
-    window.setTimeout(() => post({ type: 'inspect', x: at.x, y: at.y, req: 1, unit: at.unit }), 150);
+    const which = at.unit >= 0 ? at.unit : at.building !== undefined ? -2 : -1;
+    window.setTimeout(() => post({ type: 'inspect', x: at.x, y: at.y, req: 1, unit: which }), 150);
   };
   const rename = () => {
     if (!info) return;
@@ -326,12 +338,23 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     setNote('Saving...');
     post({ type: 'save', slot: 'auto' });
   };
+  // every button that is pressed shows its name for a moment, since the buttons have no words
+  const flashLabel = (e: ReactMouseEvent) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (!b) return;
+    const text = b.getAttribute('aria-label') || b.getAttribute('title');
+    if (!text) return;
+    setTip((t) => ({ text, n: (t ? t.n : 0) + 1 }));
+    window.clearTimeout(tipTimer.current);
+    tipTimer.current = window.setTimeout(() => setTip(null), 1500);
+  };
   const timeIcon = localSettings.timeMode === 'day' ? sunIcon() : localSettings.timeMode === 'night' ? moonIcon() : autoIcon();
   // a red dot on the Wars button while a war is going on or being plotted
   const warring = !!(stats && ((stats.wars && stats.wars.length > 0) || (stats.plots && stats.plots.length > 0)));
 
   return (
-    <div className="game">
+    <div className="game" onClickCapture={flashLabel}>
+      <style>{UI_CSS}</style>
       <div ref={host} className="map-host" />
       <div ref={labelBox} style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 1 }} />
 
@@ -356,6 +379,8 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
           <img className="ico" src={timeIcon} alt="" />
         </button>
       </div>
+
+      {tip && <div key={tip.n} className="btn-tip">{tip.text}</div>}
 
       {localSettings.showFps && (
         <div className="px-panel" style={{ position: 'absolute', right: 8, top: 'calc(env(safe-area-inset-top, 0px) + 80px)', padding: '2px 8px', fontSize: 11, zIndex: 6, pointerEvents: 'none' }}>

@@ -11,6 +11,7 @@ import { KingdomPanel, colorOfKingdom } from './KingdomPanel';
 
 // The creature window, in the manner of WorldBox: tabs on its left edge (overview, details, powers and, for someone who belongs to a kingdom, the kingdom),
 // and in the overview a portrait with the banner of its kingdom, a bar for health and one for hunger, and a grid of icon numbers.
+// As in WorldBox, the frame of the portrait is gold for a king and silver for a general.
 // The window keeps its tab when the creature is edited: it is refreshed by the creature's number and stays open on the tab it was on.
 interface Props {
   info: InspectInfo;
@@ -44,7 +45,10 @@ function portraitUrl(v: UnitView): string {
   return c.toDataURL();
 }
 
-const frame: CSSProperties = { width: 18 * SCALE + 12, height: 20 * SCALE + 12, padding: 6, boxSizing: 'border-box', background: 'linear-gradient(#5d8a4a, #3f6a38)', border: '3px solid #26281f', position: 'relative', flex: 'none' };
+function frameStyle(v: UnitView): CSSProperties {
+  const rim = v.king ? '#f2c230' : v.general ? '#c8d0dc' : '#26281f';
+  return { width: 18 * SCALE + 12, height: 20 * SCALE + 12, padding: 6, boxSizing: 'border-box', background: 'linear-gradient(#5d8a4a, #3f6a38)', border: '3px solid ' + rim, boxShadow: v.king || v.general ? '0 0 0 2px #26281f' : 'none', position: 'relative', flex: 'none' };
+}
 
 function hungerColor(h: number): string {
   return h > 75 ? '#d23a3a' : h > 50 ? '#e8a030' : '#8cc63f';
@@ -73,11 +77,11 @@ export function UnitWindow({ info, view, stats, onClose, onEdit, onRename, onJum
       {shown === 'overview' && (
         <>
           <div style={{ display: 'flex', gap: 8 }}>
-            <div style={frame}>
+            <div style={frameStyle(view)}>
               <img src={url} alt={KIND_NAMES[view.kind]} style={{ width: 18 * SCALE, height: 20 * SCALE, imageRendering: 'pixelated', display: 'block' }} />
               {info.kingdom >= 0 && (
                 <div style={{ position: 'absolute', top: -3, right: -3, background: '#26281f', padding: 3 }}>
-                  <PixelIcon name="banner" size={12} color={col} />
+                  <PixelIcon name="banner" size={14} color={col} />
                 </div>
               )}
             </div>
@@ -87,9 +91,9 @@ export function UnitWindow({ info, view, stats, onClose, onEdit, onRename, onJum
                 <span>{KIND_NAMES[view.kind]}</span>
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {view.king && <PixelIcon name="crown" size={20} />}
+                {view.king && <PixelIcon name="crown" size={18} />}
                 {view.general && <PixelIcon name="star" size={18} />}
-                {view.soldier && <PixelIcon name="shield" size={16} color={col} />}
+                {view.soldier && <PixelIcon name="shield" size={18} color={col} />}
                 {view.fighting && <PixelIcon name="swords" size={18} />}
               </div>
             </div>
