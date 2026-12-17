@@ -68,11 +68,11 @@ describe('ores', () => {
     }
   });
 
-  it('are named in the inspect window', () => {
+  // plain land opens no window, whatever lies on it: only creatures, buildings and ships do
+  it('do not make a patch of plain land inspectable', () => {
     const w = goldVillage();
-    const info = inspectAt(w, 58.5, 48.5);
-    expect(info).not.toBeNull();
-    expect((info as { lines: string[] }).lines).toContain('Gold ore');
+    expect(w.res[48 * w.size + 58]).toBe(R.GOLD);
+    expect(inspectAt(w, 58.5, 48.5)).toBeNull();
   });
 
   it('are dug by miners and count in a kingdom wealth', () => {
