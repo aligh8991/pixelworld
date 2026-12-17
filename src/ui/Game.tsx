@@ -12,10 +12,10 @@ import { putSave } from '../save/storage';
 import { resolutionCap, saveSettings } from '../save/settings';
 import type { Settings, TimeMode } from '../save/settings';
 import { menuIcon, pauseIcon, playIcon, sunIcon, moonIcon, autoIcon } from './icons';
-import { PixelIcon } from './pixelIcons';
 import { InspectPanel } from './InspectPanel';
 import { GameMenu } from './GameMenu';
-import { buildTools, CATS, CAT_LABEL, BRUSH_SIZES, BRUSH_DOT, BRUSH_NAME } from './tools';
+import { Dock } from './Dock';
+import { buildTools, BRUSH_SIZES } from './tools';
 import type { Cat, Tool } from './tools';
 import { loadLaws, saveLaws } from './lawList';
 
@@ -325,10 +325,9 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     setNote('Saving...');
     post({ type: 'save', slot: 'auto' });
   };
-  const list = tools[cat];
   const timeIcon = localSettings.timeMode === 'day' ? sunIcon() : localSettings.timeMode === 'night' ? moonIcon() : autoIcon();
   // a red dot on the Wars button while a war is going on or being plotted
-  const warring = stats && ((stats.wars && stats.wars.length > 0) || (stats.plots && stats.plots.length > 0));
+  const warring = !!(stats && ((stats.wars && stats.wars.length > 0) || (stats.plots && stats.plots.length > 0)));
 
   return (
     <div className="game">
@@ -393,42 +392,17 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
         />
       )}
 
-      <div className="dock px-panel">
-        <div className="tabs-row">
-          {CATS.map((c) => (
-            <button key={c} className={'px-btn' + (cat === c ? ' on' : '')} onClick={() => pick(c, tools[c][0].id)}>{CAT_LABEL[c]}</button>
-          ))}
-          <button className="px-btn" onClick={() => setMenu('kingdoms')}>Realms</button>
-          <button className="px-btn sq" aria-label="Wars" onClick={() => setMenu('wars')} style={{ position: 'relative' }}>
-            <PixelIcon name="swords" size={18} />
-            {warring && <span style={{ position: 'absolute', top: 2, right: 2, width: 6, height: 6, background: '#d23a3a', border: '1px solid #2a1f2d' }} />}
-          </button>
-        </div>
-        <div className="tools">
-          {cat !== 'god' && cat !== 'influence' && (
-            <button className="px-btn tool" aria-label={'Brush size: ' + BRUSH_NAME[size]} onClick={() => setSize((size + 1) % BRUSH_SIZES.length)}>
-              <span className="brush-dot">
-                <i style={{ width: BRUSH_DOT[size], height: BRUSH_DOT[size] }} />
-              </span>
-              <span>{BRUSH_NAME[size]}</span>
-            </button>
-          )}
-          {cat === 'influence' && toolId === 'magnet' && (
-            <button className="px-btn tool" aria-label={'Magnet reach: ' + BRUSH_NAME[size]} onClick={() => setSize((size + 1) % BRUSH_SIZES.length)}>
-              <span className="brush-dot">
-                <i style={{ width: BRUSH_DOT[size], height: BRUSH_DOT[size] }} />
-              </span>
-              <span>{BRUSH_NAME[size]}</span>
-            </button>
-          )}
-          {list.map((t) => (
-            <button key={t.id} className={'px-btn tool' + (toolId === t.id ? ' on' : '')} onClick={() => pick(cat, t.id)}>
-              <img src={t.icon} alt="" />
-              <span>{t.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
+      <Dock
+        tools={tools}
+        cat={cat}
+        toolId={toolId}
+        size={size}
+        warring={warring}
+        onPick={pick}
+        onSize={() => setSize((size + 1) % BRUSH_SIZES.length)}
+        onRealms={() => setMenu('kingdoms')}
+        onWars={() => setMenu('wars')}
+      />
       {!ready && <div className="loading">Shaping the world...</div>}
     </div>
   );
