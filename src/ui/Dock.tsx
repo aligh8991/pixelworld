@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { T } from '../shared/constants';
 import { CATS, CAT_LABEL, BRUSH_DOT, BRUSH_NAME } from './tools';
 import type { Cat, Tool } from './tools';
@@ -12,7 +12,8 @@ import { themeVars } from './theme';
 // a row of icon tools above it that scrolls sideways, and at the right end of the tabs the two pages: the realms and the wars.
 // Tapping the open tab again folds the tool row away (and tapping any tab opens it again); tapping the picked tool again deselects it, and then a tap on the map just inspects.
 // A tool's name is in its aria-label and its title, so a screen reader and a long press still tell it.
-// Sizes are on the 8-pixel grid: 48-pixel buttons with 8 pixels around them, so the tool row is 68 pixels high and the tab row 64 (plus the safe area of the phone).
+// Sizes are on the 8-pixel grid: 48-pixel buttons with 8 pixels around them, so the tool row is 68 pixels high and the tab row 72 (plus the safe area of the phone).
+// The dock measures its own height and passes it to the screen as --dk-h, so the windows and the frame rate counter always keep clear of it, folded or not.
 // The classes start with dk-, so they never meet the classes of the windows.
 const CSS = `
 .dk-dock{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;flex-direction:column;pointer-events:none;font-family:'Courier New',monospace}
@@ -46,6 +47,22 @@ interface DockProps {
 export function Dock(p: DockProps) {
   // whether the row of tools is unfolded
   const [open, setOpen] = useState(true);
+  const root = useRef<HTMLDivElement>(null);
+  // the height of the dock, handed to the screen it sits in as --dk-h and kept up to date as the row folds and unfolds
+  useEffect(() => {
+    const el = root.current;
+    const screen = el ? el.parentElement : null;
+    if (!el || !screen) return;
+    const tell = () => screen.style.setProperty('--dk-h', el.offsetHeight + 'px');
+    tell();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(tell);
+    watch.observe(el);
+    return () => {
+      watch.disconnect();
+      screen.style.removeProperty('--dk-h');
+    };
+  }, []);
   // one picture for each tab, made once
   const tabIcon = useMemo<Record<Cat, string>>(() => ({
     god: handIcon(),
@@ -71,7 +88,7 @@ export function Dock(p: DockProps) {
   // the picked tool, tapped again, is deselected (the empty name is nothing picked)
   const tapTool = (id: string) => p.onPick(p.cat, p.toolId === id ? '' : id);
   return (
-    <div className="dk-dock" style={themeVars()}>
+    <div ref={root} className="dk-dock" style={themeVars()}>
       <style>{CSS}</style>
       {open && (
         <div className="dk-tools">

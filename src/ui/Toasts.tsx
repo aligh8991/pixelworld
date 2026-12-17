@@ -9,13 +9,13 @@ registerMenuIcons();
 
 // The event notices, as small as they can be: a little icon for the kind of event and a line of text with a dark outline (no box behind it), stacked in the top left corner under the top bar.
 // Every kingdom named in a notice is written in the colour of that kingdom. Tapping a notice flies you to where it happened.
-// The frame rate counter is a small plate above the dock.
+// The frame rate counter is a small plate just above the dock (the dock tells the screen its height as --dk-h).
 const CSS = `
 .tk-stack{position:absolute;left:8px;top:calc(80px + env(safe-area-inset-top,0px));z-index:6;max-width:calc(100% - 16px);display:flex;flex-direction:column;align-items:flex-start;gap:4px;pointer-events:none;font-family:'Courier New',monospace;-webkit-font-smoothing:none;text-rendering:optimizeSpeed}
 .tk-toast{pointer-events:auto;display:flex;align-items:center;gap:4px;padding:0;text-align:left;background:none;border:0;box-shadow:none;color:#fff;font:bold 12px/16px 'Courier New',monospace;text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000,1px 1px 0 #000,-1px -1px 0 #000;cursor:pointer;animation:tkin .24s steps(4,end)}
 .tk-text{min-width:0}
 @keyframes tkin{0%{opacity:0;transform:translateX(-8px)}100%{opacity:1;transform:translateX(0)}}
-.tk-fps{position:absolute;left:8px;bottom:calc(148px + env(safe-area-inset-bottom,0px));z-index:6;min-width:64px;height:32px;padding:0 8px;display:flex;align-items:center;justify-content:center;background:var(--wb-wood);border:2px solid var(--wb-wood-dark);box-shadow:0 4px 0 rgba(0,0,0,.35);font:bold 14px 'Courier New',monospace;pointer-events:none;-webkit-font-smoothing:none}
+.tk-fps{position:absolute;left:8px;bottom:calc(var(--dk-h,calc(140px + env(safe-area-inset-bottom,0px))) + 8px);z-index:6;min-width:64px;height:32px;padding:0 8px;display:flex;align-items:center;justify-content:center;background:var(--wb-wood);border:2px solid var(--wb-wood-dark);box-shadow:0 4px 0 rgba(0,0,0,.35);font:bold 14px 'Courier New',monospace;pointer-events:none;-webkit-font-smoothing:none}
 `;
 
 // the icon of each kind of event (the kinds are those the simulation sends)
