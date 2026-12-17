@@ -1,6 +1,7 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { TILE } from '../shared/constants';
 import { hash2 } from './art/color';
+import { windTuning } from './windTuning';
 
 // six numbers per cloud, see FromWorker in shared/protocol.ts
 const STRIDE = 6;
@@ -22,8 +23,12 @@ const CLOUD_PIXEL = 6;
 // how wide a cloud is, as a multiple of the radius of the weather it brings: very big, like the clouds of WorldBox
 const CLOUD_WIDTH = 16.8;
 const CLOUD_MAX_PIXELS = 480;
-// how many drops of rain fall for each tile of the cloud (the bumpy shape of the cloud covers about two thirds of its picture)
-const RAIN_PER_TILE = 0.12;
+// A cloud has a fixed set of places where a drop can fall (slots), spread over the whole cloud, so the rain does not jump when you move the map. Only the slots that are on screen
+// and fully inside the cloud are drawn. This many slots for every tile of the cloud, and no more than this many for one cloud.
+const RAIN_SLOTS_PER_TILE = 0.9;
+const RAIN_MAX_SLOTS = 30000;
+// the drops on screen are allowed to be this many times the number of the quality preset: a heavy rain
+const RAIN_HEAVY = 2;
 
 // the burning tiles (x, y pairs), lightning bolts (x, y, age triples) and meteors and earthquakes (six numbers each) of the latest frame
 let fireData = new Int32Array(0);
@@ -34,6 +39,11 @@ export function setFireData(fires: Int32Array, bolts: Float32Array, effects: Flo
   fireData = fires;
   boltData = bolts;
   effectData = effects;
+}
+
+// the burning tiles of the latest frame (x, y pairs), for the smoke, ash and glow of fires (see fireFx.ts)
+export function getFireData(): Int32Array {
+  return fireData;
 }
 
 function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void): Texture {
@@ -203,17 +213,16 @@ function flameTexture(frame: number): Texture {
 }
 
 // Weather made of one big see-through cloud, like the clouds of WorldBox, with the shadow of the cloud on the ground in the same shape. A rain cloud is a darker blue-grey the thicker it is.
-// Rain falls completely inside the cloud: for every drop a spot of the cloud is picked, and the drop is only used when its whole fall, from the spot down to where it splashes,
-// is on pixels that are really cloud, so nothing falls outside the shape of the cloud. The rain is drawn in front of the cloud. Snow falls the same way as drifting flakes.
+// Rain falls completely inside the cloud: the cloud has fixed slots for drops, and a slot is drawn only when it is on screen and its whole fall, from the spot down to where it splashes,
+// is on pixels that are really cloud. The rain is heavy (up to twice the drops of the quality preset), all of it on screen, and drawn in front of the cloud. Snow falls the same way as drifting flakes.
 // A heat wave has no cloud: a glowing patch of ground, a sun above it and shimmer rising from the ground.
-// Fire, lightning, meteors and earthquakes are drawn here too: swaying flames with a warm glow, a flash and a jagged bolt for every lightning strike,
-// a falling fireball with a shock ring and smoke, and cracks and dust with a shaking screen.
+// Fire, lightning, meteors and earthquakes are drawn here too: flickering flames (the smoke, ash and light of fires are in fireFx.ts), a flash and a jagged bolt for every lightning strike,
+// a falling fireball with a shock ring and smoke, and cracking ground with dust and a shaking screen (the shaking can be switched off in the settings).
 export class WeatherFx {
   private root: Container;
   private clouds = new Map<number, CloudArt>();
   private flameTex: Texture[];
   private glowTex: Texture;
-  private emberTex: Texture;
   private sunTex: Texture;
   private dropTex: Texture;
   private flakeTex: Texture;
@@ -235,7 +244,6 @@ export class WeatherFx {
   private drops: Sprite[] = [];
   private splashes: Sprite[] = [];
   private flames: Sprite[] = [];
-  private embers: Sprite[] = [];
 
   constructor(layer: Container) {
     this.root = layer;
@@ -251,17 +259,10 @@ export class WeatherFx {
       ctx.fillRect(0, 0, 64, 64);
       ctx.restore();
     });
-    this.emberTex = canvasTexture(32, 32, (ctx) => {
-      const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
-      g.addColorStop(0, 'rgba(255,170,60,0.7)');
-      g.addColorStop(1, 'rgba(255,100,20,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, 32, 32);
-    });
     this.sunTex = sunTexture();
-    this.dropTex = canvasTexture(1, 5, (ctx) => {
-      for (let i = 0; i < 5; i++) {
-        ctx.fillStyle = 'rgba(176,208,255,' + (0.25 + i * 0.19) + ')';
+    this.dropTex = canvasTexture(1, 6, (ctx) => {
+      for (let i = 0; i < 6; i++) {
+        ctx.fillStyle = 'rgba(190,218,255,' + (0.25 + i * 0.15) + ')';
         ctx.fillRect(0, i, 1, 1);
       }
     });
@@ -280,7 +281,7 @@ export class WeatherFx {
       ctx.fillRect(6, 1, 1, 1);
       ctx.fillRect(2, 2, 3, 1);
     });
-    // the glow of a heat wave and of flames adds its light to the ground under it
+    // the glow of a heat wave adds its light to the ground under it
     this.glowLayer.blendMode = 'add';
     layer.addChild(this.glowLayer);
     layer.addChild(this.shadowLayer);
@@ -292,17 +293,28 @@ export class WeatherFx {
     layer.addChild(this.boltGfx);
   }
 
+  // a sprite of a pool, made when it is first needed. Its anchor is set every time, because one pool is used for different pictures.
   private take(pool: Sprite[], layer: Container, i: number, anchorY: number): Sprite {
     let s = pool[i];
     if (!s) {
       s = new Sprite(this.dropTex);
-      s.anchor.set(0.5, anchorY);
       layer.addChild(s);
       pool[i] = s;
     }
+    s.anchor.set(0.5, anchorY);
     s.visible = true;
     s.tint = 0xffffff;
     return s;
+  }
+
+  // the part of the map on screen, in map pixels, with a little room round it (the layer of the map is the parent of this layer)
+  private viewRect(): number[] {
+    const p = this.root.parent;
+    if (!p) return [-1e9, -1e9, 1e9, 1e9];
+    const s = p.scale.x || 1;
+    const x0 = -p.position.x / s;
+    const y0 = -p.position.y / s;
+    return [x0 - 40, y0 - 40, x0 + window.innerWidth / s + 40, y0 + window.innerHeight / s + 40];
   }
 
   // the picture of a cloud, made once when the cloud first shows, from the size it has then
@@ -317,7 +329,8 @@ export class WeatherFx {
     return art;
   }
 
-  // flames on every burning tile, with a warm glow under each one
+  // Flames on every burning tile. Each one flickers: it changes picture at its own pace, its height and width wobble a little and its brightness jumps about.
+  // The light, smoke and ash of the fire are in fireFx.ts.
   private updateFire(now: number, cap: number): void {
     const n = Math.min(Math.floor(fireData.length / 2), cap);
     for (let i = 0; i < n; i++) {
@@ -325,17 +338,13 @@ export class WeatherFx {
       const y = fireData[i * 2 + 1];
       const h = hash2(x * 5 + 3, y * 7 + 1) >>> 0;
       const f = this.take(this.flames, this.fireLayer, i, 1);
-      f.texture = this.flameTex[(Math.floor(now / 130) + (h & 3)) % 3];
+      f.texture = this.flameTex[(Math.floor(now / (80 + (h & 63))) + h) % 3];
       f.position.set(x * TILE + 4 + (h & 7), y * TILE + 15);
-      f.alpha = 0.95;
-      const e = this.take(this.embers, this.glowLayer, i, 0.5);
-      e.texture = this.emberTex;
-      e.position.set(x * TILE + 8, y * TILE + 9);
-      e.scale.set(1.1 + 0.2 * Math.sin(now / 160 + h));
-      e.alpha = 0.5;
+      const wob = Math.sin(now / 60 + h) * 0.5 + Math.sin(now / 27 + h * 3) * 0.5;
+      f.scale.set(0.95 + 0.08 * Math.sin(now / 90 + h * 2), 0.9 + 0.22 * wob);
+      f.alpha = 0.88 + 0.12 * wob;
     }
     for (let i = n; i < this.flames.length; i++) this.flames[i].visible = false;
-    for (let i = n; i < this.embers.length; i++) this.embers[i].visible = false;
   }
 
   // a flash on the ground and a jagged bolt falling from the sky, fading over a few frames
@@ -366,7 +375,23 @@ export class WeatherFx {
     }
   }
 
-  // meteors fall as a fireball with a trail and burst into a flash, a shock ring and smoke; earthquakes crack the ground and raise dust, and shake the screen
+  // One crack in the ground: a jagged line from the middle outwards, with a soft wide edge under a dark narrow core. seed makes each crack different but the same every frame.
+  private crack(g: Graphics, x0: number, y0: number, ang: number, len: number, segs: number, seed: number, width: number, fade: number): void {
+    const pts: number[] = [x0, y0];
+    for (let s = 1; s <= segs; s++) {
+      const t = s / segs;
+      const j = (((hash2(seed + s * 31, seed * 7 + s) >>> 0) & 15) - 7.5) * 0.7 * (0.4 + t);
+      pts.push(x0 + Math.cos(ang) * len * t + Math.cos(ang + 1.57) * j, y0 + Math.sin(ang) * len * t * 0.7 + Math.sin(ang + 1.57) * j * 0.7);
+    }
+    for (let p = 0; p < 2; p++) {
+      g.moveTo(pts[0], pts[1]);
+      for (let k = 2; k < pts.length; k += 2) g.lineTo(pts[k], pts[k + 1]);
+      if (p === 0) g.stroke({ width: width + 2, color: 0x5a4128, alpha: 0.35 * fade });
+      else g.stroke({ width, color: 0x140b06, alpha: 0.95 * fade });
+    }
+  }
+
+  // meteors fall as a fireball with a trail and burst into a flash, a shock ring and smoke; earthquakes split the ground with cracks that grow, branch and fade, raise dust, and shake the screen
   private updateEffects(now: number): void {
     const g = this.fxGfx;
     g.clear();
@@ -418,19 +443,24 @@ export class WeatherFx {
         const q = a / life;
         const fade = 1 - Math.max(0, (q - 0.7) / 0.3);
         const grow = Math.min(1, a / 12);
-        for (let k = 0; k < 8; k++) {
-          const hh = hash2(Math.floor(ex * 3) + k * 17, Math.floor(ey * 3) + k * 5) >>> 0;
-          const ang = k * 0.785 + ((hh & 255) / 255 - 0.5) * 0.5;
-          const len = rp * (0.35 + 0.65 * (((hh >>> 8) & 255) / 255)) * grow;
-          g.moveTo(px, py);
-          for (let s = 1; s <= 6; s++) {
-            const t = s / 6;
-            const j = (((hash2(k * 31 + s, Math.floor(ex) + Math.floor(ey) * 7) >>> 0) & 15) - 7.5) * 0.6;
-            g.lineTo(px + Math.cos(ang) * len * t + Math.cos(ang + 1.57) * j, py + Math.sin(ang) * len * t * 0.7 + Math.sin(ang + 1.57) * j);
+        const sx = Math.floor(ex);
+        const sy = Math.floor(ey);
+        // a ring of cracks round the middle: each runs out jagged, and two short branches split off it
+        const cracks = 14;
+        for (let k = 0; k < cracks; k++) {
+          const hh = hash2(sx * 3 + k * 17, sy * 3 + k * 5) >>> 0;
+          const ang = (k * Math.PI * 2) / cracks + ((hh & 255) / 255 - 0.5) * 0.45;
+          const len = rp * (0.45 + 0.55 * (((hh >>> 8) & 255) / 255)) * grow;
+          this.crack(g, px, py, ang, len, 9, sx * 13 + k * 101 + sy, 3, fade);
+          for (let b = 0; b < 2; b++) {
+            const t = b === 0 ? 0.38 : 0.62;
+            const bx = px + Math.cos(ang) * len * t;
+            const by = py + Math.sin(ang) * len * t * 0.7;
+            const side = ((hh >>> (16 + b)) & 1) === 0 ? -1 : 1;
+            this.crack(g, bx, by, ang + side * (0.6 + 0.3 * b), len * 0.32, 4, sx * 17 + k * 53 + b * 7 + sy, 2, fade);
           }
-          g.stroke({ width: 2, color: 0x241711, alpha: 0.85 * fade });
         }
-        for (let k = 0; k < 10; k++) {
+        for (let k = 0; k < 12; k++) {
           const hh = hash2(k * 13 + Math.floor(ex), k * 7 + Math.floor(ey)) >>> 0;
           const dx = ((hh & 255) / 255 - 0.5) * 2 * rp * 0.8;
           const dy = (((hh >>> 8) & 255) / 255 - 0.5) * 2 * rp * 0.5;
@@ -441,10 +471,10 @@ export class WeatherFx {
       }
     }
     for (const k of Array.from(this.ages.keys())) if (!seen.has(k)) this.ages.delete(k);
-    // the whole screen shakes: the stage is the container of the map, which the camera never moves
+    // the whole screen shakes: the stage is the container of the map, which the camera never moves. The setting for screen shaking can switch it off.
     const stage = this.root.parent ? this.root.parent.parent : null;
     if (stage) {
-      if (shake > 0) stage.position.set(Math.sin(now / 21) * 3 * shake, Math.cos(now / 27) * 3 * shake);
+      if (shake > 0 && windTuning.shake) stage.position.set(Math.sin(now / 21) * 3 * shake, Math.cos(now / 27) * 3 * shake);
       else if (stage.position.x !== 0 || stage.position.y !== 0) stage.position.set(0, 0);
     }
   }
@@ -452,6 +482,8 @@ export class WeatherFx {
   update(c: Float32Array, now: number, maxDrops: number): void {
     const n = Math.floor(c.length / STRIDE);
     const perCloud = n > 0 ? Math.floor(maxDrops / n) : 0;
+    const dropCap = Math.max(200, maxDrops * RAIN_HEAVY);
+    const view = this.viewRect();
     let gl = 0;
     let fs = 0;
     let ss = 0;
@@ -526,25 +558,25 @@ export class WeatherFx {
       body.tint = tint;
       body.alpha = alpha;
 
-      // The rain and snow fall inside the picture of the cloud and nowhere else. For each drop a spot of the cloud is picked (a few tries). The drop is only used when its whole fall
-      // is on pixels of the cloud: the spot, the place it splashes and a little to each side of it. The splash is inside the cloud too.
-      const dc = Math.min(perCloud, Math.floor(((bodyW * bodyH * 0.66) / (TILE * TILE)) * RAIN_PER_TILE * thick));
+      // The rain and snow: the cloud has a fixed set of slots for drops. A slot is skipped when it is off screen, and when any part of its fall (the tail above it, the end of the fall,
+      // and a little to each side) is not on a pixel of the cloud, so nothing falls outside the shape of the cloud. A young or fading cloud lets fewer slots rain.
+      const slots = Math.min(RAIN_MAX_SLOTS, Math.floor(((bodyW * bodyH * 0.66) / (TILE * TILE)) * RAIN_SLOTS_PER_TILE));
       const fallV = (FALL + 4) / bodyH;
+      const tailV = 7 / bodyH;
       const sideU = (SLANT + 3) / bodyW;
-      for (let j = 0; j < dc; j++) {
-        let u = 0;
-        let v = 0;
-        let found = false;
-        for (let t = 0; t < 8 && !found; t++) {
-          const h = hmix(id * 7919 + j, t * 104729 + 17);
-          u = (h & 0xffff) / 65536;
-          v = (h >>> 16) / 65536;
-          found = inCloud(art, u, v) && inCloud(art, u, v + fallV) && inCloud(art, u + sideU, v + fallV) && inCloud(art, u - sideU, v + fallV) && inCloud(art, u + sideU, v) && inCloud(art, u - sideU, v);
-        }
-        if (!found) continue;
-        const hp = (hmix(j, id + 3) >>> 8) & 255;
+      const active = Math.min(1, thick * 1.2);
+      for (let j = 0; j < slots; j++) {
+        if (ds >= dropCap || ps >= dropCap) break;
+        const h = hmix(id * 7919 + j, 17);
+        const u = (h & 0xffff) / 65536;
+        const v = (h >>> 16) / 65536;
         const gx = left + u * bodyW;
         const gyTop = topY + v * bodyH;
+        if (gx < view[0] || gx > view[2] || gyTop + FALL < view[1] || gyTop > view[3]) continue;
+        const h2 = hmix(j, id + 3);
+        if ((h2 & 255) / 255 >= active) continue;
+        if (!(inCloud(art, u, v - tailV) && inCloud(art, u, v) && inCloud(art, u, v + fallV) && inCloud(art, u + sideU, v + fallV) && inCloud(art, u - sideU, v + fallV) && inCloud(art, u + sideU, v) && inCloud(art, u - sideU, v))) continue;
+        const hp = (h2 >>> 8) & 255;
         const gy = gyTop + FALL;
         if (snow) {
           // flakes fall slowly and sway from side to side
@@ -556,14 +588,14 @@ export class WeatherFx {
           d.alpha = (0.55 + 0.35 * thick) * Math.min(1, phase * 4) * Math.min(1, (1 - phase) * 8);
           continue;
         }
-        const phase = (now / 520 + hp / 255) % 1;
+        const phase = (now / 460 + hp / 255) % 1;
         if (phase < LAND) {
           const fall = phase / LAND;
           const d = this.take(this.drops, this.dropLayer, ds++, 1);
           d.texture = this.dropTex;
           d.scale.set(1);
           d.position.set(gx + SLANT * fall - SLANT * 0.5, gy - FALL * (1 - fall));
-          d.alpha = (0.4 + 0.45 * thick) * Math.min(1, fall * 4);
+          d.alpha = (0.5 + 0.45 * thick) * Math.min(1, fall * 4);
         } else {
           // every drop splashes where it lands, a small ring that spreads and fades
           const age = (phase - LAND) / (1 - LAND);
@@ -571,7 +603,7 @@ export class WeatherFx {
           sp.texture = this.splashTex;
           sp.position.set(gx + SLANT * 0.5, gy);
           sp.scale.set(0.6 + age * 0.7);
-          sp.alpha = (1 - age) * 0.6 * Math.min(1, thick * 1.2);
+          sp.alpha = (1 - age) * 0.65 * Math.min(1, thick * 1.2);
         }
       }
     }

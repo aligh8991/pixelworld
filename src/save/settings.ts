@@ -15,10 +15,12 @@ export interface Settings {
   timeMode: TimeMode;
   // show the frame rate on the game screen
   showFps: boolean;
+  // the screen shakes in an earthquake or when a meteor hits; off keeps the screen still
+  screenShake: boolean;
 }
 
 const KEY = 'pixelworld.settings';
-export const DEFAULT_SETTINGS: Settings = { quality: 'medium', autosave: 3, sound: true, windStrength: 1, windSpeed: 1, reflectStrength: 1, dayMinutes: 8, timeMode: 'auto', showFps: false };
+export const DEFAULT_SETTINGS: Settings = { quality: 'medium', autosave: 3, sound: true, windStrength: 1, windSpeed: 1, reflectStrength: 1, dayMinutes: 8, timeMode: 'auto', showFps: false, screenShake: true };
 
 export function loadSettings(): Settings {
   try {

@@ -2,10 +2,12 @@ import { Container, Sprite, Texture } from 'pixi.js';
 import { TILE, T } from '../shared/constants';
 import type { TileArrays } from '../shared/protocol';
 import type { GameRenderer } from './GameRenderer';
+import { FireFx } from './fireFx';
 
 // Sparks that fly up from the lava: small glowing specks in yellow and orange that rise, curve over and fade out.
 // Twice a second it looks for the lava in view, and every frame a few sparks leave random spots of it (more where there is more lava, up to a cap).
 // Nothing here touches the simulation. It shows when you are zoomed in a little, and the number of sparks is capped.
+// The smoke, ash and light of fires (fireFx.ts) are made and removed together with it.
 const MAX_SPARKS = 140;
 const MIN_ZOOM = 0.7;
 const MAX_SPOTS = 500;
@@ -31,6 +33,7 @@ export class LavaFx {
   private layer = new Container();
   private host: GameRenderer;
   private tiles: TileArrays;
+  private fire: FireFx;
   private tickFn = (): void => this.tick();
   private sparks: Spark[] = [];
   private spare: Sprite[] = [];
@@ -42,6 +45,7 @@ export class LavaFx {
   constructor(r: GameRenderer, tiles: TileArrays) {
     this.host = r;
     this.tiles = tiles;
+    this.fire = new FireFx(r);
     r.addEffects(this.layer);
     r.onFrame(this.tickFn);
   }
@@ -49,6 +53,7 @@ export class LavaFx {
   destroy(): void {
     if (this.dead) return;
     this.dead = true;
+    this.fire.destroy();
     this.host.offFrame(this.tickFn);
     this.host.removeEffects(this.layer);
     this.layer.destroy({ children: true });
