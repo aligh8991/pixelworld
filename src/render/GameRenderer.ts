@@ -1,98 +1,37 @@
-import { Application, Container, Sprite, Texture, Rectangle } from 'pixi.js';
-import { TILE, CHUNK, R, B, T, KINGDOM_COLORS } from '../shared/constants';
-import { BX } from '../shared/buildings';
+import { Application, Container, Sprite, Texture } from 'pixi.js';
+import { TILE, CHUNK } from '../shared/constants';
 import type { TileArrays, UnitFrame } from '../shared/protocol';
 import { UnitLayer } from './unitLayer';
-import { paintChunk, paintOverviewTile, kingdomColors, treeSpriteFor, flagSpotAt, FLAG_SPOT, LIGHT_KINDS, CHUNK_PX, OV } from './art/chunk';
+import { paintChunk, paintOverviewTile, kingdomColors, CHUNK_PX, OV } from './art/chunk';
 import { paintLiquid, LIQ_FRAMES } from './art/terrain';
-import { imgToCanvas } from './art/dom';
-import { hash2 } from './art/color';
-import { swayOf, swayedImg, SWAY_PAD } from './art/sway';
-import { plantSprite } from './art/plants';
-import { flagImg, FLAG_KINDS, FLAG_PAD, FLAG_LEVELS, FLAG_PHASES } from './art/flags';
-import { windAt } from './wind';
 import { windTuning } from './windTuning';
 import { qualityOf } from './quality';
 import type { QualityProfile } from './quality';
 import { newSky, skyAtDay, layerTint, easeDay, SKY_START } from './sky';
-import { SwayAtlas } from './swayAtlas';
 import { WaterFx } from './waterFx';
 import { WeatherFx } from './weatherFx';
-import type { Img, Sprite as ArtSprite } from './art/img';
+import { Camera } from './camera';
+import { MapInput } from './mapInput';
+import type { RendererCallbacks } from './mapInput';
+import { PlantLayers } from './plantLayers';
+import { NightLights } from './nightLights';
+import { ChimneySmoke } from './chimneySmoke';
+import { MAX_ZOOM, FADE_START, FADE_END, KEEP_OVERVIEW, KEEP_WATER_FX, KEEP_FLAGS, KEEP_UNITS, KEEP_SMOKE, KEEP_WEATHER, clamp01 } from './rendererConfig';
 
-export interface RendererCallbacks {
-  onTap: (tx: number, ty: number) => void;
-  onStroke: (tx: number, ty: number, first: boolean) => void;
-  onStrokeEnd: () => void;
-}
+export type { RendererCallbacks };
 
-interface Ptr {
-  x: number;
-  y: number;
-}
-
-const MAX_ZOOM = 6;
-// Three zoom stages: far (flat overview map), middle (full map art and units) and near (work bubbles).
-// Neighbouring stages fade into each other between FADE_START and FADE_END.
-const FADE_START = 0.4;
-const FADE_END = 0.58;
 const MAX_LIVE_CHUNKS = 110;
 const PAINT_BUDGET_MS = 9;
 // the sea and lava are drawn at half size, with a few animation frames played in this order
 const LQ = CHUNK_PX / 2;
 const LIQ_ORDER = [0, 1, 2, 1];
 const LIQ_FRAME_MS = 420;
-const SWAY_ATLAS = 1536;
-// every plant that sways also has this many extra frames each way, for the strong end of the wind slider
-const EXTRA_SWAY = 2;
-// a flag cloth moves on to its next frame this often (ms of wind time)
-const FLAG_FRAME_MS = 190;
 
-// How much of its own color each layer keeps at night (0 = fully darkened by the sky, 1 = not darkened).
-// The ground and the sea must match, or a seam shows where the land layer meets the water.
-const KEEP_OVERVIEW = 0.3;
-const KEEP_WATER_FX = 0.45;
-const KEEP_FLAGS = 0.25;
-const KEEP_UNITS = 0.3;
-const KEEP_SMOKE = 0.2;
-const KEEP_WEATHER = 0.4;
-
-// the glow of each kind of light: color, and how bright it gets at night (see LIGHT in art/chunk.ts)
-const LIGHT_COLORS = [[255, 200, 110], [255, 120, 45], [255, 170, 70], [225, 235, 255]];
-const LIGHT_BRIGHT = [0.7, 0.9, 0.85, 0.55];
-// forges and torches flicker more than windows
-const LIGHT_FLICKER = [0.08, 0.2, 0.25, 0.05];
-
-interface PlantGround {
-  chance: number;
-  kinds: number[];
-}
-
-// what grows on the ground besides trees: chance per tile in thousandths, and the kinds to choose from (see art/plants.ts)
-const GRASS_PLANTS: PlantGround = { chance: 130, kinds: [0, 1, 2, 3, 4, 4, 4] };
-const FOREST_PLANTS: PlantGround = { chance: 60, kinds: [4, 4, 0] };
-const SAVANNA_PLANTS: PlantGround = { chance: 150, kinds: [5, 5, 5, 3] };
-const JUNGLE_PLANTS: PlantGround = { chance: 90, kinds: [7, 9, 7] };
-const AUTUMN_PLANTS: PlantGround = { chance: 90, kinds: [6, 6, 3] };
-const TUNDRA_PLANTS: PlantGround = { chance: 80, kinds: [8, 8, 6] };
-
-function plantsFor(t: number): PlantGround | null {
-  if (t === T.GRASS) return GRASS_PLANTS;
-  if (t === T.FOREST) return FOREST_PLANTS;
-  if (t === T.SAVANNA) return SAVANNA_PLANTS;
-  if (t === T.JUNGLE) return JUNGLE_PLANTS;
-  if (t === T.AUTUMN) return AUTUMN_PLANTS;
-  if (t === T.TUNDRA) return TUNDRA_PLANTS;
-  return null;
-}
-
-function clamp01(v: number): number {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
-
+// The map on screen. It builds the layers, paints the land and sea chunks and the flat overview, runs the sky and its lighting, and every frame
+// tells the modules that draw the rest what is in view: the people (unitLayer.ts), plants, trees and flags (plantLayers.ts), night lights (nightLights.ts),
+// chimney smoke (chimneySmoke.ts), water and weather effects. Touch and mouse input is in mapInput.ts, and the camera they share in camera.ts.
 export class GameRenderer {
   private app = new Application();
-  private host: HTMLElement | null = null;
   private root = new Container();
   private overviewLayer = new Container();
   private liquidLayer = new Container();
@@ -106,8 +45,15 @@ export class GameRenderer {
   private weatherLayer = new Container();
   private lightLayer = new Container();
   private bubbleLayer = new Container();
-  // the people, animals and ships, made when the screen starts
+  private cam = new Camera();
+  private input: MapInput;
+  // the parts that are made when the screen starts
   private units: UnitLayer | null = null;
+  private plants: PlantLayers | null = null;
+  private lights: NightLights | null = null;
+  private smoke: ChimneySmoke | null = null;
+  private waterFx: WaterFx | null = null;
+  private weatherFx: WeatherFx | null = null;
   private tiles: TileArrays | null = null;
   private kmeta = new Int8Array(0);
   private kcol: number[] = [];
@@ -136,14 +82,7 @@ export class GameRenderer {
   private ovDirty = false;
   private ovBox = [0, 0, 0, 0];
   private ovLast = 0;
-  private swayAtlas: SwayAtlas | null = null;
-  private swayAtlasTex: Texture | null = null;
-  private swayFrames = new Map<ArtSprite, Texture[]>();
-  private flagTex = new Map<number, Texture>();
-  private lightTex: Texture[] = [];
-  private waterFx: WaterFx | null = null;
-  private weatherFx: WeatherFx | null = null;
-  // the rain clouds of the latest frame: five numbers each (see FromWorker in shared/protocol.ts)
+  // the rain clouds of the latest frame: six numbers each (see FromWorker in shared/protocol.ts)
   private clouds = new Float32Array(0);
   // the wind's own clock: it runs at the wind speed setting, so changing the slider never makes the gusts jump
   private windClock = 0;
@@ -155,39 +94,22 @@ export class GameRenderer {
   // the quality preset in use, and the resolution cap the screen was last set to
   private q: QualityProfile = qualityOf('medium');
   private resApplied = 1;
-  private smokeTex: Texture | null = null;
-  private treeSprites: Sprite[] = [];
-  private plantSprites: Sprite[] = [];
-  private flagSprites: Sprite[] = [];
-  private lightSprites: Sprite[] = [];
-  private smokeSprites: Sprite[] = [];
-  private camX = 0;
-  private camY = 0;
-  private zoom = 1;
-  private minZoom = 0.1;
-  private ptrs: Record<number, Ptr> = {};
-  private downPos: Ptr | null = null;
-  private downTime = 0;
-  private moved = false;
-  private strokeOn = false;
-  private lastStroke = 0;
-  private lastTile = -1;
-  private lastMid: Ptr = { x: 0, y: 0 };
-  private lastDist = 0;
-  private lastGesture = 0;
-  private gestureLock = false;
-  private cb: RendererCallbacks;
-  private cursor: HTMLDivElement | null = null;
-  private brushRadius = 1;
-  mode: 'pan' | 'brush' = 'pan';
   private destroyed = false;
 
   constructor(cb: RendererCallbacks) {
-    this.cb = cb;
+    this.input = new MapInput(this.cam, cb, () => ({ w: this.app.screen.width, h: this.app.screen.height }));
+  }
+
+  // pan: a drag moves the map; brush: a drag paints with the tool
+  get mode(): 'pan' | 'brush' {
+    return this.input.mode;
+  }
+
+  set mode(m: 'pan' | 'brush') {
+    this.input.mode = m;
   }
 
   async init(host: HTMLElement, maxResolution: number): Promise<void> {
-    this.host = host;
     this.resApplied = maxResolution;
     await this.app.init({
       resizeTo: host,
@@ -217,33 +139,20 @@ export class GameRenderer {
     this.app.stage.addChild(this.root);
 
     this.units = new UnitLayer(this.unitLayer, this.bubbleLayer);
-    this.swayAtlas = new SwayAtlas(SWAY_ATLAS);
-    this.swayAtlasTex = Texture.from(this.swayAtlas.canvas);
-    this.swayAtlasTex.source.scaleMode = 'nearest';
-    this.waterFx = new WaterFx(this.waterLayer, (img) => this.frameTexture(img));
+    const plants = new PlantLayers(this.treeLayer, this.flowerLayer, this.flagLayer);
+    this.plants = plants;
+    // the water effects share the atlas of the plants
+    this.waterFx = new WaterFx(this.waterLayer, (img) => plants.frameTexture(img));
     this.weatherFx = new WeatherFx(this.weatherLayer);
-    for (let k = 0; k < LIGHT_KINDS; k++) this.lightTex.push(this.makeLightTexture(LIGHT_COLORS[k]));
+    this.lights = new NightLights(this.lightLayer);
+    this.smoke = new ChimneySmoke(this.smokeLayer);
     this.paintData = new ImageData(new Uint8ClampedArray(this.paintBuf.buffer), CHUNK_PX, CHUNK_PX);
     for (let k = 0; k < LIQ_FRAMES; k++) {
       const buf = new Uint32Array(LQ * LQ);
       this.liqBufs.push(buf);
       this.liqData.push(new ImageData(new Uint8ClampedArray(buf.buffer), LQ, LQ));
     }
-    // a small round puff for chimney smoke
-    const puff = document.createElement('canvas');
-    puff.width = 8;
-    puff.height = 8;
-    const pctx = puff.getContext('2d') as CanvasRenderingContext2D;
-    pctx.fillStyle = 'rgba(232,228,238,0.95)';
-    pctx.beginPath();
-    pctx.arc(4, 4, 3, 0, Math.PI * 2);
-    pctx.fill();
-    this.smokeTex = Texture.from(puff);
-    this.smokeTex.source.scaleMode = 'nearest';
-    this.cursor = document.createElement('div');
-    this.cursor.style.cssText = 'position:absolute;pointer-events:none;border:2px solid rgba(255,255,255,.85);border-radius:50%;display:none;box-sizing:border-box;transform:translate(-50%,-50%);z-index:2';
-    host.appendChild(this.cursor);
-    this.attachInput(this.app.canvas as HTMLCanvasElement);
+    this.input.attach(host, this.app.canvas as HTMLCanvasElement);
     this.app.ticker.add(() => this.update());
   }
 
@@ -259,7 +168,7 @@ export class GameRenderer {
 
   // how far the map is zoomed in right now
   getZoom(): number {
-    return this.zoom;
+    return this.cam.zoom;
   }
 
   // milliseconds the last screen frame took
@@ -303,22 +212,6 @@ export class GameRenderer {
     }
   }
 
-  // a soft round glow, bright in the middle and fading to nothing at the edge
-  private makeLightTexture(rgb: number[]): Texture {
-    const c = document.createElement('canvas');
-    c.width = 64;
-    c.height = 64;
-    const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-    const col = rgb[0] + ',' + rgb[1] + ',' + rgb[2];
-    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, 'rgba(' + col + ',0.95)');
-    g.addColorStop(0.3, 'rgba(' + col + ',0.45)');
-    g.addColorStop(1, 'rgba(' + col + ',0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 64, 64);
-    return Texture.from(c);
-  }
-
   setTiles(tiles: TileArrays, kmeta: Int8Array): void {
     this.tiles = tiles;
     this.kmeta = kmeta;
@@ -341,10 +234,10 @@ export class GameRenderer {
     this.buildOverview();
     const w = this.app.screen.width;
     const h = this.app.screen.height;
-    this.minZoom = Math.max(0.08, (Math.min(w, h) / (tiles.size * TILE)) * 0.9);
-    this.zoom = Math.max(this.minZoom, 1.5);
-    this.camX = (tiles.size * TILE) / 2;
-    this.camY = (tiles.size * TILE) / 2;
+    this.cam.minZoom = Math.max(0.08, (Math.min(w, h) / (tiles.size * TILE)) * 0.9);
+    this.cam.zoom = Math.max(this.cam.minZoom, 1.5);
+    this.cam.x = (tiles.size * TILE) / 2;
+    this.cam.y = (tiles.size * TILE) / 2;
   }
 
   private buildOverview(): void {
@@ -442,20 +335,18 @@ export class GameRenderer {
   }
 
   centerOn(tx: number, ty: number, zoom?: number): void {
-    this.camX = tx * TILE;
-    this.camY = ty * TILE;
-    if (zoom) this.zoom = Math.max(this.minZoom, Math.min(MAX_ZOOM, zoom));
+    this.cam.x = tx * TILE;
+    this.cam.y = ty * TILE;
+    if (zoom) this.cam.zoom = Math.max(this.cam.minZoom, Math.min(MAX_ZOOM, zoom));
   }
 
   setBrush(radius: number): void {
-    this.brushRadius = radius;
+    this.input.setBrush(radius);
   }
 
   // screen position (css pixels inside the map host) to tile coordinates; independent of the last drawn frame
   tileAt(sx: number, sy: number): number[] {
-    const wx = this.camX + (sx - this.app.screen.width / 2) / this.zoom;
-    const wy = this.camY + (sy - this.app.screen.height / 2) / this.zoom;
-    return [wx / TILE, wy / TILE];
+    return this.input.tileAt(sx, sy);
   }
 
   private markLive(i: number): void {
@@ -586,15 +477,17 @@ export class GameRenderer {
   // whole-pixel zoom steps keep the pixel art crisp once a gesture is over
   private snapZoom(): number {
     const dpr = this.app.renderer.resolution;
-    const device = this.zoom * dpr;
-    if (device < 1.5) return this.zoom;
+    const device = this.cam.zoom * dpr;
+    if (device < 1.5) return this.cam.zoom;
     return Math.round(device) / dpr;
   }
 
   private update(): void {
     const tiles = this.tiles;
     if (!tiles) return;
+    const cam = this.cam;
     const units = this.units as UnitLayer;
+    const plants = this.plants as PlantLayers;
     const now = performance.now();
     // the quality preset can change at any time from the settings
     const q = qualityOf(windTuning.quality);
@@ -612,16 +505,16 @@ export class GameRenderer {
     const sky = skyAtDay(this.skyShown, this.sky);
     const w = this.app.screen.width;
     const h = this.app.screen.height;
-    if (Object.keys(this.ptrs).length === 0 && now - this.lastGesture > 250) {
+    if (!this.input.hasPointers() && now - cam.lastGesture > 250) {
       const snapped = Math.min(MAX_ZOOM, this.snapZoom());
-      if (Math.abs(snapped - this.zoom) > 0.002) this.zoom += (snapped - this.zoom) * 0.3;
+      if (Math.abs(snapped - cam.zoom) > 0.002) cam.zoom += (snapped - cam.zoom) * 0.3;
     }
-    this.zoom = Math.max(this.minZoom, Math.min(MAX_ZOOM, this.zoom));
+    cam.zoom = Math.max(cam.minZoom, Math.min(MAX_ZOOM, cam.zoom));
     const span = tiles.size * TILE;
-    this.camX = Math.max(0, Math.min(span, this.camX));
-    this.camY = Math.max(0, Math.min(span, this.camY));
-    this.root.scale.set(this.zoom);
-    this.root.position.set(w / 2 - this.camX * this.zoom, h / 2 - this.camY * this.zoom);
+    cam.x = Math.max(0, Math.min(span, cam.x));
+    cam.y = Math.max(0, Math.min(span, cam.y));
+    this.root.scale.set(cam.zoom);
+    this.root.position.set(w / 2 - cam.x * cam.zoom, h / 2 - cam.y * cam.zoom);
 
     // every layer is lit by the sky on its own: the ground and the sea fully, people, flags and glints keep part of their color
     const amb = sky.ambient;
@@ -637,7 +530,7 @@ export class GameRenderer {
     this.weatherLayer.tint = layerTint(amb, KEEP_WEATHER);
 
     // far stage shows only the overview, the middle stage fades the full map art in over it
-    const fade = clamp01((this.zoom - FADE_START) / (FADE_END - FADE_START));
+    const fade = clamp01((cam.zoom - FADE_START) / (FADE_END - FADE_START));
     const showChunks = fade > 0;
     this.chunkLayer.visible = showChunks;
     this.chunkLayer.alpha = fade;
@@ -654,14 +547,14 @@ export class GameRenderer {
     this.lightLayer.visible = showChunks && sky.night > 0.1;
     this.lightLayer.alpha = fade;
     // small plants only show once you are close enough to see them
-    const plantFade = fade * clamp01((this.zoom - 0.8) / 0.3);
+    const plantFade = fade * clamp01((cam.zoom - 0.8) / 0.3);
     this.flowerLayer.visible = plantFade > 0;
     this.flowerLayer.alpha = plantFade;
     this.overviewLayer.visible = fade < 1;
-    const vx0 = this.camX - w / 2 / this.zoom;
-    const vy0 = this.camY - h / 2 / this.zoom;
-    const vx1 = this.camX + w / 2 / this.zoom;
-    const vy1 = this.camY + h / 2 / this.zoom;
+    const vx0 = cam.x - w / 2 / cam.zoom;
+    const vy0 = cam.y - h / 2 / cam.zoom;
+    const vx1 = cam.x + w / 2 / cam.zoom;
+    const vy1 = cam.y + h / 2 / cam.zoom;
     if (showChunks) {
       const c0x = Math.max(0, Math.floor(vx0 / CHUNK_PX));
       const c1x = Math.min(this.chunksN - 1, Math.floor(vx1 / CHUNK_PX));
@@ -677,8 +570,8 @@ export class GameRenderer {
           if (this.liqDirty[i]) needLiq.push(i);
         }
       }
-      const mx = this.camX / CHUNK_PX;
-      const my = this.camY / CHUNK_PX;
+      const mx = cam.x / CHUNK_PX;
+      const my = cam.y / CHUNK_PX;
       const byDistance = (a: number, b: number): number => Math.hypot((a % this.chunksN) + 0.5 - mx, Math.floor(a / this.chunksN) + 0.5 - my) - Math.hypot((b % this.chunksN) + 0.5 - mx, Math.floor(b / this.chunksN) + 0.5 - my);
       need.sort(byDistance);
       for (const i of need) {
@@ -710,15 +603,15 @@ export class GameRenderer {
       if (this.liveChunks > MAX_LIVE_CHUNKS) this.evict(now);
     }
     this.flushOverview(now);
-    units.update(vx0, vy0, vx1, vy1, now, this.zoom, this.kmeta);
-    if (showChunks) (this.waterFx as WaterFx).update(tiles, this.kmeta, vx0, vy0, vx1, vy1, this.windClock, sky, clamp01((this.zoom - 0.8) / 0.3), units.shipFx, units.shipFxN);
-    this.updatePlants(vx0, vy0, vx1, vy1, this.windClock);
-    this.updateFlags(vx0, vy0, vx1, vy1, this.windClock);
-    this.updateTrees(vx0, vy0, vx1, vy1, this.windClock);
-    this.updateSmoke(vx0, vy0, vx1, vy1, now);
-    this.updateLights(vx0, vy0, vx1, vy1, now, sky.night);
+    units.update(vx0, vy0, vx1, vy1, now, cam.zoom, this.kmeta);
+    if (showChunks) (this.waterFx as WaterFx).update(tiles, this.kmeta, vx0, vy0, vx1, vy1, this.windClock, sky, clamp01((cam.zoom - 0.8) / 0.3), units.shipFx, units.shipFxN);
+    plants.updatePlants(tiles, q, vx0, vy0, vx1, vy1, this.windClock);
+    plants.updateFlags(tiles, this.kmeta, q, vx0, vy0, vx1, vy1, this.windClock);
+    plants.updateTrees(tiles, q, vx0, vy0, vx1, vy1, this.windClock);
+    (this.smoke as ChimneySmoke).update(tiles, q, cam.zoom, vx0, vy0, vx1, vy1, now);
+    (this.lights as NightLights).update(this.chunkLights, this.chunksN, q, vx0, vy0, vx1, vy1, now, sky.night);
     if (this.weatherLayer.visible || this.clouds.length === 0) (this.weatherFx as WeatherFx).update(this.clouds, now, q.raindrops);
-    this.flushSway();
+    plants.flush();
   }
 
   private evict(now: number): void {
@@ -738,388 +631,6 @@ export class GameRenderer {
     }
   }
 
-  // one texture for a frame of a swaying plant, a flag or a water effect: drawn into the shared atlas, or on its own if the atlas is full
-  private frameTexture(img: Img): Texture {
-    const atlas = this.swayAtlas as SwayAtlas;
-    const at = atlas.add(img);
-    if (at) return new Texture({ source: (this.swayAtlasTex as Texture).source, frame: new Rectangle(at.x, at.y, img.w, img.h) });
-    const t = Texture.from(imgToCanvas(img));
-    t.source.scaleMode = 'nearest';
-    return t;
-  }
-
-  // the sway frames of one plant, from leaning furthest left to furthest right; stiff plants have a single frame
-  private framesFor(art: ArtSprite): Texture[] {
-    let frames = this.swayFrames.get(art);
-    if (frames) return frames;
-    const n = swayOf(art);
-    const m = n === 0 ? 0 : n + EXTRA_SWAY;
-    frames = [];
-    for (let f = -m; f <= m; f++) frames.push(this.frameTexture(swayedImg(art, f)));
-    this.swayFrames.set(art, frames);
-    return frames;
-  }
-
-  private flushSway(): void {
-    const atlas = this.swayAtlas;
-    if (atlas && atlas.added && this.swayAtlasTex) {
-      atlas.added = false;
-      this.swayAtlasTex.source.update();
-    }
-  }
-
-  // puts a plant sprite on screen, leaning with the wind where it stands; the strength slider scales how far it leans
-  private placePlant(s: Sprite, art: ArtSprite, px: number, py: number, wind: number): void {
-    const frames = this.framesFor(art);
-    const m = (frames.length - 1) / 2;
-    const lean = windAt(px, py, wind) * windTuning.strength * swayOf(art);
-    const fi = Math.max(-m, Math.min(m, Math.round(lean))) + m;
-    s.texture = frames[fi];
-    s.anchor.set((art.ax + SWAY_PAD) / (art.img.w + SWAY_PAD * 2), art.ay / art.img.h);
-    s.position.set(px, py);
-    s.visible = true;
-  }
-
-  // every tree is its own sprite, so it can sway a little in the wind
-  private updateTrees(vx0: number, vy0: number, vx1: number, vy1: number, wind: number): void {
-    const t = this.tiles as TileArrays;
-    const n = t.size;
-    let shown = 0;
-    if (this.treeLayer.visible) {
-      const x0 = Math.max(0, Math.floor(vx0 / TILE) - 2);
-      const x1 = Math.min(n - 1, Math.floor(vx1 / TILE) + 2);
-      const y0 = Math.max(0, Math.floor(vy0 / TILE) - 2);
-      const y1 = Math.min(n - 1, Math.floor(vy1 / TILE) + 3);
-      for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) {
-          const idx = y * n + x;
-          if (t.res[idx] !== R.TREE || t.bld[idx] !== B.NONE) continue;
-          if (shown >= this.q.trees) break;
-          const h = hash2(x, y);
-          const art = treeSpriteFor(t.type[idx], h);
-          let s = this.treeSprites[shown];
-          if (!s) {
-            s = new Sprite();
-            this.treeLayer.addChild(s);
-            this.treeSprites[shown] = s;
-          }
-          this.placePlant(s, art, x * TILE + 8 + ((h % 9) - 4), y * TILE + 14 + (((h >> 4) % 7) - 3), wind);
-          shown++;
-        }
-      }
-    }
-    for (let i = shown; i < this.treeSprites.length; i++) this.treeSprites[i].visible = false;
-  }
-
-  // flowers and tufts of grass on free ground, swaying with the same wind as the trees; lower quality draws fewer of them
-  private updatePlants(vx0: number, vy0: number, vx1: number, vy1: number, wind: number): void {
-    const t = this.tiles as TileArrays;
-    const n = t.size;
-    const density = this.q.plantDensity * 100;
-    let shown = 0;
-    if (this.flowerLayer.visible) {
-      const x0 = Math.max(0, Math.floor(vx0 / TILE) - 1);
-      const x1 = Math.min(n - 1, Math.floor(vx1 / TILE) + 1);
-      const y0 = Math.max(0, Math.floor(vy0 / TILE) - 1);
-      const y1 = Math.min(n - 1, Math.floor(vy1 / TILE) + 2);
-      for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) {
-          const idx = y * n + x;
-          if (t.bld[idx] !== B.NONE || t.res[idx] !== R.NONE) continue;
-          const ground = plantsFor(t.type[idx]);
-          if (!ground) continue;
-          const h = hash2(x * 31 + 7, y * 17 + 3);
-          if (h % 1000 >= ground.chance) continue;
-          // a fixed share of the plants is left out, always the same ones, so they do not flicker when you move
-          if ((h >>> 24) % 100 >= density) continue;
-          if (shown >= this.q.plants) break;
-          const art = plantSprite(ground.kinds[(h >>> 10) % ground.kinds.length], (h >>> 14) & 1);
-          let s = this.plantSprites[shown];
-          if (!s) {
-            s = new Sprite();
-            this.flowerLayer.addChild(s);
-            this.plantSprites[shown] = s;
-          }
-          this.placePlant(s, art, x * TILE + 2 + ((h >>> 16) % 12), y * TILE + 6 + ((h >>> 20) % 9), wind);
-          shown++;
-        }
-      }
-    }
-    for (let i = shown; i < this.plantSprites.length; i++) this.plantSprites[i].visible = false;
-  }
-
-  // one texture of flag cloth for a kind, kingdom color, wind level and wave phase
-  private flagTexture(kind: number, colorIdx: number, level: number, phase: number): Texture {
-    const key = ((kind * 16 + colorIdx) * FLAG_LEVELS + level) * FLAG_PHASES + phase;
-    let tex = this.flagTex.get(key);
-    if (!tex) {
-      tex = this.frameTexture(flagImg(kind, KINGDOM_COLORS[colorIdx], level, phase));
-      this.flagTex.set(key, tex);
-    }
-    return tex;
-  }
-
-  // the waving cloth of the kingdom flags: the wind where the flag stands sets how hard it ripples
-  private updateFlags(vx0: number, vy0: number, vx1: number, vy1: number, wind: number): void {
-    const t = this.tiles as TileArrays;
-    const n = t.size;
-    let shown = 0;
-    if (this.flagLayer.visible) {
-      const x0 = Math.max(0, Math.floor(vx0 / TILE) - 3);
-      const x1 = Math.min(n - 1, Math.floor(vx1 / TILE) + 3);
-      const y0 = Math.max(0, Math.floor(vy0 / TILE) - 1);
-      const y1 = Math.min(n - 1, Math.floor(vy1 / TILE) + 4);
-      for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) {
-          if (t.bld[y * n + x] === B.NONE || !flagSpotAt(t, x, y)) continue;
-          if (shown >= this.q.flags) break;
-          const ow = FLAG_SPOT.owner;
-          const colorIdx = ow >= 0 ? (this.kmeta[ow * 2] || 0) % KINGDOM_COLORS.length : 0;
-          const lean = Math.max(0, windAt(FLAG_SPOT.x, FLAG_SPOT.y, wind)) * windTuning.strength;
-          const level = lean < 0.15 ? 0 : lean < 0.55 ? 1 : lean < 1 ? 2 : 3;
-          const phase = (Math.floor(wind / FLAG_FRAME_MS) + ((x * 7 + y * 3) & 3)) & 3;
-          let s = this.flagSprites[shown];
-          if (!s) {
-            s = new Sprite();
-            this.flagLayer.addChild(s);
-            this.flagSprites[shown] = s;
-          }
-          const k = FLAG_KINDS[FLAG_SPOT.kind];
-          s.texture = this.flagTexture(FLAG_SPOT.kind, colorIdx, level, phase);
-          s.anchor.set(FLAG_PAD / (k.w + FLAG_PAD * 2), FLAG_PAD / (k.h + FLAG_PAD * 2));
-          s.position.set(FLAG_SPOT.x, FLAG_SPOT.y);
-          s.visible = true;
-          shown++;
-        }
-      }
-    }
-    for (let i = shown; i < this.flagSprites.length; i++) this.flagSprites[i].visible = false;
-  }
-
-  // the glow of lit windows, forges and torches at night; the painter lists where they are for each chunk
-  private updateLights(vx0: number, vy0: number, vx1: number, vy1: number, now: number, night: number): void {
-    let shown = 0;
-    if (this.lightLayer.visible) {
-      const strength = clamp01((night - 0.1) / 0.5);
-      const c0x = Math.max(0, Math.floor(vx0 / CHUNK_PX));
-      const c1x = Math.min(this.chunksN - 1, Math.floor(vx1 / CHUNK_PX));
-      const c0y = Math.max(0, Math.floor(vy0 / CHUNK_PX));
-      const c1y = Math.min(this.chunksN - 1, Math.floor(vy1 / CHUNK_PX));
-      for (let cy = c0y; cy <= c1y; cy++) {
-        for (let cx = c0x; cx <= c1x; cx++) {
-          const list = this.chunkLights[cy * this.chunksN + cx];
-          if (!list) continue;
-          for (let k = 0; k < list.length; k += 4) {
-            const x = list[k];
-            const y = list[k + 1];
-            if (x < vx0 - 40 || x > vx1 + 40 || y < vy0 - 40 || y > vy1 + 40) continue;
-            if (shown >= this.q.lights) break;
-            const kind = list[k + 3];
-            let s = this.lightSprites[shown];
-            if (!s) {
-              s = new Sprite();
-              s.anchor.set(0.5);
-              this.lightLayer.addChild(s);
-              this.lightSprites[shown] = s;
-            }
-            const flick = 1 - LIGHT_FLICKER[kind] * (0.5 + 0.5 * Math.sin(now / (90 + ((k * 7) % 60)) + x * 0.37 + y * 0.21));
-            s.texture = this.lightTex[kind];
-            s.position.set(x, y);
-            s.scale.set((list[k + 2] * 1.7) / 32);
-            s.alpha = strength * LIGHT_BRIGHT[kind] * flick;
-            s.visible = true;
-            shown++;
-          }
-        }
-      }
-    }
-    for (let i = shown; i < this.lightSprites.length; i++) this.lightSprites[i].visible = false;
-  }
-
-  // chimney smoke over bigger houses, the brewery, the smithy and the tavern, once you are zoomed in
-  private updateSmoke(vx0: number, vy0: number, vx1: number, vy1: number, now: number): void {
-    const t = this.tiles as TileArrays;
-    const n = t.size;
-    const a = clamp01((this.zoom - 0.9) / 0.4);
-    let shown = 0;
-    if (a > 0 && this.smokeTex) {
-      const x0 = Math.max(0, Math.floor(vx0 / TILE) - 2);
-      const x1 = Math.min(n - 1, Math.floor(vx1 / TILE) + 2);
-      const y0 = Math.max(0, Math.floor(vy0 / TILE) - 2);
-      const y1 = Math.min(n - 1, Math.floor(vy1 / TILE) + 3);
-      for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) {
-          const idx = y * n + x;
-          const b = t.bld[idx];
-          if (b === B.NONE || (t.bvar[idx] & 3) !== 0) continue;
-          let source = false;
-          if (b === B.HOUSE) source = t.bvar[idx] >> 2 >= 1 && (hash2(x, y) & 1) === 0;
-          else if (b === BX.BREWERY || b === BX.SMITHY || b === BX.TAVERN) source = true;
-          if (!source) continue;
-          const h = hash2(x, y);
-          for (let k = 0; k < 3; k++) {
-            if (shown >= this.q.puffs) break;
-            const p = (now / 2400 + k / 3 + (h & 255) / 255) % 1;
-            let s = this.smokeSprites[shown];
-            if (!s) {
-              s = new Sprite(this.smokeTex);
-              s.anchor.set(0.5);
-              this.smokeLayer.addChild(s);
-              this.smokeSprites[shown] = s;
-            }
-            s.position.set(x * TILE + 23 + p * 6 + Math.sin(p * 6 + (h & 7)) * 1.5, y * TILE + 3 - p * 16);
-            s.scale.set(0.5 + p * 0.9);
-            s.alpha = (1 - p) * 0.5 * a;
-            s.visible = true;
-            shown++;
-          }
-        }
-      }
-    }
-    for (let i = shown; i < this.smokeSprites.length; i++) this.smokeSprites[i].visible = false;
-  }
-
-  private attachInput(canvas: HTMLCanvasElement): void {
-    const rect = (): DOMRect => (this.host as HTMLElement).getBoundingClientRect();
-    const pos = (e: MouseEvent): Ptr => {
-      const r = rect();
-      return { x: e.clientX - r.left, y: e.clientY - r.top };
-    };
-    const count = (): number => Object.keys(this.ptrs).length;
-    const sw = (): number => this.app.screen.width;
-    const sh = (): number => this.app.screen.height;
-    // One gesture step: the map point that was under the previous midpoint ends up under the new midpoint.
-    const gestureStep = (mid: Ptr, dist: number): void => {
-      const wx = this.camX + (this.lastMid.x - sw() / 2) / this.zoom;
-      const wy = this.camY + (this.lastMid.y - sh() / 2) / this.zoom;
-      if (this.lastDist > 0 && dist > 0) this.zoom = Math.max(this.minZoom, Math.min(MAX_ZOOM, this.zoom * (dist / this.lastDist)));
-      this.camX = wx - (mid.x - sw() / 2) / this.zoom;
-      this.camY = wy - (mid.y - sh() / 2) / this.zoom;
-      this.lastMid = mid;
-      this.lastDist = dist;
-      this.lastGesture = performance.now();
-    };
-    const twoFingers = (): { mid: Ptr; dist: number } => {
-      const k = Object.keys(this.ptrs);
-      const a = this.ptrs[Number(k[0])];
-      const b = this.ptrs[Number(k[1])];
-      return { mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, dist: Math.hypot(a.x - b.x, a.y - b.y) };
-    };
-    const showCursor = (p: Ptr | null): void => {
-      const c = this.cursor as HTMLDivElement;
-      if (!p || this.mode !== 'brush') {
-        c.style.display = 'none';
-        return;
-      }
-      const d = Math.max(8, this.brushRadius * 2 * TILE * this.zoom);
-      c.style.display = 'block';
-      c.style.width = d + 'px';
-      c.style.height = d + 'px';
-      c.style.left = p.x + 'px';
-      c.style.top = p.y + 'px';
-    };
-
-    canvas.addEventListener('pointerdown', (e: PointerEvent) => {
-      canvas.setPointerCapture(e.pointerId);
-      const p = pos(e);
-      this.ptrs[e.pointerId] = p;
-      this.lastGesture = performance.now();
-      if (count() === 1) {
-        this.downPos = p;
-        this.downTime = performance.now();
-        this.moved = false;
-        this.strokeOn = false;
-        this.lastTile = -1;
-      } else if (count() === 2) {
-        const f = twoFingers();
-        this.lastMid = f.mid;
-        this.lastDist = f.dist;
-        this.strokeOn = false;
-        this.moved = true;
-        this.gestureLock = true;
-      }
-      showCursor(p);
-    });
-
-    canvas.addEventListener('pointermove', (e: PointerEvent) => {
-      const prev = this.ptrs[e.pointerId];
-      const p = pos(e);
-      if (!prev) {
-        showCursor(p);
-        return;
-      }
-      this.ptrs[e.pointerId] = p;
-      if (count() >= 2) {
-        const f = twoFingers();
-        gestureStep(f.mid, f.dist);
-        return;
-      }
-      const dp = this.downPos as Ptr;
-      if (!this.moved && Math.hypot(p.x - dp.x, p.y - dp.y) > 6) this.moved = true;
-      const wantPan = this.mode === 'pan' || this.gestureLock || e.buttons === 2 || e.buttons === 4;
-      if (wantPan) {
-        if (this.moved) {
-          this.camX -= (p.x - prev.x) / this.zoom;
-          this.camY -= (p.y - prev.y) / this.zoom;
-          this.lastGesture = performance.now();
-        }
-      } else if (this.moved) {
-        const t = this.tileAt(p.x, p.y);
-        const key = Math.floor(t[1]) * 4096 + Math.floor(t[0]);
-        const now = performance.now();
-        if (!this.strokeOn) {
-          this.strokeOn = true;
-          this.cb.onStroke(t[0], t[1], true);
-          this.lastStroke = now;
-          this.lastTile = key;
-        } else if (key !== this.lastTile && now - this.lastStroke > 60) {
-          this.cb.onStroke(t[0], t[1], false);
-          this.lastStroke = now;
-          this.lastTile = key;
-        }
-      }
-      showCursor(p);
-    });
-
-    const end = (e: PointerEvent): void => {
-      const p = this.ptrs[e.pointerId];
-      const wasSingle = count() === 1;
-      delete this.ptrs[e.pointerId];
-      if (!p) return;
-      this.lastGesture = performance.now();
-      if (count() === 1) {
-        const f = this.ptrs[Number(Object.keys(this.ptrs)[0])];
-        this.lastMid = f;
-        this.lastDist = 0;
-      }
-      if (wasSingle && !this.moved && performance.now() - this.downTime < 600 && e.type === 'pointerup') {
-        const t = this.tileAt(p.x, p.y);
-        if (this.mode === 'pan') this.cb.onTap(t[0], t[1]);
-        else this.cb.onStroke(t[0], t[1], true);
-      }
-      if (this.strokeOn) this.cb.onStrokeEnd();
-      this.strokeOn = false;
-      if (count() === 0) this.gestureLock = false;
-      if (e.pointerType !== 'mouse') showCursor(null);
-    };
-    canvas.addEventListener('pointerup', end);
-    canvas.addEventListener('pointercancel', end);
-    canvas.addEventListener('pointerleave', () => showCursor(null));
-    canvas.addEventListener('contextmenu', (e: Event) => e.preventDefault());
-    canvas.addEventListener(
-      'wheel',
-      (e: WheelEvent) => {
-        e.preventDefault();
-        const p = pos(e);
-        this.lastMid = p;
-        this.lastDist = 1;
-        gestureStep(p, e.deltaY < 0 ? 1.15 : 1 / 1.15);
-        this.lastDist = 0;
-      },
-      { passive: false },
-    );
-  }
-
   destroy(): void {
     this.destroyed = true;
     try {
@@ -1127,6 +638,6 @@ export class GameRenderer {
     } catch (err) {
       // renderer may not be initialised yet
     }
-    if (this.cursor && this.cursor.parentElement) this.cursor.parentElement.removeChild(this.cursor);
+    this.input.destroy();
   }
 }
