@@ -203,7 +203,7 @@ export const OV = 4;
 export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: number, kmeta: Int8Array, lights: number[] | null = null): void {
   paintTerrain(tiles, cx, cy, kmeta, out);
   const n = tiles.size;
-  const { type, res, bld, bvar, owner } = tiles;
+  const { res, bld, bvar, owner } = tiles;
   const x0 = cx * CHUNK;
   const y0 = cy * CHUNK;
   const objs: Obj[] = [];
@@ -225,7 +225,6 @@ export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: 
     for (let tx = x0 - 3; tx < x0 + CHUNK + 3; tx++) {
       if (tx < 0 || tx >= n) continue;
       const idx = ty * n + tx;
-      const t = type[idx];
       const h = hash2(tx, ty);
       const bx = tx * TILE + 8;
       const by = ty * TILE + 14;

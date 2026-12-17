@@ -116,7 +116,8 @@ function countAround(w: World, cx: number, cy: number, r: number, id: number): n
   return c;
 }
 
-function farmCenter(w: World, kd: Kingdom): number[] {
+// the middle of the kingdom's finished fields, or its center when it has none
+function farmCenter(kd: Kingdom): number[] {
   let sx = 0;
   let sy = 0;
   let c = 0;
@@ -140,7 +141,7 @@ function pickLot(w: World, kd: Kingdom, id: number, pm: Record<number, number>):
   const R2 = resource ? 24 : radii ? Math.ceil(maxR) + 8 : 10;
   const tower = id === BX.WATCHTOWER || id === BX.ARCHERTOWER;
   const gate = kd.gate >= 0 ? [kd.gate % n, Math.floor(kd.gate / n)] : [kd.cx, kd.cy];
-  const anchor = id === BX.WINDMILL || id === BX.GRANARY ? farmCenter(w, kd) : tower ? gate : [kd.cx, kd.cy];
+  const anchor = id === BX.WINDMILL || id === BX.GRANARY ? farmCenter(kd) : tower ? gate : [kd.cx, kd.cy];
   let best = -1;
   let bestScore = 1e9;
   for (let dy = -R2; dy <= R2; dy++) {
