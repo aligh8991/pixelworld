@@ -1,31 +1,12 @@
-import { KIND_NAMES, JOB } from '../shared/constants';
-import { BX } from '../shared/buildings';
-import { builtCounts } from './industry';
-import { isSoldier } from './war';
+import { KIND_NAMES } from '../shared/constants';
 import { knowledgeLines } from './knowledge';
+import { carriedText } from './gear';
 import { CLAN_NAMES, personName, personTraits, clanOf, motherOf, fatherOf, childrenOf, herdAround, kingdomFaith, kingdomCulture, kingdomTongue, moodWord } from './culture';
 import type { World, Kingdom } from './world';
 
 // What the inspect window says about people, animals and kingdoms: names, clans, traits, moods, faith, family, what they carry and what a kingdom knows.
 export function personTitle(w: World, i: number): string {
   return personName(w, i) + ' (' + KIND_NAMES[w.units.kind[i]] + ')';
-}
-
-function carried(w: World, i: number): string {
-  const u = w.units;
-  const k = u.kingdom[i];
-  if (isSoldier(i)) {
-    const kd = k >= 0 ? w.kingdoms[k] : null;
-    if (kd && builtCounts(w, kd)[BX.SMITHY] > 0 && kd.iron >= 1) return 'Iron sword and shield';
-    if (kd && (kd.copper || 0) >= 1) return 'Copper spear';
-    return 'Wooden club';
-  }
-  const job = u.job[i];
-  if (job === JOB.WOOD) return 'Axe';
-  if (job === JOB.STONE) return 'Pickaxe';
-  if (job === JOB.FARM) return 'Hoe';
-  if (job === JOB.BUILD) return 'Hammer';
-  return '';
 }
 
 function familyLines(w: World, i: number): string[] {
@@ -50,7 +31,7 @@ export function personLines(w: World, i: number): string[] {
   out.push('Lifespan: ' + Math.floor(u.maxAge[i]) + ' years');
   if (k >= 0 && w.kingdoms[k] && w.kingdoms[k].alive) out.push('Faith: ' + kingdomFaith(w, k).name);
   for (const l of familyLines(w, i)) out.push(l);
-  const item = carried(w, i);
+  const item = carriedText(w, i);
   if (item) out.push('Carries: ' + item);
   return out;
 }

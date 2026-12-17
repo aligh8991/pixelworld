@@ -3,12 +3,12 @@ import type { World } from './world';
 import { step, applyBrush, buildStats, inspectAt } from './step';
 import { serializeWorld, deserializeWorld } from './serialize';
 import { yearOf } from './world';
-import { TICK_MS, ST, JOB } from '../shared/constants';
-import { stageOf, roleOf, ROLE } from '../shared/look';
+import { TICK_MS, ST } from '../shared/constants';
+import { stageOf } from '../shared/look';
 import { isSoldier, generalOf, makePeace, cancelPlot } from './war';
 import { buildWarView } from './warView';
 import { buildUnitView } from './unitView';
-import { shopRole } from './units';
+import { frameGear, baseRole, gearBits } from './gear';
 import { cloudsOf, intensity } from './weather';
 import { fireTiles, boltList } from './fire';
 import { effectsOf } from './disaster';
@@ -47,19 +47,13 @@ function sendReady(w: World): void {
   forceFrame = true;
 }
 
-// soldiers carry weapons, villagers on a shop shift swing the tool of that shop, everyone else follows the job
-function roleFor(w: World, i: number): number {
+// the units of a frame, with the tool of every person's job (role) and what they carry and wear (gear, see gear.ts)
+function buildUnitFrame(w: World): UnitFrame & { gear: Uint8Array } {
   const u = w.units;
-  if (isSoldier(i)) return ROLE.SOLDIER;
-  if (u.job[i] === JOB.WANDER && u.state[i] === ST.WORK && u.target[i] <= -2) return shopRole(w, i);
-  return roleOf(u.job[i], u.state[i]);
-}
-
-function buildUnitFrame(w: World): UnitFrame {
-  const u = w.units;
+  const g = frameGear(w);
   let n = 0;
   for (let i = 0; i < u.count; i++) if (u.alive[i] === 1) n++;
-  const f: UnitFrame = {
+  const f: UnitFrame & { gear: Uint8Array } = {
     n,
     id: new Int32Array(n),
     x: new Float32Array(n),
@@ -72,6 +66,7 @@ function buildUnitFrame(w: World): UnitFrame {
     look: new Uint8Array(n),
     stage: new Uint8Array(n),
     role: new Uint8Array(n),
+    gear: new Uint8Array(n),
   };
   let k = 0;
   for (let i = 0; i < u.count; i++) {
@@ -87,7 +82,9 @@ function buildUnitFrame(w: World): UnitFrame {
     f.sex[k] = u.sex[i];
     f.look[k] = u.look[i];
     f.stage[k] = stageOf(u.kind[i], u.age[i], u.maxAge[i]);
-    f.role[k] = u.kind[i] < 4 ? roleFor(w, i) : 0;
+    const role = u.kind[i] < 4 ? baseRole(w, i) : 0;
+    f.role[k] = role;
+    f.gear[k] = gearBits(w, i, g, role);
     k++;
   }
   return f;
@@ -157,7 +154,7 @@ function sendFrame(w: World): void {
   const fx = Float32Array.from(drainFx(w));
   post(
     { type: 'frame', tick: w.tick, year: yearOf(w), units: uf, patches, kmeta: km, clouds, fires, bolts, effects, fx, events, stats },
-    [uf.id.buffer, uf.x.buffer, uf.y.buffer, uf.kind.buffer, uf.kingdom.buffer, uf.bubble.buffer, uf.flags.buffer, uf.sex.buffer, uf.look.buffer, uf.stage.buffer, uf.role.buffer, patches.buffer, km.buffer, clouds.buffer, fires.buffer, bolts.buffer, effects.buffer, fx.buffer],
+    [uf.id.buffer, uf.x.buffer, uf.y.buffer, uf.kind.buffer, uf.kingdom.buffer, uf.bubble.buffer, uf.flags.buffer, uf.sex.buffer, uf.look.buffer, uf.stage.buffer, uf.role.buffer, uf.gear.buffer, patches.buffer, km.buffer, clouds.buffer, fires.buffer, bolts.buffer, effects.buffer, fx.buffer],
   );
 }
 

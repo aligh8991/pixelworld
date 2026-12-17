@@ -1,9 +1,9 @@
-import { KIND_HP, KIND_DMG, KIND_SPEED, JOB, ST } from '../shared/constants';
-import { stageOf, roleOf, ROLE } from '../shared/look';
+import { KIND_HP, KIND_DMG, KIND_SPEED, ST } from '../shared/constants';
+import { stageOf, ROLE } from '../shared/look';
 import type { UnitView } from '../shared/protocol';
 import { isSoldier, generalOf } from './war';
-import { shopRole } from './units';
 import { rulesKingdom } from './ruler';
+import { frameGear, baseRole, gearBits } from './gear';
 import type { World } from './world';
 
 // the colour number that means no kingdom (see NEUTRAL_COLOR in render/art/units.ts)
@@ -18,12 +18,8 @@ export function buildUnitView(w: World, i: number): UnitView {
   const k = u.kingdom[i];
   const soldier = person && isSoldier(i);
   const general = soldier && k >= 0 && generalOf(k) === i;
-  let role = ROLE.NONE;
-  if (person) {
-    if (soldier) role = ROLE.SOLDIER;
-    else if (u.job[i] === JOB.WANDER && u.state[i] === ST.WORK && u.target[i] <= -2) role = shopRole(w, i);
-    else role = roleOf(u.job[i], u.state[i]);
-  }
+  const role = person ? baseRole(w, i) : ROLE.NONE;
+  const gear = person ? gearBits(w, i, frameGear(w), role) : 0;
   const hp = Math.max(0, Math.ceil(u.hp[i]));
   const damage = KIND_DMG[kind] * (soldier ? 2.2 : 1) * (general ? 1.3 : 1);
   const armor = soldier ? Math.round((1 - 0.6 * (general ? 0.7 : 1)) * 100) : 0;
@@ -32,6 +28,7 @@ export function buildUnitView(w: World, i: number): UnitView {
     sex: u.sex[i],
     stage: stageOf(kind, u.age[i], u.maxAge[i]),
     role,
+    gear,
     look: u.look[i],
     color: k >= 0 && w.kingdoms[k] ? w.kingdoms[k].color : NO_KINGDOM,
     age: Math.floor(u.age[i]),

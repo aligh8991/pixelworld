@@ -73,6 +73,7 @@ export interface Stats {
 }
 
 // flags: bit 0 faces left, bit 1 is moving, bit 2 is working, bit 3 is a general
+// gear: what each person carries and wears besides the tool of the job (see WEAPON in look.ts); a frame without it (older code, tests) shows none
 export interface UnitFrame {
   n: number;
   id: Int32Array;
@@ -86,15 +87,17 @@ export interface UnitFrame {
   look: Uint8Array;
   stage: Uint8Array;
   role: Uint8Array;
+  gear?: Uint8Array;
 }
 
-// What the creature window shows about a person or an animal: how to draw the portrait (kind, sex, stage, role, look and the kingdom colour, 8 for none),
+// What the creature window shows about a person or an animal: how to draw the portrait (kind, sex, stage, role, gear, look and the kingdom colour, 8 for none),
 // and the numbers: age and lifespan in years, health, hunger in per cent, damage per second, armour in per cent and speed in tiles per second.
 export interface UnitView {
   kind: number;
   sex: number;
   stage: number;
   role: number;
+  gear?: number;
   look: number;
   color: number;
   age: number;
