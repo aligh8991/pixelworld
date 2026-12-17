@@ -24,8 +24,6 @@ export const BUILDING_KEYS = ['', 'townhall', 'house', 'farm', 'palisade', 'wall
 
 export const BUILDING_LABELS = ['', 'Town hall', 'House', 'Farm', 'Palisade', 'Stone wall', 'Gate', 'Keep', 'Stockpile', 'Windmill', 'Granary', 'Sawmill', 'Mine', 'Quarry', 'Well', 'Market', 'Brewery', 'Smithy', 'Temple', 'Tavern', 'Barracks', 'Watch tower', 'Archer tower', 'Fishing dock', 'Harbor'];
 
-export const HOUSE_TIER_NAMES = ['Tent', 'Hut', 'House', 'Stone house', 'Manor'];
-
 export function isKitBuilding(id: number): boolean {
   return id >= 9 && id < BUILDING_KEYS.length;
 }

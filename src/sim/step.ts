@@ -1,6 +1,6 @@
-import { T, R, B, DT, KIND_NAMES, BUILDING_NAMES, JOB_NAMES, KIND, ST, isForestLike } from '../shared/constants';
+import { T, R, B, KIND_NAMES, BUILDING_NAMES, JOB_NAMES, KIND, ST, isForestLike } from '../shared/constants';
 import { FX } from '../shared/fx';
-import { updateUnit, spawnUnit, killUnit, releaseJob } from './units';
+import { updateUnit, spawnUnit, killUnit } from './units';
 import { foundingScan, updateKingdoms } from './kingdom';
 import { updatePorts, updateBoat } from './ports';
 import { updateIndustry } from './industry';
@@ -375,10 +375,3 @@ export function inspectAt(w: World, x: number, y: number, prefer: number = -1): 
   // plain land: nothing to inspect
   return null;
 }
-
-export function releaseAll(w: World): void {
-  const u = w.units;
-  for (let i = 0; i < u.count; i++) if (u.alive[i] === 1) releaseJob(w, i);
-}
-
-export const TICK_SECONDS = DT;

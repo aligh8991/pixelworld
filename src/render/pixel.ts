@@ -1,5 +1,3 @@
-import { createRng } from '../sim/rng';
-
 export class PixelGrid {
   w: number;
   h: number;
@@ -70,14 +68,4 @@ export class PixelGrid {
     }
     return c;
   }
-}
-
-export function seeded(seed: number): () => number {
-  return createRng(seed).next;
-}
-
-export function hash2(x: number, y: number): number {
-  let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return (h ^ (h >>> 16)) >>> 0;
 }

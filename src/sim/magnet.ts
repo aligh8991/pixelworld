@@ -16,11 +16,6 @@ export const MAX_HELD = 60;
 
 const held = new WeakMap<World, Held>();
 
-export function heldCount(w: World): number {
-  const h = held.get(w);
-  return h ? h.ids.length : 0;
-}
-
 export function magnet(w: World, phase: 'grab' | 'move' | 'drop', x: number, y: number, radius: number): void {
   if (phase === 'drop') {
     held.delete(w);
