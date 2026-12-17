@@ -8,14 +8,29 @@ import { lawsOf } from './laws';
 
 // Big disasters last a few seconds. A meteor falls for 8 ticks and then hits: it wrecks everything in its crater, turns the middle of it into lava,
 // kills what stands in it, hurts what is near it and sets fire to what can burn around it. An earthquake shakes an area for five seconds: buildings collapse,
-// trees fall, hills rise out of flat land and people are hurt. With the harm law switched off they leave people and animals alone.
-// Disasters are not saved with the world.
+// trees fall, hills rise out of flat land and people are hurt. It also splits the ground: jagged fissures run out from its middle, with branches, and every tile on them
+// becomes glowing lava (a building on it is wrecked, trees and fields are gone, and people standing in it are killed unless the harm law is off). A fissure cools after a minute or two
+// into a ridge of mountain rock, so the quake leaves scars in the map, as in WorldBox. The village center cannot be destroyed, so a fissure goes round it.
+// With the harm law switched off they leave people and animals alone. Disasters are not saved with the world, and neither is how long the lava of a fissure has left to cool.
 export const METEOR = 0;
 export const QUAKE = 1;
 export const METEOR_FALL = 8;
 export const METEOR_LIFE = 30;
 export const QUAKE_LIFE = 50;
 export const MAX_EFFECTS = 10;
+// a fissure cools after this many ticks, plus up to this many more depending on the tile, so a whole fissure does not turn to rock at once
+export const FISSURE_COOL = 900;
+const FISSURE_SPREAD = 600;
+const MAX_HEADS = 40;
+
+// the tip of one crack on its way out from the middle of an earthquake
+interface Head {
+  x: number;
+  y: number;
+  a: number;
+  left: number;
+  depth: number;
+}
 
 export interface Effect {
   kind: number;
@@ -24,9 +39,12 @@ export interface Effect {
   r: number;
   age: number;
   life: number;
+  heads?: Head[];
 }
 
 const byWorld = new WeakMap<World, Effect[]>();
+// the lava tiles of the fissures and the tick each one cools at
+const fissureByWorld = new WeakMap<World, Map<number, number>>();
 
 export function effectsOf(w: World): Effect[] {
   let list = byWorld.get(w);
@@ -35,6 +53,15 @@ export function effectsOf(w: World): Effect[] {
     byWorld.set(w, list);
   }
   return list;
+}
+
+function fissuresOf(w: World): Map<number, number> {
+  let m = fissureByWorld.get(w);
+  if (!m) {
+    m = new Map<number, number>();
+    fissureByWorld.set(w, m);
+  }
+  return m;
 }
 
 // a disaster that is already going on near the spot is not started a second time while the player drags over it
@@ -92,9 +119,66 @@ function impact(w: World, e: Effect): void {
   igniteArea(w, e.x, e.y, reach);
 }
 
+// Runs the cracks of an earthquake a few steps further out, and turns the tiles they cross into lava. Returns the tiles that became lava this time.
+// The first time it is called the cracks are started: a star of them from the middle, each with a length. A crack wanders (it turns a little at every step), stops at the sea or at the edge of the map,
+// and now and then splits off a shorter crack.
+function splitGround(w: World, e: Effect): Set<number> {
+  const n = w.size;
+  const made = new Set<number>();
+  if (!e.heads) {
+    const heads: Head[] = [];
+    const count = Math.min(14, 6 + Math.round(e.r / 3));
+    for (let k = 0; k < count; k++) {
+      heads.push({ x: e.x, y: e.y, a: (k / count) * Math.PI * 2 + (w.rng.next() - 0.5) * 0.5, left: Math.max(3, Math.round(e.r * (0.5 + 0.5 * w.rng.next()))), depth: 0 });
+    }
+    e.heads = heads;
+  }
+  const heads = e.heads;
+  const fissure = fissuresOf(w);
+  const steps = Math.max(2, Math.ceil(e.r / 6));
+  for (let s = 0; s < steps; s++) {
+    const count = heads.length;
+    for (let k = 0; k < count; k++) {
+      const h = heads[k];
+      if (h.left <= 0) continue;
+      h.a += (w.rng.next() - 0.5) * 0.8;
+      h.x += Math.cos(h.a);
+      h.y += Math.sin(h.a);
+      h.left--;
+      const tx = Math.floor(h.x);
+      const ty = Math.floor(h.y);
+      if (tx < 0 || ty < 0 || tx >= n || ty >= n) {
+        h.left = 0;
+        continue;
+      }
+      const idx = ty * n + tx;
+      const t = w.type[idx];
+      if (t <= T.OCEAN) {
+        h.left = 0;
+        continue;
+      }
+      if (h.depth < 2 && h.left > 2 && heads.length < MAX_HEADS && w.rng.chance(0.12)) {
+        heads.push({ x: h.x, y: h.y, a: h.a + (w.rng.chance(0.5) ? -1 : 1) * (0.6 + w.rng.next() * 0.5), left: Math.max(2, Math.floor(h.left * 0.5)), depth: h.depth + 1 });
+      }
+      if (t === T.LAVA) continue;
+      // a building on the fissure falls; the village center cannot, so the crack goes on round it
+      if (w.bld[idx] !== B.NONE) wreck(w, tx, ty);
+      if (w.bld[idx] !== B.NONE) continue;
+      w.type[idx] = T.LAVA;
+      w.res[idx] = R.NONE;
+      w.bvar[idx] = 0;
+      fissure.set(idx, w.tick + FISSURE_COOL + (idx % FISSURE_SPREAD));
+      touch(w, idx);
+      made.add(idx);
+    }
+  }
+  return made;
+}
+
 function shake(w: World, e: Effect): void {
   const n = w.size;
   const fade = 1 - e.age / e.life;
+  const split = splitGround(w, e);
   const samples = Math.max(8, Math.round((e.r * e.r) / 6));
   for (let s = 0; s < samples; s++) {
     const a = w.rng.next() * Math.PI * 2;
@@ -130,6 +214,11 @@ function shake(w: World, e: Effect): void {
   const u = w.units;
   for (let i = 0; i < u.count; i++) {
     if (u.alive[i] === 0 || u.kind[i] >= KIND.FISHBOAT) continue;
+    // whoever stands where the ground splits falls into the lava
+    if (split.size > 0 && split.has(Math.floor(u.y[i]) * n + Math.floor(u.x[i]))) {
+      killUnit(w, i, 'earthquake');
+      continue;
+    }
     if (Math.hypot(u.x[i] - e.x, u.y[i] - e.y) > e.r) continue;
     if (w.rng.chance(0.08 + 0.15 * fade)) {
       u.hp[i] -= 30;
@@ -138,8 +227,25 @@ function shake(w: World, e: Effect): void {
   }
 }
 
+// the lava of the fissures cools into mountain rock when its time has come; a fissure the player has painted over is forgotten
+function coolFissures(w: World, fissure: Map<number, number>): void {
+  fissure.forEach((at, idx) => {
+    if (w.type[idx] !== T.LAVA) {
+      fissure.delete(idx);
+    } else if (w.tick >= at) {
+      w.type[idx] = T.MOUNTAIN;
+      w.res[idx] = (idx & 3) === 0 ? R.ROCK : R.NONE;
+      w.bvar[idx] = 0;
+      touch(w, idx);
+      fissure.delete(idx);
+    }
+  });
+}
+
 // Without a disaster this does nothing and never touches the random numbers, so worlds without them play out exactly as before.
 export function updateDisasters(w: World): void {
+  const fissure = fissureByWorld.get(w);
+  if (fissure && fissure.size > 0 && w.tick % 10 === 0) coolFissures(w, fissure);
   const list = effectsOf(w);
   if (list.length === 0) return;
   for (let i = list.length - 1; i >= 0; i--) {
