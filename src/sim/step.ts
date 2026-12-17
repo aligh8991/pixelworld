@@ -1,4 +1,4 @@
-import { T, R, B, DT, KIND_NAMES, TERRAIN_NAMES, BUILDING_NAMES, JOB_NAMES, KIND, ST, isForestLike } from '../shared/constants';
+import { T, R, B, DT, KIND_NAMES, BUILDING_NAMES, JOB_NAMES, KIND, ST, isForestLike } from '../shared/constants';
 import { FX } from '../shared/fx';
 import { updateUnit, spawnUnit, killUnit, releaseJob } from './units';
 import { foundingScan, updateKingdoms } from './kingdom';
@@ -313,10 +313,11 @@ export function buildStats(w: World): Stats {
 }
 
 // What a tap finds: a ship, a person or animal, or a building. Plain land (even inside a kingdom) is not inspected, so it returns null.
-// prefer is a creature that is asked for by number (a window refreshing itself after an edit): it is that creature or nothing, never its neighbour.
+// prefer is for a window that refreshes itself after an edit: a creature's number asks for that creature (or nothing, never its neighbour),
+// and -2 asks for the building on the tile only, so a kingdom window never turns into the window of someone standing next to it.
 export function inspectAt(w: World, x: number, y: number, prefer: number = -1): InspectInfo | null {
   const u = w.units;
-  if (prefer < 0) {
+  if (prefer === -1) {
     for (let j = 0; j < u.count; j++) {
       if (u.alive[j] === 0 || u.kind[j] < KIND.FISHBOAT || Math.hypot(u.x[j] - x, u.y[j] - y) > 1.8) continue;
       const owner = u.kingdom[j] >= 0 ? w.kingdoms[u.kingdom[j]].name : 'none';
@@ -329,7 +330,7 @@ export function inspectAt(w: World, x: number, y: number, prefer: number = -1): 
   if (prefer >= 0) {
     if (prefer < u.count && u.alive[prefer] === 1 && u.kind[prefer] < KIND.FISHBOAT) best = prefer;
     else return null;
-  } else {
+  } else if (prefer === -1) {
     let bd = 1.6 * 1.6;
     queryNear(w, x, y, 1.6, (j: number) => {
       const d = (u.x[j] - x) * (u.x[j] - x) + (u.y[j] - y) * (u.y[j] - y);
@@ -372,7 +373,6 @@ export function inspectAt(w: World, x: number, y: number, prefer: number = -1): 
     return { title: BUILDING_NAMES[b], lines, x, y, kingdom: ow, unit: -1, building: b };
   }
   // plain land: nothing to inspect
-  void TERRAIN_NAMES;
   return null;
 }
 

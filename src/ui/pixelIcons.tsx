@@ -1,6 +1,7 @@
 // Small pixel-art icons for the interface, drawn as crisp squares so they look the same at any size.
 // Each icon is rows of letters: a dot is empty, every other letter is a colour of the icon's palette.
 // An icon can take one colour of its own (a kingdom's colour on a banner) through the letter c.
+// Every pixel of an icon is drawn a whole number of screen pixels wide (the size asked for is rounded to the nearest whole scale), so no icon is ever blurred.
 import type { ReactElement } from 'react';
 
 interface IconArt {
@@ -136,7 +137,8 @@ export function PixelIcon(p: { name: string; size?: number; color?: string }): R
   if (!art) return null;
   const h = art.rows.length;
   const w = art.rows[0].length;
-  const size = p.size || 20;
+  // a whole number of screen pixels for every icon pixel, never less than one
+  const scale = Math.max(1, Math.round((p.size || 20) / w));
   const rects: ReactElement[] = [];
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -147,7 +149,7 @@ export function PixelIcon(p: { name: string; size?: number; color?: string }): R
     }
   }
   return (
-    <svg width={size} height={(size * h) / w} viewBox={'0 0 ' + w + ' ' + h} shapeRendering="crispEdges" style={{ display: 'block', imageRendering: 'pixelated', flex: 'none' }} aria-hidden="true">
+    <svg width={w * scale} height={h * scale} viewBox={'0 0 ' + w + ' ' + h} shapeRendering="crispEdges" style={{ display: 'block', imageRendering: 'pixelated', flex: 'none' }} aria-hidden="true">
       {rects}
     </svg>
   );

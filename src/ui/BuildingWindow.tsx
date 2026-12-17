@@ -5,7 +5,8 @@ import { WbWindow, Slot } from './wbWindow';
 import type { WbTab } from './wbWindow';
 import { KingdomPanel, colorOfKingdom } from './KingdomPanel';
 
-// The window of a building (or a ship): tabs on its left edge for the building and for the kingdom it belongs to.
+// The window of a village building (or a ship), as WorldBox does its village window: the title is the village with its people beside the name,
+// the tabs on the left edge are the building and the kingdom, and the kingdom banner is beside the name.
 // The kingdom tab has the kingdom's numbers, the ruler, and the powers over the realm and its diplomacy.
 interface Props {
   info: InspectInfo;
@@ -24,19 +25,24 @@ export function BuildingWindow({ info, stats, onClose, onEdit, onRename, onJump 
   const shown = tabs.some((t) => t.id === tab) ? tab : 'building';
   const col = k ? colorOfKingdom(k.color) : '#8a8a8a';
   return (
-    <WbWindow title={info.title} tabs={tabs} tab={shown} onTab={setTab} onClose={onClose}>
+    <WbWindow title={k ? k.name + ' ' + k.pop : info.title} titleIcons={k ? [] : []} tabs={tabs} tab={shown} onTab={setTab} onClose={onClose}>
       {shown === 'building' && (
         <>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div style={{ width: 64, height: 64, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(#5d8a4a, #3f6a38)', border: '3px solid #26281f' }}>
-              <PixelIcon name="house" size={44} />
+              <PixelIcon name="house" size={45} />
             </div>
-            {k && (
-              <button className="wb-btn" style={{ flex: 1, justifyContent: 'flex-start', minWidth: 0 }} aria-label="Go to the realm" onClick={() => onJump(k.x, k.y)}>
-                <PixelIcon name="banner" size={16} color={col} />
-                <span style={{ color: '#7ff0e0', overflow: 'hidden', textOverflow: 'ellipsis' }}>{k.name}</span>
-              </button>
-            )}
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div className="wb-slot" style={{ justifyContent: 'center' }}>
+                <span>{info.title}</span>
+              </div>
+              {k && (
+                <button className="wb-btn" style={{ justifyContent: 'flex-start', minWidth: 0 }} aria-label="Go to the realm" onClick={() => onJump(k.x, k.y)}>
+                  <PixelIcon name="banner" size={16} color={col} />
+                  <span style={{ color: '#7ff0e0', overflow: 'hidden', textOverflow: 'ellipsis' }}>{k.name}</span>
+                </button>
+              )}
+            </div>
           </div>
           {k && (
             <div className="wb-grid">
