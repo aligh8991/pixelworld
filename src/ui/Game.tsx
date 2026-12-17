@@ -6,6 +6,7 @@ import type { Brush, EditOp, FromWorker, GameEvent, GenOptions, InspectInfo, Law
 import { GameRenderer } from '../render/GameRenderer';
 import { CombatFx } from '../render/combatFx';
 import { SiegeFx } from '../render/siegeFx';
+import { LavaFx } from '../render/lavaFx';
 import { setFireData } from '../render/weatherFx';
 import { setWindTuning } from '../render/windTuning';
 import { periodOf } from '../render/sky';
@@ -45,6 +46,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   const rend = useRef<GameRenderer | null>(null);
   const combat = useRef<CombatFx | null>(null);
   const siege = useRef<SiegeFx | null>(null);
+  const lava = useRef<LavaFx | null>(null);
   const sim = useRef<SimClient | null>(null);
   const statsRef = useRef<Stats | null>(null);
   const quitAfterSave = useRef(false);
@@ -113,9 +115,11 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     const handle = (m: FromWorker) => {
       if (m.type === 'ready') {
         r.setTiles(m.tiles, m.kmeta);
-        // the life of the map (fights, banners, work and ruins) and the siege engines join it once it exists
+        // the life of the map (fights, banners, work and ruins), the siege engines and the sparks of the lava join it once it exists
         if (!combat.current) combat.current = new CombatFx(r);
         if (!siege.current) siege.current = new SiegeFx(r);
+        if (lava.current) lava.current.destroy();
+        lava.current = new LavaFx(r, m.tiles);
         post({ type: 'speed', value: 1 });
         post({ type: 'laws', laws: lawsRef.current });
         setReady(true);
@@ -179,6 +183,10 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
       if (siege.current) {
         siege.current.destroy();
         siege.current = null;
+      }
+      if (lava.current) {
+        lava.current.destroy();
+        lava.current = null;
       }
       r.destroy();
       setFireData(new Int32Array(0), new Float32Array(0), new Float32Array(0));
