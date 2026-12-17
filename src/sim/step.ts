@@ -71,6 +71,7 @@ function environment(w: World): void {
     } else if (t === T.LAVA && w.rng.chance(0.02)) {
       w.type[idx] = T.MOUNTAIN;
       w.res[idx] = R.ROCK;
+      w.bvar[idx] = 0;
       touch(w, idx);
     }
   }
@@ -105,10 +106,15 @@ function paintResource(w: World, res: number, x: number, y: number, radius: numb
 
 // Changes the ground of one tile. A building cannot stand on water, lava or a mountain, so it is destroyed like a wreck and its kingdom plans around it;
 // the village center cannot be destroyed, so the ground under it stays. On other ground a building stays and nothing grows under it.
+// Snow keeps the height of the ground it is painted on: on a mountain (or lava, or snow already on a mountain) it gets a 1 in bvar and on a hill a 2, so the painter
+// draws it as high as the ground around it and not as a hollow (see levelOfTile in render/art/terrain.ts). Any other ground clears the mark.
 function setTerrain(w: World, tx: number, ty: number, t: number): void {
   const idx = ty * w.size + tx;
   const was = w.type[idx];
   if (was === t) return;
+  const wasMark = w.bvar[idx];
+  const wasHigh = was === T.MOUNTAIN || was === T.LAVA || (was === T.SNOW && wasMark === 1);
+  const wasHill = was === T.HILLS || (was === T.SNOW && wasMark === 2);
   w.type[idx] = t;
   if (w.bld[idx] !== B.NONE) {
     if (t <= T.OCEAN || t === T.LAVA || t === T.MOUNTAIN) {
@@ -123,6 +129,7 @@ function setTerrain(w: World, tx: number, ty: number, t: number): void {
       return;
     }
   }
+  w.bvar[idx] = t === T.SNOW ? (wasHigh ? 1 : wasHill ? 2 : 0) : 0;
   decorate(w, idx, t);
   touch(w, idx);
 }
