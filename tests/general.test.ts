@@ -51,7 +51,8 @@ describe('generals', () => {
         expect(w.units.alive[g]).toBe(1);
         expect(soldier[g]).toBe(1);
         expect(w.units.kingdom[g]).toBe(kd.id);
-        expect(commandBonus(w, g)).toBeGreaterThan(1.2);
+        // the general's 30% is multiplied by his weapon (a bow is 0.85, a mace 1.2), so even a general with a bow in wood hits harder than a plain soldier
+        expect(commandBonus(w, g)).toBeGreaterThan(1.05);
         seen++;
       }
     }

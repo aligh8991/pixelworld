@@ -31,27 +31,30 @@ function goldVillage(): World {
 }
 
 describe('ores', () => {
-  it('lie only in hills and mountains, the same every time, and leave stone alone', () => {
+  // nobody can walk on a mountain, so every ore (iron too) lies in the hills and the mountains have none
+  it('lie only in the hills, the same every time, and leave stone alone', () => {
     let ores = 0;
     let copper = 0;
     let gold = 0;
+    let iron = 0;
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const a = generateWorld(seed, 128, 'continents').tiles;
       const b = generateWorld(seed, 128, 'continents').tiles;
       expect(Array.from(a.res)).toEqual(Array.from(b.res));
       for (let i = 0; i < a.res.length; i++) {
         const r = a.res[i];
-        if (r !== R.COPPER && r !== R.GOLD && r !== R.GEMS) continue;
+        if (r !== R.COPPER && r !== R.GOLD && r !== R.GEMS && r !== R.IRON) continue;
         ores++;
         if (r === R.COPPER) copper++;
         if (r === R.GOLD) gold++;
-        expect(a.type[i] === T.MOUNTAIN || a.type[i] === T.HILLS).toBe(true);
-        if (r !== R.COPPER) expect(a.type[i]).toBe(T.MOUNTAIN);
+        if (r === R.IRON) iron++;
+        expect(a.type[i]).toBe(T.HILLS);
       }
     }
     expect(ores).toBeGreaterThan(0);
     expect(copper).toBeGreaterThan(0);
     expect(gold).toBeGreaterThan(0);
+    expect(iron).toBeGreaterThan(0);
   });
 
   it('have names and sprites', () => {

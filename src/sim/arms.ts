@@ -39,10 +39,10 @@ export function weaponOfLook(look: number): number {
   return ((look * 7 + (look >> 3)) % 5) + 1;
 }
 
-// how much harder than a plain soldier this soldier hits, by his weapon and the metal of his kingdom
+// how much harder than a plain soldier this soldier hits, by his weapon and the metal of his kingdom; 1 for anyone who is not a living person
 export function attackOf(w: World, i: number): number {
   const u = w.units;
-  if (u.kind[i] >= 4) return 1;
+  if (i < 0 || i >= u.count || u.alive[i] !== 1 || u.kind[i] >= 4) return 1;
   return WEAPON_POWER[weaponOfLook(u.look[i])] * TIER_POWER[tierOf(w, u.kingdom[i])];
 }
 
