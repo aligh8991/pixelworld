@@ -303,12 +303,13 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     setToolId(id);
     if (c === 'god') setInfo(null);
   };
-  // the buttons of the inspect window: they change the person or the kingdom that was inspected, then show it again
+  // The buttons of the information windows change the creature or the kingdom that was inspected, then the window is refreshed.
+  // A creature is asked for by its number, so the window never jumps to a neighbour (or to nothing but its own death) and keeps its tab.
   const edit = (op: EditOp, name?: string) => {
     if (!info) return;
     post({ type: 'edit', op, unit: info.unit, kingdom: info.kingdom, name });
     const at = info;
-    window.setTimeout(() => post({ type: 'inspect', x: at.x, y: at.y, req: 1 }), 150);
+    window.setTimeout(() => post({ type: 'inspect', x: at.x, y: at.y, req: 1, unit: at.unit }), 150);
   };
   const rename = () => {
     if (!info) return;
@@ -368,7 +369,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
         ))}
       </div>
 
-      {info && <InspectPanel info={info} onClose={() => setInfo(null)} onEdit={(op) => edit(op)} onRename={rename} />}
+      {info && <InspectPanel info={info} stats={stats} onClose={() => setInfo(null)} onEdit={(op) => edit(op)} onRename={rename} onJump={jump} />}
 
       {menu && (
         <GameMenu

@@ -34,12 +34,12 @@ export const ICONS: Record<string, IconArt> = {
     rows: ['pcccccc', 'pcccccc', 'pcccccc', 'pccccc.', 'pcccc..', 'pccc...', 'p......', 'p......', 'p......'],
     palette: { p: '#3a2a1c' },
   },
-  // a dagger: a plot
+  // a dagger: a plot, and a rebellion
   dagger: {
     rows: ['........s', '.......ss', '......ss.', '.....ss..', '....ss...', '..hss....', '...hh....', '..gh.h...', '.g.......'],
     palette: { s: '#dfe6f2', h: '#c79a3a', g: '#6b4a2a' },
   },
-  // a heart: health, and healing
+  // a heart: health, popularity, and healing
   heart: {
     rows: ['.rr...rr.', 'rwrr.rrrr', 'rrrrrrrrr', 'rrrrrrrrr', '.rrrrrrr.', '..rrrrr..', '...rrr...', '....r....'],
     palette: { r: '#d23a3a', w: '#ff9a9a' },
@@ -49,7 +49,7 @@ export const ICONS: Record<string, IconArt> = {
     rows: ['....y....', '....c....', '..ppppp..', '.ppppppp.', '.bbbbbbb.', '.bbbbbbb.', '.ddddddd.'],
     palette: { y: '#ffd23a', c: '#f4ecd8', p: '#ff9ac8', b: '#c98a4a', d: '#2a1f2d' },
   },
-  // a loaf of bread: hunger, and feeding
+  // a loaf of bread: hunger, food, and feeding
   bread: {
     rows: ['.........', '..bbbbb..', '.bbwbwbb.', 'bbbbbbbbb', 'bbbbbbbbb', '.bbbbbbb.', '..ddddd..'],
     palette: { b: '#d29a4a', w: '#f0c878', d: '#8a5a28' },
@@ -64,7 +64,7 @@ export const ICONS: Record<string, IconArt> = {
     rows: ['...bbb...', '...bbb...', '...bbb...', '...bbb...', '...bbbbb.', '..bbbbbbb', '.bbbbbbbb', '.dddddddd'],
     palette: { b: '#8a5a30', d: '#3e2a1a' },
   },
-  // a crown: a ruler
+  // a crown: a ruler, and the realms
   crown: {
     rows: ['y...y...y', 'yy.yyy.yy', 'yyyyyyyyy', 'yyyyryyyy', 'ddddddddd'],
     palette: { y: '#f2c230', r: '#d23a3a', d: '#8a6a14' },
@@ -74,7 +74,7 @@ export const ICONS: Record<string, IconArt> = {
     rows: ['....y....', '....y....', '...yyy...', 'yyyyyyyyy', '.yyyyyyy.', '..yyyyy..', '..yy.yy..', '.yy...yy.'],
     palette: { y: '#ffd23a' },
   },
-  // a scroll: details
+  // a scroll: details, and teaching
   scroll: {
     rows: ['ppppppppp', 'pdddddddp', 'ppppppppp', 'pdddddppp', 'ppppppppp', 'pdddddddp', 'ppppppppp'],
     palette: { p: '#e8dcc0', d: '#6b4a2e' },
@@ -88,6 +88,46 @@ export const ICONS: Record<string, IconArt> = {
   eye: {
     rows: ['..ddddd..', '.dwwwwwd.', 'dwwwkwwwd', 'dwwkkkwwd', 'dwwwkwwwd', '.dwwwwwd.', '..ddddd..'],
     palette: { d: '#2a1f2d', w: '#f4ecd8', k: '#3f7fd9' },
+  },
+  // a person: population; its clothes take the colour you give it
+  person: {
+    rows: ['...sss...', '..sssss..', '...sss...', '..ccccc..', '.ccccccc.', '.ccccccc.', '..cc.cc..', '..cc.cc..'],
+    palette: { s: '#f0c7a0', c: '#5a7ab8' },
+  },
+  // a house: housing, and the building tab
+  house: {
+    rows: ['....r....', '...rrr...', '..rrrrr..', '.rrrrrrr.', 'rrrrrrrrr', '.wwwwwww.', '.wwdddww.', '.wwdddww.', '.wwdddww.'],
+    palette: { r: '#b8453a', w: '#e8dcc0', d: '#6b4a2e' },
+  },
+  // a log: wood
+  log: {
+    rows: ['..bbbbbbb', '.bwwwbbbb', 'bwwkwwbbb', 'bwwwwwbbb', '.bwwwbbbb', '..bbbbbbb'],
+    palette: { b: '#8a5a30', w: '#d8b070', k: '#8a5a30' },
+  },
+  // a rock: stone
+  rock: {
+    rows: ['...ggg...', '..ggggg..', '.gHgggg..', 'ggggggggg', 'gggggDggg', '.ggggDgg.', '..DDDDD..'],
+    palette: { g: '#8f8c9a', H: '#b4b1c0', D: '#615e6e' },
+  },
+  // a castle: the castle stage
+  keep: {
+    rows: ['s.s.s.s.s', 'sssssssss', '.sssssss.', '.ssdddss.', '.ssdddss.', '.ssdddss.'],
+    palette: { s: '#aab0c0', d: '#3a3040' },
+  },
+  // a coin: wealth and taxes
+  coin: {
+    rows: ['..yyyyy..', '.yYYyyyy.', 'yyYyyyyyy', 'yyYyyyyyy', 'yyyyyyyoy', '.yyyyyoo.', '..yyyoo..'],
+    palette: { y: '#ffd23a', Y: '#fff4a8', o: '#c4901a' },
+  },
+  // a pencil: rename
+  pencil: {
+    rows: ['......pp.', '.....pppp', '....pyyp.', '...pyyp..', '..pyyp...', '.pyyp....', 'pkyp.....', 'kk.......'],
+    palette: { p: '#d86a6a', y: '#ffd23a', k: '#3a2a1c' },
+  },
+  // a wrapped gift: gift supplies
+  gift: {
+    rows: ['..rr.rr..', '...rrr...', 'bbbbrbbbb', 'bbbbrbbbb', 'rrrrrrrrr', 'bbbbrbbbb', 'bbbbrbbbb', 'bbbbrbbbb'],
+    palette: { b: '#5a7ab8', r: '#d23a3a' },
   },
 };
 
