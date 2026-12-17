@@ -16,6 +16,8 @@ import { InspectPanel } from './InspectPanel';
 import { GameMenu } from './GameMenu';
 import { Dock } from './Dock';
 import { Hud } from './Hud';
+import { Toasts, FpsCounter } from './Toasts';
+import type { ToastItem } from './Toasts';
 import { buildTools, BRUSH_SIZES } from './tools';
 import type { Cat, Tool } from './tools';
 import { loadLaws, saveLaws } from './lawList';
@@ -35,13 +37,6 @@ const UI_CSS = `
 .btn-tip{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 80px);transform:translateX(-50%);z-index:30;padding:4px 16px;background:#3a2414;border:4px solid #7a5434;color:#f0c75e;font:bold 14px 'Courier New',monospace;white-space:nowrap;pointer-events:none;animation:btntip 1.5s steps(8,end) forwards}
 @keyframes btntip{0%{opacity:0}10%{opacity:1}75%{opacity:1}100%{opacity:0}}
 `;
-
-interface Toast {
-  id: number;
-  text: string;
-  x: number;
-  y: number;
-}
 
 export function Game({ start, settings, onExit }: { start: StartConfig; settings: Settings; onExit: () => void }) {
   const host = useRef<HTMLDivElement>(null);
@@ -65,7 +60,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   const [fps, setFps] = useState(0);
   const [hudNote, setHudNote] = useState('');
   const [log, setLog] = useState<GameEvent[]>([]);
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [info, setInfo] = useState<InspectInfo | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
   const [confirmQuit, setConfirmQuit] = useState(false);
@@ -140,7 +135,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
           setLog((l) => l.concat(m.events).slice(-400));
           const fresh = m.events.filter((e) => TOAST_KINDS.indexOf(e.kind) >= 0).slice(0, 3);
           if (fresh.length > 0) {
-            const add = fresh.map((e) => ({ id: toastId.current++, text: e.text, x: e.x, y: e.y }));
+            const add = fresh.map((e) => ({ id: toastId.current++, kind: e.kind, text: e.text, x: e.x, y: e.y }));
             setToasts((t) => t.concat(add).slice(-3));
             for (const a of add) setTimeout(() => setToasts((t) => t.filter((q) => q.id !== a.id)), 7000);
           }
@@ -372,17 +367,9 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
 
       {tip && <div key={tip.n} className="btn-tip">{tip.text}</div>}
 
-      {localSettings.showFps && (
-        <div className="px-panel" style={{ position: 'absolute', right: 8, top: 'calc(env(safe-area-inset-top, 0px) + 80px)', padding: '2px 8px', fontSize: 11, zIndex: 6, pointerEvents: 'none' }}>
-          {fps} fps
-        </div>
-      )}
+      {localSettings.showFps && <FpsCounter fps={fps} />}
 
-      <div className="toasts">
-        {toasts.map((t) => (
-          <button key={t.id} className="toast px-panel" onClick={() => jump(t.x, t.y)}>{t.text}</button>
-        ))}
-      </div>
+      <Toasts toasts={toasts} onJump={jump} />
 
       {info && <InspectPanel info={info} stats={stats} onClose={() => setInfo(null)} onEdit={(op) => edit(op)} onRename={rename} onJump={jump} />}
 
