@@ -8,6 +8,8 @@ import { unitImage, UNIT_CELL_W, UNIT_CELL_H, NEUTRAL_COLOR } from './art/units'
 import { shipImg, kingdomHex, SHIP_W, SHIP_H, SHIP_AX, SHIP_AY } from './art/ships';
 import { SHIP_FX_STRIDE } from './waterFx';
 import { SWING_MS, swingKindOf, swingPhase } from './swing';
+import { takeDeath } from './deathMarks';
+import { windTuning } from './windTuning';
 
 // art pixels walked per walking frame, so feet do not slide
 const STRIDE = 6;
@@ -19,15 +21,37 @@ const NEAR_ZOOM = 1.6;
 const FLASH_MS = 90;
 // a new unit (a birth, a spawn, or the first frame of a world) fades in over this long
 const FADE_IN_MS = 400;
+// someone who dies falls over and fades away in this long
+const FALL_MS = 450;
+const MAX_GHOSTS = 40;
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
+// someone who has just left the map and might have died: what they looked like and where they stood
+interface Leaver {
+  x: number;
+  y: number;
+  tex: Texture;
+  dir: number;
+  at: number;
+}
+
+interface Ghost {
+  sprite: Sprite;
+  x: number;
+  y: number;
+  dir: number;
+  tex: Texture;
+  start: number;
+}
+
 // Everything that moves on the map: people, animals and ships, and the work bubbles above them. It keeps the last two positions of every unit
 // and draws the units between them, so they glide instead of jumping from frame to frame.
-// People walk with a cycle that advances with the distance walked, and bob up a pixel on every step; at work they swing their tool and sink a pixel with the blow;
-// in a fight they swing it much faster, lunge at the enemy, and shake and flash red as the blow lands. New units fade in.
+// People walk with a cycle that advances with the distance walked, and bob up a pixel on every step; standing still they bob gently now and then; at work they swing their tool and sink a pixel with the blow;
+// in a fight they swing it much faster, lunge at the enemy, and shake and flash red as the blow lands. New units fade in. Someone who dies falls over where they stood and fades away
+// (the blood and the body that stay behind are drawn by combatFx.ts). The gentle bob and the falling are left out on the low quality setting.
 // What a person carries and wears (the gear byte of the frame) is part of the picture, so every kind of outfit is drawn once and kept in the atlas.
 export class UnitLayer {
   // what the water effects need to know about every ship in view this frame (see SHIP_FX_STRIDE in waterFx.ts)
@@ -55,6 +79,15 @@ export class UnitLayer {
   private seen = new Uint8Array(MAX_UNITS);
   // when each unit first appeared, to fade it in
   private born = new Float64Array(MAX_UNITS);
+  // how every unit was last drawn, so that one who leaves the map can be shown falling
+  private lastTex: (Texture | null)[] = new Array(MAX_UNITS).fill(null);
+  private lastDir = new Int8Array(MAX_UNITS);
+  private lastDrawX = new Float32Array(MAX_UNITS);
+  private lastDrawY = new Float32Array(MAX_UNITS);
+  private lastDrawAt = new Float64Array(MAX_UNITS);
+  private leavers: Leaver[] = [];
+  private ghosts: Ghost[] = [];
+  private ghostPool: Sprite[] = [];
   private frameTime = 0;
   private frameGap = 60;
 
@@ -91,6 +124,18 @@ export class UnitLayer {
       this.curX[id] = f.x[k];
       this.curY[id] = f.y[k];
       seenNow[id] = 1;
+    }
+    // whoever was drawn a moment ago and is gone from this frame might have died: remember how they looked, the screen decides when the death is reported
+    const old = this.frame;
+    if (old && windTuning.quality !== 'low') {
+      for (let k = 0; k < old.n; k++) {
+        const id = old.id[k];
+        const tex = this.lastTex[id];
+        if (seenNow[id] === 1 || !tex) continue;
+        this.lastTex[id] = null;
+        if (now - this.lastDrawAt[id] > 400 || this.leavers.length >= MAX_GHOSTS) continue;
+        this.leavers.push({ x: this.lastDrawX[id], y: this.lastDrawY[id], tex, dir: this.lastDir[id], at: now });
+      }
     }
     this.seen = seenNow;
     this.frame = f;
@@ -136,6 +181,51 @@ export class UnitLayer {
     return tex;
   }
 
+  // a leaver that really died (a death was reported next to the spot they left) starts to fall; the others are given a short while for the report to arrive, then forgotten
+  private resolveLeavers(now: number): void {
+    if (this.leavers.length === 0) return;
+    const keep: Leaver[] = [];
+    for (const l of this.leavers) {
+      if (now - l.at > 600) continue;
+      if (takeDeath(l.x, l.y, 24) && this.ghosts.length < MAX_GHOSTS) {
+        let s = this.ghostPool.pop();
+        if (!s) {
+          s = new Sprite();
+          s.anchor.set(0.5, 1);
+          this.unitLayer.addChild(s);
+        }
+        s.visible = true;
+        this.ghosts.push({ sprite: s, x: l.x, y: l.y, dir: l.dir, tex: l.tex, start: now });
+      } else {
+        keep.push(l);
+      }
+    }
+    this.leavers = keep;
+  }
+
+  // the falling: the body tips over on its feet toward the way it faced, fast at first, and fades out after the first half
+  private updateGhosts(now: number): void {
+    let keep = 0;
+    for (let i = 0; i < this.ghosts.length; i++) {
+      const g = this.ghosts[i];
+      const p = (now - g.start) / FALL_MS;
+      if (p >= 1) {
+        g.sprite.visible = false;
+        this.ghostPool.push(g.sprite);
+        continue;
+      }
+      const fall = Math.pow(Math.min(1, p * 2.2), 0.7);
+      g.sprite.texture = g.tex;
+      g.sprite.position.set(g.x, g.y + 2 + fall * 2);
+      g.sprite.rotation = g.dir * fall * 1.45;
+      g.sprite.scale.x = 1;
+      g.sprite.tint = 0xdcd0d0;
+      g.sprite.alpha = 1 - Math.max(0, (p - 0.45) / 0.55);
+      this.ghosts[keep++] = g;
+    }
+    this.ghosts.length = keep;
+  }
+
   // draws every unit in view; kmeta holds the colour and race of every kingdom
   update(vx0: number, vy0: number, vx1: number, vy1: number, now: number, zoom: number, kmeta: Int8Array): void {
     const f = this.frame;
@@ -150,6 +240,8 @@ export class UnitLayer {
     this.bubbleLayer.alpha = bubbleAlpha;
     const showUnits = unitAlpha > 0;
     const showBubbles = bubbleAlpha > 0;
+    const fancy = windTuning.quality !== 'low';
+    this.resolveLeavers(now);
     if (f && showUnits) {
       for (let k = 0; k < f.n; k++) {
         const id = f.id[k];
@@ -227,6 +319,9 @@ export class UnitLayer {
           this.walkAcc[id] += d;
           frame = Math.floor(this.walkAcc[id] / STRIDE) & 3;
           if (frame & 1) lift = -1;
+        } else if (fancy && ((Math.floor(now / 520) + id * 3) & 7) === 0) {
+          // standing still: a gentle bob, a pixel up, now and then, and never at the same time as the neighbours
+          lift = -1;
         }
         this.lastRX[id] = x;
         this.lastRY[id] = y;
@@ -237,6 +332,13 @@ export class UnitLayer {
         s.visible = true;
         s.position.set(x + lunge + shake, y + 2 + lift);
         s.scale.x = dir;
+        s.rotation = 0;
+        // remember how this one looked, in case they die
+        this.lastTex[id] = s.texture;
+        this.lastDir[id] = dir;
+        this.lastDrawX[id] = x;
+        this.lastDrawY[id] = y;
+        this.lastDrawAt[id] = now;
         shown++;
         if (showBubbles && bub > 0) {
           let b = this.bubbleSprites[bshown];
@@ -255,6 +357,7 @@ export class UnitLayer {
     }
     for (let i = shown; i < this.unitSprites.length; i++) this.unitSprites[i].visible = false;
     for (let i = bshown; i < this.bubbleSprites.length; i++) this.bubbleSprites[i].visible = false;
+    this.updateGhosts(now);
     if (this.atlas.added) {
       this.atlas.added = false;
       this.atlasTex.source.update();

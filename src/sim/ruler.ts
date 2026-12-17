@@ -1,9 +1,11 @@
 import { ADULT_AGE, KIND } from '../shared/constants';
+import { FX } from '../shared/fx';
 import { pushEvent } from './world';
 import type { World } from './world';
+import { pushFx } from './fx';
 import { personName } from './culture';
 
-// Every kingdom has one ruler: its oldest grown-up. When the ruler dies, the oldest of the rest takes over, and the history says so.
+// Every kingdom has one ruler: its oldest grown-up. When the ruler dies, the oldest of the rest takes over, and the history says so; the screen shows a golden flash where the new ruler stands.
 // A ruler has a trait. With the rulers law on (see court.ts) the trait shapes the kingdom's economy: a wise ruler makes more food, an industrious one more wood and stone,
 // a greedy one taxes the people heavily and a kind one lightly. Rulers are saved with the world (see extras.ts).
 export type Trait = 'wise' | 'industrious' | 'greedy' | 'kind';
@@ -103,6 +105,8 @@ export function updateRulers(w: World): void {
     const r: Ruler = { unit: heir, name: rulerName(w, heir), trait: traitFor(w, heir), crowned: w.tick };
     rulers.set(kd.id, r);
     pushEvent(w, 'ruler', rulerTitle(kd.race, u.sex[heir] === 1) + ' ' + r.name + ' now rules ' + kd.name, kd.cx, kd.cy, kd.id);
+    // the crowning is shown on the map as a golden flash where the new ruler stands
+    pushFx(w, FX.CROWN, u.x[heir], u.y[heir], kd.color, 0);
   }
 }
 
