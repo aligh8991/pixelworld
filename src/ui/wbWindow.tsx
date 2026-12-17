@@ -1,27 +1,35 @@
 import type { ReactNode } from 'react';
 import { PixelIcon } from './pixelIcons';
+import { themeVars } from './theme';
 
-// The frame of every information window, in the manner of WorldBox: a stone panel with a dark title plate on its top edge, a red cross to close it,
-// and a column of icon tabs on its left edge (the open tab is red). Small pieces for the inside (a stat slot with an icon and a number, a bar) are here too.
+// Every information window is built from this one frame, so they all look and measure the same.
+// A centered pop-up on an 8-pixel grid (spaces of 4, 8, 16 and 24, boxes and buttons of 48 and 64): a 48-pixel title bar with the name and the close button,
+// a row of equal tabs under it, and a body with 16 pixels of padding and 16 pixels between its groups. The colours come from theme.ts.
 const CSS = `
-.wb-win{position:absolute;left:0;right:0;margin:0 auto;width:calc(100% - 16px);max-width:460px;bottom:calc(150px + env(safe-area-inset-bottom,0px));z-index:5;display:flex;gap:6px;align-items:flex-start;pointer-events:none}
-.wb-wtabs{pointer-events:auto;display:flex;flex-direction:column;gap:6px;padding-top:22px}
-.wb-wtab{width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;background:#4a4d43;border:3px solid #26281f;box-shadow:inset 2px 2px 0 rgba(255,255,255,.18),inset -2px -2px 0 rgba(0,0,0,.3);cursor:pointer}
-.wb-wtab.on{background:#d8543a;border-color:#ffd9a0}
-.wb-wrap{pointer-events:auto;position:relative;flex:1;min-width:0;margin-top:16px}
-.wb-panel{background:#3a3d35;border:5px solid #6b7064;box-shadow:0 0 0 3px #26281f,inset 0 0 0 3px #4a4d43;color:#e8e4d8;font-size:13px}
-.wb-body{padding:26px 10px 10px;max-height:44vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
-.wb-title{position:absolute;left:50%;top:-16px;transform:translateX(-50%);max-width:70%;padding:3px 16px;background:#121410;border:3px solid #6b7064;box-shadow:0 0 0 2px #26281f;font-weight:bold;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
-.wb-x{position:absolute;right:-12px;top:-22px;width:36px;height:36px;padding:0;background:#26281f;border:3px solid #6b7064;color:#e04040;font:bold 22px/1 'Courier New',monospace;cursor:pointer}
-.wb-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
-.wb-slot{display:flex;align-items:center;gap:6px;padding:4px 6px;background:#4a4d43;border:2px solid #26281f;box-shadow:inset 0 2px 0 rgba(0,0,0,.25);font-weight:bold;font-size:14px;color:#f0a030;min-width:0}
-.wb-slot span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wb-bar{position:relative;flex:1;height:18px;background:#26281f;border:2px solid #26281f;box-sizing:content-box}
-.wb-bartext{position:absolute;left:0;right:0;top:0;text-align:center;font-size:12px;line-height:18px;font-weight:bold;color:#fff;text-shadow:1px 1px 0 #26281f}
-.wb-btnrow{display:flex;flex-wrap:wrap;gap:6px}
-.wb-btn{min-width:44px;height:40px;padding:0 8px;display:flex;align-items:center;justify-content:center;gap:4px;background:#4a4d43;border:3px solid #26281f;box-shadow:inset 2px 2px 0 rgba(255,255,255,.18),inset -2px -2px 0 rgba(0,0,0,.3);color:#f0a030;font-weight:bold;font-size:13px;cursor:pointer}
-.wb-btn.danger{background:#7a2a2a}
-.wb-lines{display:flex;flex-direction:column;gap:2px;font-size:12px}
+.wb-win{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:16px 16px calc(128px + env(safe-area-inset-bottom,0px));pointer-events:none;font-family:'Courier New',monospace}
+.wb-card{pointer-events:auto;width:100%;max-width:416px;max-height:100%;display:flex;flex-direction:column;background:var(--wb-paper);border:4px solid var(--wb-wood-dark);box-shadow:0 0 0 4px var(--wb-wood),0 8px 0 4px rgba(0,0,0,.35);color:var(--wb-ink)}
+.wb-head{flex:none;height:48px;display:flex;align-items:center;gap:8px;padding:0 4px 0 16px;background:var(--wb-wood);border-bottom:4px solid var(--wb-wood-dark);color:var(--wb-title);font-weight:bold;font-size:18px}
+.wb-head span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb-x{flex:none;width:44px;height:40px;padding:0;background:var(--wb-accent);border:4px solid var(--wb-wood-dark);color:#fff;font:bold 20px/1 'Courier New',monospace;cursor:pointer}
+.wb-tabs{flex:none;display:flex;gap:4px;padding:4px 4px 0;background:var(--wb-wood-dark)}
+.wb-tab{flex:1;min-width:44px;height:48px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--wb-wood-light);border:0;border-top:4px solid var(--wb-wood-light);cursor:pointer}
+.wb-tab.on{background:var(--wb-paper);border-top-color:var(--wb-accent)}
+.wb-body{flex:1;min-height:0;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:16px;font-size:14px}
+.wb-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.wb-slot{height:64px;min-width:0;padding:0 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);font-weight:bold;font-size:16px;color:var(--wb-num)}
+.wb-slot span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb-row{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);font-weight:bold;color:var(--wb-num)}
+.wb-row .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--wb-ink)}
+.wb-chip{display:flex;align-items:center;gap:4px}
+.wb-bar{position:relative;flex:1;height:24px;background:var(--wb-paper-line);border:2px solid var(--wb-wood-dark)}
+.wb-bartext{position:absolute;left:0;right:0;top:0;text-align:center;font-size:14px;line-height:20px;font-weight:bold;color:#fff;text-shadow:1px 1px 0 var(--wb-wood-dark)}
+.wb-btnrow{display:flex;flex-wrap:wrap;gap:8px}
+.wb-btn{min-width:48px;height:48px;padding:0 12px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--wb-wood);border:2px solid var(--wb-wood-dark);box-shadow:inset 0 -4px 0 rgba(0,0,0,.25);color:var(--wb-title);font-weight:bold;font-size:14px;cursor:pointer}
+.wb-btn:active{transform:translateY(2px)}
+.wb-btn.danger{background:var(--wb-danger);color:#fff}
+.wb-btn.wide{width:100%;justify-content:flex-start}
+.wb-lines{display:flex;flex-direction:column;gap:8px;line-height:1.3}
+.wb-text{padding:8px;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);line-height:1.3}
 `;
 
 export interface WbTab {
@@ -32,9 +40,7 @@ export interface WbTab {
 
 export interface WbWindowProps {
   title: string;
-  // the colour of the name on the title plate
-  titleColor?: string;
-  // a small icon before the name (a crown for a king)
+  // small icons before the name (a crown for a king)
   titleIcons?: string[];
   tabs: WbTab[];
   tab: string;
@@ -45,36 +51,44 @@ export interface WbWindowProps {
 
 export function WbWindow(p: WbWindowProps) {
   return (
-    <div className="wb-win">
+    <div className="wb-win" style={themeVars()}>
       <style>{CSS}</style>
-      <div className="wb-wtabs">
-        {p.tabs.map((t) => (
-          <button key={t.id} className={'wb-wtab' + (p.tab === t.id ? ' on' : '')} aria-label={t.label} title={t.label} onClick={() => p.onTab(t.id)}>
-            <PixelIcon name={t.icon} size={22} />
-          </button>
-        ))}
-      </div>
-      <div className="wb-wrap">
-        <div className="wb-title" style={{ color: p.titleColor || '#7ff0e0' }}>
-          {p.titleIcons && p.titleIcons.map((n) => <PixelIcon key={n} name={n} size={16} />)}
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.title}</span>
+      <div className="wb-card">
+        <div className="wb-head">
+          {p.titleIcons && p.titleIcons.map((n) => <PixelIcon key={n} name={n} size={18} />)}
+          <span>{p.title}</span>
+          <button className="wb-x" aria-label="Close" onClick={p.onClose}>x</button>
         </div>
-        <button className="wb-x" aria-label="Close" onClick={p.onClose}>x</button>
-        <div className="wb-panel">
-          <div className="wb-body">{p.children}</div>
+        <div className="wb-tabs">
+          {p.tabs.map((t) => (
+            <button key={t.id} className={'wb-tab' + (p.tab === t.id ? ' on' : '')} aria-label={t.label} title={t.label} onClick={() => p.onTab(t.id)}>
+              <PixelIcon name={t.icon} size={27} />
+            </button>
+          ))}
         </div>
+        <div className="wb-body">{p.children}</div>
       </div>
     </div>
   );
 }
 
-// an icon and a number (or a short text) in a dark slot, the way WorldBox lists the numbers of a creature or a kingdom
+// a box with an icon on top and a number (or a short text) under it: the way every number of a creature or a kingdom is shown
 export function Slot(p: { icon: string; value: ReactNode; color?: string; title?: string }) {
   return (
     <div className="wb-slot" title={p.title}>
-      <PixelIcon name={p.icon} size={16} color={p.color} />
+      <PixelIcon name={p.icon} size={18} color={p.color} />
       <span>{p.value}</span>
     </div>
+  );
+}
+
+// a small icon and a number side by side, for inside a row
+export function Chip(p: { icon: string; value: ReactNode; color?: string; title?: string }) {
+  return (
+    <span className="wb-chip" title={p.title}>
+      <PixelIcon name={p.icon} size={18} color={p.color} />
+      <span>{p.value}</span>
+    </span>
   );
 }
 
@@ -82,8 +96,8 @@ export function Slot(p: { icon: string; value: ReactNode; color?: string; title?
 export function Bar(p: { icon: string; value: number; max: number; color: string; text: string }) {
   const share = p.max > 0 ? Math.max(0, Math.min(1, p.value / p.max)) : 0;
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <PixelIcon name={p.icon} size={16} />
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <PixelIcon name={p.icon} size={18} />
       <div className="wb-bar">
         <div style={{ width: Math.round(share * 100) + '%', height: '100%', background: p.color }} />
         <div className="wb-bartext">{p.text}</div>

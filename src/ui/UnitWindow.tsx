@@ -9,10 +9,9 @@ import { WbWindow, Slot, Bar, IconButton } from './wbWindow';
 import type { WbTab } from './wbWindow';
 import { KingdomPanel, colorOfKingdom } from './KingdomPanel';
 
-// The creature window, in the manner of WorldBox: tabs on its left edge (overview, details, powers and, for someone who belongs to a kingdom, the kingdom),
-// and in the overview a portrait with the banner of its kingdom, a bar for health and one for hunger, and a grid of icon numbers.
-// As in WorldBox, the frame of the portrait is gold for a king and silver for a general.
-// The window keeps its tab when the creature is edited: it is refreshed by the creature's number and stays open on the tab it was on.
+// The creature window: tabs for the overview, the details, the powers and, for someone who belongs to a kingdom, the kingdom.
+// The overview has the portrait (its frame gold for a king and silver for a general, with the banner of its kingdom), a bar for health and one for hunger, and six numbers in boxes.
+// The window keeps its tab when the creature is edited: it is refreshed by the creature's number.
 interface Props {
   info: InspectInfo;
   view: UnitView;
@@ -45,13 +44,14 @@ function portraitUrl(v: UnitView): string {
   return c.toDataURL();
 }
 
+// 72 by 80 pixels of picture, 8 of padding and a 4-pixel rim: a frame of 96 by 104
 function frameStyle(v: UnitView): CSSProperties {
-  const rim = v.king ? '#f2c230' : v.general ? '#c8d0dc' : '#26281f';
-  return { width: 18 * SCALE + 12, height: 20 * SCALE + 12, padding: 6, boxSizing: 'border-box', background: 'linear-gradient(#5d8a4a, #3f6a38)', border: '3px solid ' + rim, boxShadow: v.king || v.general ? '0 0 0 2px #26281f' : 'none', position: 'relative', flex: 'none' };
+  const rim = v.king ? '#f0c75e' : v.general ? '#c8d0dc' : 'var(--wb-wood-dark)';
+  return { boxSizing: 'content-box', width: 18 * SCALE, height: 20 * SCALE, padding: 8, background: 'linear-gradient(#5d8a4a, #3f6a38)', border: '4px solid ' + rim, position: 'relative', flex: 'none' };
 }
 
 function hungerColor(h: number): string {
-  return h > 75 ? '#d23a3a' : h > 50 ? '#e8a030' : '#8cc63f';
+  return h > 75 ? '#c2392b' : h > 50 ? '#d98a2b' : '#4f8a2f';
 }
 
 export function UnitWindow({ info, view, stats, onClose, onEdit, onRename, onJump }: Props) {
@@ -61,6 +61,7 @@ export function UnitWindow({ info, view, stats, onClose, onEdit, onRename, onJum
   const hasLifespan = info.lines.some((line) => line.startsWith('Lifespan'));
   const yearsLeft = Math.max(0, view.maxAge - view.age);
   const col = colorOfKingdom(view.color);
+  const realm = stats && info.kingdom >= 0 ? stats.list.filter((k) => k.id === info.kingdom).map((k) => k.name)[0] || '-' : '-';
   const tabs: WbTab[] = [
     { id: 'overview', icon: 'eye', label: 'Overview' },
     { id: 'details', icon: 'scroll', label: 'Details' },
@@ -76,44 +77,46 @@ export function UnitWindow({ info, view, stats, onClose, onEdit, onRename, onJum
     <WbWindow title={info.title} titleIcons={titleIcons} tabs={tabs} tab={shown} onTab={setTab} onClose={onClose}>
       {shown === 'overview' && (
         <>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 16 }}>
             <div style={frameStyle(view)}>
               <img src={url} alt={KIND_NAMES[view.kind]} style={{ width: 18 * SCALE, height: 20 * SCALE, imageRendering: 'pixelated', display: 'block' }} />
               {info.kingdom >= 0 && (
-                <div style={{ position: 'absolute', top: -3, right: -3, background: '#26281f', padding: 3 }}>
+                <div style={{ position: 'absolute', top: -4, right: -4, background: 'var(--wb-wood-dark)', padding: 4 }}>
                   <PixelIcon name="banner" size={14} color={col} />
                 </div>
               )}
             </div>
-            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6, justifyContent: 'center' }}>
-              <div className="wb-slot" style={{ justifyContent: 'center', color: '#f0a030' }}>
-                {person && <span style={{ color: view.sex === 0 ? '#5aa0f0' : '#f07ab8', fontSize: 16 }}>{view.sex === 0 ? '\u2642' : '\u2640'}</span>}
-                <span>{KIND_NAMES[view.kind]}</span>
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8, justifyContent: 'center' }}>
+              <div className="wb-row" style={{ justifyContent: 'center' }}>
+                {person && <span style={{ color: view.sex === 0 ? '#2f6fc0' : '#c0407f', fontSize: 18 }}>{view.sex === 0 ? '\u2642' : '\u2640'}</span>}
+                <span className="name" style={{ flex: 'none' }}>{KIND_NAMES[view.kind]}</span>
               </div>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {view.king && <PixelIcon name="crown" size={18} />}
-                {view.general && <PixelIcon name="star" size={18} />}
-                {view.soldier && <PixelIcon name="shield" size={18} color={col} />}
-                {view.fighting && <PixelIcon name="swords" size={18} />}
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+                {view.king && <PixelIcon name="crown" size={27} />}
+                {view.general && <PixelIcon name="star" size={27} />}
+                {view.soldier && <PixelIcon name="shield" size={27} color={col} />}
+                {view.fighting && <PixelIcon name="swords" size={27} />}
               </div>
             </div>
           </div>
-          <Bar icon="heart" value={view.hp} max={view.maxHp} color="#4cbf3f" text={view.hp + '/' + view.maxHp} />
-          {person && <Bar icon="bread" value={view.hunger} max={100} color={hungerColor(view.hunger)} text={view.hunger + '%'} />}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <Bar icon="heart" value={view.hp} max={view.maxHp} color="#4f8a2f" text={view.hp + '/' + view.maxHp} />
+            {person && <Bar icon="bread" value={view.hunger} max={100} color={hungerColor(view.hunger)} text={view.hunger + '%'} />}
+          </div>
           <div className="wb-grid">
             <Slot icon="sword" value={view.damage} title="Damage" />
             <Slot icon="shield" value={view.armor + '%'} title="Armour" />
             <Slot icon="boot" value={view.speed} title="Speed" />
             <Slot icon="cake" value={view.age} title="Age" />
             <Slot icon="clock" value={yearsLeft} title="Years left" />
-            <Slot icon="banner" value="" color={info.kingdom >= 0 ? col : '#8a8a8a'} title="Kingdom" />
+            <Slot icon="banner" value={realm} color={info.kingdom >= 0 ? col : '#8a8a8a'} title="Kingdom" />
           </div>
         </>
       )}
 
       {shown === 'details' && (
         <div className="wb-lines">
-          {info.lines.map((line, i) => <div key={i}>{line}</div>)}
+          {info.lines.map((line, i) => <div key={i} className="wb-text">{line}</div>)}
         </div>
       )}
 
@@ -129,7 +132,12 @@ export function UnitWindow({ info, view, stats, onClose, onEdit, onRename, onJum
         </div>
       )}
 
-      {shown === 'kingdom' && info.kingdom >= 0 && <KingdomPanel kingdom={info.kingdom} stats={stats} lines={[]} diplomacy={false} onEdit={onEdit} onRename={onRename} onJump={onJump} />}
+      {shown === 'kingdom' && info.kingdom >= 0 && (
+        <>
+          <KingdomPanel kingdom={info.kingdom} stats={stats} lines={[]} section="overview" diplomacy={false} onEdit={onEdit} onRename={onRename} onJump={onJump} />
+          <KingdomPanel kingdom={info.kingdom} stats={stats} lines={[]} section="powers" diplomacy={false} onEdit={onEdit} onRename={onRename} onJump={onJump} />
+        </>
+      )}
     </WbWindow>
   );
 }
