@@ -147,8 +147,8 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle, o
         if (r < 0.14) res[i] = R.ROCK;
         else if (r < 0.2) res[i] = R.TREE;
       } else if (t === T.MOUNTAIN) {
+        // nobody can walk on a mountain, so it has bare stone, snow and lava but no ore (the ores lie in the hills)
         if (r < 0.3) res[i] = R.ROCK;
-        else if (r < 0.4) res[i] = R.IRON;
       } else if (t === T.SNOW) {
         if (r < 0.06) res[i] = R.TREE;
         else if (r < 0.1) res[i] = R.ROCK;
@@ -178,8 +178,8 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle, o
     }
   }
 
-  // Ores lie in veins: copper in the hills, gold and gems in the mountains. They only replace bare ground or iron, never stone,
-  // and they use their own noise and a fixed luck per tile, so the rest of the world is the same as it would be without them.
+  // Ores lie in veins in the hills, where people can walk and dig: gems, then gold, then copper, then iron. Nobody can reach the ground of a mountain, so it has none.
+  // They only replace bare ground, never stone or trees, and they use their own noise and a fixed luck per tile, so the rest of the world is the same as it would be without them.
   // With rich ores the veins are wider and fuller; with no ores there are none.
   if (oreLevel > 0) {
     const wide = oreLevel >= 2 ? 0.12 : 0;
@@ -187,17 +187,12 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle, o
     for (let y = 0; y < n; y++) {
       for (let x = 0; x < n; x++) {
         const i = y * n + x;
-        const t = type[i];
-        if (t !== T.MOUNTAIN && t !== T.HILLS) continue;
-        if (res[i] !== R.NONE && res[i] !== R.IRON) continue;
+        if (type[i] !== T.HILLS || res[i] !== R.NONE) continue;
         const luck = tileLuck(x, y, seed);
-        if (t === T.MOUNTAIN) {
-          if (fbm(nGems, x * 0.2 + 9, y * 0.2 + 9, 2) > 0.3 - wide && luck < 0.3 * full) res[i] = R.GEMS;
-          else if (fbm(nGold, x * 0.2 + 31, y * 0.2 + 31, 2) > 0.25 - wide && luck < 0.4 * full) res[i] = R.GOLD;
-          else if (fbm(nCopper, x * 0.2 + 57, y * 0.2 + 57, 2) > 0.1 - wide && luck < 0.4 * full) res[i] = R.COPPER;
-        } else if (fbm(nCopper, x * 0.2 + 57, y * 0.2 + 57, 2) > 0.2 - wide && luck < 0.3 * full) {
-          res[i] = R.COPPER;
-        }
+        if (fbm(nGems, x * 0.2 + 9, y * 0.2 + 9, 2) > 0.35 - wide && luck < 0.12 * full) res[i] = R.GEMS;
+        else if (fbm(nGold, x * 0.2 + 31, y * 0.2 + 31, 2) > 0.3 - wide && luck < 0.18 * full) res[i] = R.GOLD;
+        else if (fbm(nCopper, x * 0.2 + 57, y * 0.2 + 57, 2) > 0.2 - wide && luck < 0.3 * full) res[i] = R.COPPER;
+        else if (tileLuck(x + 7919, y + 104729, seed) < 0.1 * full) res[i] = R.IRON;
       }
     }
   }
