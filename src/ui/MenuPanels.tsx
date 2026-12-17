@@ -90,6 +90,7 @@ export function MenuSettings({ settings, onChange }: { settings: Settings; onCha
         <MSeg<Settings['quality']> options={['low', 'medium', 'high']} labels={['Low', 'Medium', 'High']} value={settings.quality} onChange={(v) => set('quality', v)} />
         <p className="wb-hint">Applies at once. Low draws fewer flowers, reflections, sparkles and night glows, at a lower resolution, for a smoother game on weaker phones.</p>
         <MToggle label="Frame rate counter" on={settings.showFps} onClick={() => set('showFps', !settings.showFps)} />
+        <MToggle label="Screen shaking" on={settings.screenShake} onClick={() => set('screenShake', !settings.screenShake)} hint="The screen shakes in an earthquake and when a meteor hits. Off keeps it still." />
       </MSection>
       <MSection title="Time of day">
         <MSeg<TimeMode> options={['auto', 'day', 'night']} labels={['Auto', 'Day', 'Night']} value={settings.timeMode} onChange={(v) => set('timeMode', v)} />
