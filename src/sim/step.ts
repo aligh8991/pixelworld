@@ -1,10 +1,10 @@
-import { T, R, B, DT, KIND_NAMES, TERRAIN_NAMES, BUILDING_NAMES, JOB_NAMES, RES_NAMES, KIND, ST, isForestLike } from '../shared/constants';
+import { T, R, B, DT, KIND_NAMES, TERRAIN_NAMES, BUILDING_NAMES, JOB_NAMES, KIND, ST, isForestLike } from '../shared/constants';
 import { FX } from '../shared/fx';
 import { updateUnit, spawnUnit, killUnit, releaseJob } from './units';
 import { foundingScan, updateKingdoms } from './kingdom';
 import { updatePorts, updateBoat } from './ports';
 import { updateIndustry } from './industry';
-import { updateWar, isSoldier } from './war';
+import { updateWar, isSoldier, armySize } from './war';
 import { wreck } from './rebuild';
 import { pushFx } from './fx';
 import { updateWeather, summonWeather, clearWeather, WEATHER_KIND } from './weather';
@@ -296,6 +296,7 @@ export function kingdomInfos(w: World): KingdomInfo[] {
     stone: Math.floor(k.stone),
     x: k.cx,
     y: k.cy,
+    army: k.alive ? armySize(w, k.id) : 0,
   }));
 }
 
@@ -311,24 +312,33 @@ export function buildStats(w: World): Stats {
   };
 }
 
-export function inspectAt(w: World, x: number, y: number): InspectInfo | null {
+// What a tap finds: a ship, a person or animal, or a building. Plain land (even inside a kingdom) is not inspected, so it returns null.
+// prefer is a creature that is asked for by number (a window refreshing itself after an edit): it is that creature or nothing, never its neighbour.
+export function inspectAt(w: World, x: number, y: number, prefer: number = -1): InspectInfo | null {
   const u = w.units;
-  for (let j = 0; j < u.count; j++) {
-    if (u.alive[j] === 0 || u.kind[j] < KIND.FISHBOAT || Math.hypot(u.x[j] - x, u.y[j] - y) > 1.8) continue;
-    const owner = u.kingdom[j] >= 0 ? w.kingdoms[u.kingdom[j]].name : 'none';
-    const lines = ['Kingdom: ' + owner];
-    if (u.kind[j] === KIND.TRANSPORT) lines.push(u.look[j] > 0 ? 'Carrying ' + u.look[j] + ' settlers' : 'Waiting in port');
-    return { title: KIND_NAMES[u.kind[j]], lines, x: u.x[j], y: u.y[j], kingdom: u.kingdom[j], unit: -1 };
+  if (prefer < 0) {
+    for (let j = 0; j < u.count; j++) {
+      if (u.alive[j] === 0 || u.kind[j] < KIND.FISHBOAT || Math.hypot(u.x[j] - x, u.y[j] - y) > 1.8) continue;
+      const owner = u.kingdom[j] >= 0 ? w.kingdoms[u.kingdom[j]].name : 'none';
+      const lines = ['Kingdom: ' + owner];
+      if (u.kind[j] === KIND.TRANSPORT) lines.push(u.look[j] > 0 ? 'Carrying ' + u.look[j] + ' settlers' : 'Waiting in port');
+      return { title: KIND_NAMES[u.kind[j]], lines, x: u.x[j], y: u.y[j], kingdom: u.kingdom[j], unit: -1 };
+    }
   }
   let best = -1;
-  let bd = 1.6 * 1.6;
-  queryNear(w, x, y, 1.6, (j: number) => {
-    const d = (u.x[j] - x) * (u.x[j] - x) + (u.y[j] - y) * (u.y[j] - y);
-    if (u.alive[j] === 1 && d < bd) {
-      bd = d;
-      best = j;
-    }
-  });
+  if (prefer >= 0) {
+    if (prefer < u.count && u.alive[prefer] === 1 && u.kind[prefer] < KIND.FISHBOAT) best = prefer;
+    else return null;
+  } else {
+    let bd = 1.6 * 1.6;
+    queryNear(w, x, y, 1.6, (j: number) => {
+      const d = (u.x[j] - x) * (u.x[j] - x) + (u.y[j] - y) * (u.y[j] - y);
+      if (u.alive[j] === 1 && d < bd) {
+        bd = d;
+        best = j;
+      }
+    });
+  }
   if (best >= 0) {
     const k = u.kingdom[best];
     const lines = ['Age ' + Math.floor(u.age[best]) + ', health ' + Math.ceil(u.hp[best]), 'Hunger ' + Math.floor(u.hunger[best]) + '%'];
@@ -359,13 +369,11 @@ export function inspectAt(w: World, x: number, y: number): InspectInfo | null {
     if (tax) lines.push(tax);
     for (const l of kingdomLines(w, kd)) lines.push(l);
     for (const l of politicsLines(w, kd)) lines.push(l);
-    return { title: BUILDING_NAMES[b], lines, x, y, kingdom: ow, unit: -1 };
+    return { title: BUILDING_NAMES[b], lines, x, y, kingdom: ow, unit: -1, building: b };
   }
-  const lines = [TERRAIN_NAMES[w.type[idx]]];
-  const rr = w.res[idx];
-  if (rr !== R.NONE) lines.push(RES_NAMES[rr]);
-  if (ow >= 0) lines.push('Territory of ' + w.kingdoms[ow].name);
-  return { title: 'Tile ' + Math.floor(x) + ', ' + Math.floor(y), lines, x, y, kingdom: ow, unit: -1 };
+  // plain land: nothing to inspect
+  void TERRAIN_NAMES;
+  return null;
 }
 
 export function releaseAll(w: World): void {

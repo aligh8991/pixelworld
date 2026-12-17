@@ -206,7 +206,8 @@ ctx.onmessage = (e: MessageEvent) => {
   } else if (world && m.type === 'laws') {
     setLaws(world, m.laws);
   } else if (world && m.type === 'inspect') {
-    const info = inspectAt(world, m.x, m.y);
+    // a window that refreshes itself asks for its creature by number, so it never lands on a neighbour
+    const info = inspectAt(world, m.x, m.y, m.unit === undefined ? -1 : m.unit);
     // a person or an animal also comes with the numbers and the look for the creature window
     if (info && info.unit >= 0) info.view = buildUnitView(world, info.unit);
     post({ type: 'inspect', req: m.req, info }, []);

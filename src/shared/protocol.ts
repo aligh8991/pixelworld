@@ -19,6 +19,7 @@ export interface GameEvent {
   kingdom: number;
 }
 
+// army is the number of soldiers the kingdom has right now
 export interface KingdomInfo {
   id: number;
   name: string;
@@ -36,6 +37,7 @@ export interface KingdomInfo {
   stone: number;
   x: number;
   y: number;
+  army?: number;
 }
 
 // A war going on, for the Wars page: the two kingdoms (a has the lower number), how many seconds it has lasted, how many each side has lost,
@@ -109,7 +111,8 @@ export interface UnitView {
   fighting: boolean;
 }
 
-// unit is the id of the person or animal that was inspected, or -1 when it was a building or a tile; view is there only for a person or an animal
+// unit is the id of the person or animal that was inspected, or -1 when it was a building or a ship; view is there only for a person or an animal;
+// building is the building number when a building was inspected. Plain land is not inspected at all.
 export interface InspectInfo {
   title: string;
   lines: string[];
@@ -118,6 +121,7 @@ export interface InspectInfo {
   kingdom: number;
   unit: number;
   view?: UnitView;
+  building?: number;
 }
 
 // extras (save version 2 and later) holds what the world remembers besides its land, units and kingdoms: relations, wars, rulers, families, knowledge and more (see sim/extras.ts)
@@ -189,13 +193,14 @@ export type Brush =
   | { kind: 'weather'; what: 'rain' | 'snow' | 'heat' | 'clear' }
   | { kind: 'disaster'; what: 'lightning' | 'fire' | 'extinguish' | 'meteor' | 'quake' };
 
+// inspect: unit, when given, asks for that very creature (so a window can refresh itself after an edit without landing on someone else)
 // warop: from the Wars page, end the war between kingdoms a and b ('peace'), or stop the plot between them ('stopplot')
 export type ToWorker =
   | { type: 'init'; seed: number; size: number; style: TerrainStyle; options?: GenOptions }
   | { type: 'load'; data: SaveData }
   | { type: 'speed'; value: number }
   | { type: 'apply'; brush: Brush; x: number; y: number; radius: number }
-  | { type: 'inspect'; x: number; y: number; req: number }
+  | { type: 'inspect'; x: number; y: number; req: number; unit?: number }
   | { type: 'edit'; op: EditOp; unit: number; kingdom: number; name?: string }
   | { type: 'warop'; op: 'peace' | 'stopplot'; a: number; b: number }
   | { type: 'laws'; laws: Partial<Laws> }
