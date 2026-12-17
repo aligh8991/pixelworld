@@ -182,9 +182,9 @@ export function dockSpotAt(tiles: TileArrays, tx: number, ty: number, kmeta: Int
 
 // ---- lights: buildings glow at night; paintChunk lists where, and the renderer draws the glows ----
 
-// the kinds of light: lit windows, a forge, a torch or lantern, and the temple's pale glow
-export const LIGHT = { WINDOW: 0, FORGE: 1, TORCH: 2, TEMPLE: 3 };
-export const LIGHT_KINDS = 4;
+// the kinds of light: lit windows, a forge, a torch or lantern, the temple's pale glow, and the yellow glow of lava
+export const LIGHT = { WINDOW: 0, FORGE: 1, TORCH: 2, TEMPLE: 3, LAVA: 4 };
+export const LIGHT_KINDS = 5;
 
 function lightKindOf(b: number): number {
   if (b === BX.SMITHY) return LIGHT.FORGE;
@@ -198,7 +198,8 @@ export const CHUNK_PX = PX;
 export const OV = 4;
 
 // Paints one chunk of the map into out. If lights is given, it gets four numbers for every light in the chunk:
-// x, y and radius in world pixels, and the kind. A building lists its light only in the chunk that holds its anchor tile.
+// x, y and radius in world pixels, and the kind. A building lists its light only in the chunk that holds its anchor tile;
+// lava has one glow over every second tile in both directions.
 // Hills and mountains have no sprites: they are part of the ground, with their own colours and cliff faces (see paintTerrain).
 export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: number, kmeta: Int8Array, lights: number[] | null = null): void {
   paintTerrain(tiles, cx, cy, kmeta, out);
@@ -219,6 +220,16 @@ export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: 
     const h = sprite.img.h;
     lights.push(x - sprite.ax + w / 2, y - sprite.ay + h * 0.6, Math.max(9, Math.min(26, w * 0.6)), kind);
   };
+
+  // the glow of lava: one soft light over every second tile of every second row
+  if (lights) {
+    for (let ty = y0; ty < Math.min(n, y0 + CHUNK); ty++) {
+      if ((ty & 1) !== 0) continue;
+      for (let tx = x0; tx < Math.min(n, x0 + CHUNK); tx++) {
+        if ((tx & 1) === 0 && tiles.type[ty * n + tx] === T.LAVA) lights.push(tx * TILE + TILE, ty * TILE + TILE, 16, LIGHT.LAVA);
+      }
+    }
+  }
 
   for (let ty = y0 - 1; ty < y0 + CHUNK + 4; ty++) {
     if (ty < 0 || ty >= n) continue;
