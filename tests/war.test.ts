@@ -37,20 +37,30 @@ describe('armies and war', () => {
     applyBrush(w, { kind: 'spawn', unit: KIND.ORC }, 66.5, 48.5, 3);
     let fought = false;
     let maxArmy = 0;
+    let firstWar = -1;
+    let doneAt = -1;
     // a war can raze a barracks, so what counts is that one stood at some time while the soldiers were raised
     let barracksStood = false;
-    // villages hold at most a hundred people now, so the armies are smaller and a war can take longer to end; the run stops as soon as everything has happened
-    for (let t = 0; t < 60000; t++) {
+    // Villages hold at most a hundred people now, so they raise their armies later. A war ends by itself ten minutes (6000 ticks) after it began,
+    // so the run goes on until a war has begun and ended, and stops there; the first war's tick is printed to show how late it comes.
+    for (let t = 0; t < 150000; t++) {
       step(w);
       if (t % 100 === 0) {
         let army = 0;
         for (let i = 0; i < w.units.count; i++) if (w.units.alive[i] === 1 && soldier[i] === 1) army++;
         maxArmy = Math.max(maxArmy, army);
-        if (w.kingdoms.length >= 2 && atWar(0, 1)) fought = true;
+        if (w.kingdoms.length >= 2 && atWar(0, 1)) {
+          fought = true;
+          if (firstWar < 0) firstWar = t;
+        }
         for (const kd of w.kingdoms) if (builtCounts(w, kd)[BX.BARRACKS] > 0) barracksStood = true;
-        if (barracksStood && maxArmy >= 3 && fought && warStats.kills >= 1 && warStats.peace + warStats.tribute >= 1) break;
+        if (barracksStood && maxArmy >= 3 && fought && warStats.kills >= 1 && warStats.peace + warStats.tribute >= 1) {
+          doneAt = t;
+          break;
+        }
       }
     }
+    console.log('war test: first war at tick ' + firstWar + ', finished at tick ' + doneAt + ', declared ' + warStats.declared + ', peace ' + warStats.peace + ', tribute ' + warStats.tribute + ', kills ' + warStats.kills + ', biggest army ' + maxArmy);
     expect(w.kingdoms.length).toBeGreaterThanOrEqual(2);
     expect(barracksStood).toBe(true);
     expect(maxArmy).toBeGreaterThanOrEqual(3);
@@ -58,5 +68,5 @@ describe('armies and war', () => {
     expect(warStats.kills).toBeGreaterThanOrEqual(1);
     expect(fought).toBe(true);
     expect(warStats.peace + warStats.tribute).toBeGreaterThanOrEqual(1);
-  }, 300000);
+  }, 600000);
 });
