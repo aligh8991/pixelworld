@@ -184,10 +184,6 @@ function sampleField(f: Float32Array, fl: Fields, X: number, Y: number): number 
   return f[c * S + a] * (1 - fx) * (1 - fy) + f[c * S + b] * fx * (1 - fy) + f[d * S + a] * (1 - fx) * fy + f[d * S + b] * fx * fy;
 }
 
-export function terrainHeight(type: number): number {
-  return TH[type];
-}
-
 // How high a tile stands: 0 low ground, 1 hills, 2 mountains. Lava always sits up on a mountain. Snow keeps the height of the ground it lies on: the world generator marks snow on a mountain top with a 1
 // in bvar (bvar is not used for ground with no building), snow painted on a mountain or a hill gets a 1 or a 2 (see setTerrain in sim/step.ts), and snow right next to bare mountain counts too (older worlds).
 // Without this the snow and the lava of a mountain top would be low ground with a cliff face round it, a hollow in the mountain.
