@@ -12,7 +12,8 @@ import type { World, Kingdom } from './world';
 
 // soldier[i] is 1 for a villager who has joined the army. Soldiers, wars, sieges and calm times are saved with the world (see exportWar).
 export const soldier = new Uint8Array(MAX_UNITS);
-export const warStats = { declared: 0, peace: 0, tribute: 0, kills: 0, wrecked: 0, captured: 0 };
+// wiped counts the wars that ended because one of the two kingdoms was wiped out
+export const warStats = { declared: 0, peace: 0, tribute: 0, kills: 0, wrecked: 0, captured: 0, wiped: 0 };
 
 const wars: Map<number, number> = new Map();
 const siege: Map<number, number> = new Map();
@@ -531,6 +532,27 @@ function besiege(w: World, att: number, def: number, attackers: number, defender
   return p >= 100;
 }
 
+// A war with a kingdom that has been wiped out is over: nobody is left to fight it, and it must not go on for ever.
+function endWarsOfFallen(w: World): void {
+  wars.forEach((_t: number, k: number) => {
+    const a = k >> 8;
+    const b = k & 255;
+    const ka = w.kingdoms[a];
+    const kb = w.kingdoms[b];
+    if (!ka || !kb) {
+      wars.delete(k);
+      siege.delete(k);
+      deaths.delete(k);
+      return;
+    }
+    if (ka.alive && kb.alive) return;
+    warStats.wiped++;
+    const gone = ka.alive ? kb : ka;
+    const won = ka.alive ? ka : kb;
+    endWar(w, a, b, 'The war ended: ' + gone.name + ' has been wiped out' + (won.alive ? ' by ' + won.name : ''), 'peace');
+  });
+}
+
 export function updateWar(w: World): void {
   own(w);
   const u = w.units;
@@ -553,6 +575,7 @@ export function updateWar(w: World): void {
   commandArmies(w, army);
   towers(w);
   raid(w);
+  endWarsOfFallen(w);
   // a plot dies with either kingdom
   plots.forEach((p: Plot, k: number) => {
     const f = w.kingdoms[p.from];

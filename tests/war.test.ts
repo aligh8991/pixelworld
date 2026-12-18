@@ -41,8 +41,8 @@ describe('armies and war', () => {
     let doneAt = -1;
     // a war can raze a barracks, so what counts is that one stood at some time while the soldiers were raised
     let barracksStood = false;
-    // Villages hold at most a hundred people now, so they raise their armies later. A war ends by itself ten minutes (6000 ticks) after it began,
-    // so the run goes on until a war has begun and ended, and stops there; the first war's tick is printed to show how late it comes.
+    // A war ends in peace ten minutes (6000 ticks) after it began, in tribute when a village is taken, or when one of the two kingdoms is wiped out.
+    // The run stops as soon as a war has begun and ended; the first war's tick is printed to show how late it comes.
     for (let t = 0; t < 150000; t++) {
       step(w);
       if (t % 100 === 0) {
@@ -54,19 +54,19 @@ describe('armies and war', () => {
           if (firstWar < 0) firstWar = t;
         }
         for (const kd of w.kingdoms) if (builtCounts(w, kd)[BX.BARRACKS] > 0) barracksStood = true;
-        if (barracksStood && maxArmy >= 3 && fought && warStats.kills >= 1 && warStats.peace + warStats.tribute >= 1) {
+        if (barracksStood && maxArmy >= 3 && fought && warStats.kills >= 1 && warStats.peace + warStats.tribute + warStats.wiped >= 1) {
           doneAt = t;
           break;
         }
       }
     }
-    console.log('war test: first war at tick ' + firstWar + ', finished at tick ' + doneAt + ', declared ' + warStats.declared + ', peace ' + warStats.peace + ', tribute ' + warStats.tribute + ', kills ' + warStats.kills + ', biggest army ' + maxArmy);
+    console.log('war test: first war at tick ' + firstWar + ', finished at tick ' + doneAt + ', declared ' + warStats.declared + ', peace ' + warStats.peace + ', tribute ' + warStats.tribute + ', wiped ' + warStats.wiped + ', kills ' + warStats.kills + ', biggest army ' + maxArmy);
     expect(w.kingdoms.length).toBeGreaterThanOrEqual(2);
     expect(barracksStood).toBe(true);
     expect(maxArmy).toBeGreaterThanOrEqual(3);
     expect(warStats.declared).toBeGreaterThanOrEqual(1);
     expect(warStats.kills).toBeGreaterThanOrEqual(1);
     expect(fought).toBe(true);
-    expect(warStats.peace + warStats.tribute).toBeGreaterThanOrEqual(1);
+    expect(warStats.peace + warStats.tribute + warStats.wiped).toBeGreaterThanOrEqual(1);
   }, 600000);
 });
