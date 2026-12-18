@@ -12,6 +12,8 @@ import type { World, Kingdom, PlanItem } from './world';
 export const HOUSE_CAPACITY = 10;
 export const MAX_HOUSES = 10;
 export const VILLAGE_POP_CAP = HOUSE_CAPACITY * MAX_HOUSES;
+// one field for every ten people (and one more, so a small village is never without)
+const PEOPLE_PER_FARM = 10;
 // until the first house is finished the founders sleep under the open sky, with room for a few more
 const CAMP_CAPACITY = 4;
 export const TIER_CAP = [HOUSE_CAPACITY, HOUSE_CAPACITY, HOUSE_CAPACITY, HOUSE_CAPACITY, HOUSE_CAPACITY];
@@ -180,7 +182,7 @@ function gateXY(w: World, kd: Kingdom): number[] {
 }
 
 // Top-left tile of the best free 2x2 lot, or -1. Lots inside the wall come first; when the wall is full the
-// village spills into a suburb just outside, closest to the gate first.
+// village spills into a suburb just outside, closest to the gate first. A lot must lie on the kingdom's own land.
 function pickHouseSpot(w: World, kd: Kingdom, pm: Record<number, number>): number {
   const n = w.size;
   const radii = kd.radii;
@@ -197,6 +199,7 @@ function pickHouseSpot(w: World, kd: Kingdom, pm: Record<number, number>): numbe
       const d = Math.hypot(dx + 0.5, dy + 0.5);
       if (d < 2.5 || d > R2) continue;
       if (!houseFits(w, kd, x, y, pm)) continue;
+      if (w.owner[y * n + x] !== kd.id || w.owner[(y + 1) * n + x + 1] !== kd.id) continue;
       let score = d + w.rng.next() * 2;
       if (radii) {
         const inside = insideRing(radii, kd.cx, kd.cy, x, y, 1.5) && insideRing(radii, kd.cx, kd.cy, x + 1, y, 1.5) && insideRing(radii, kd.cx, kd.cy, x, y + 1, 1.5) && insideRing(radii, kd.cx, kd.cy, x + 1, y + 1, 1.5);
@@ -211,6 +214,7 @@ function pickHouseSpot(w: World, kd: Kingdom, pm: Record<number, number>): numbe
   return best;
 }
 
+// the best free field tile on the kingdom's own land, or -1
 function pickFarmSpot(w: World, kd: Kingdom, pm: Record<number, number>): number {
   const n = w.size;
   const radii = kd.radii;
@@ -226,6 +230,7 @@ function pickFarmSpot(w: World, kd: Kingdom, pm: Record<number, number>): number
       if (d < 3 || d > R2) continue;
       if (!farmFits(w, kd, x, y, pm)) continue;
       const idx = y * n + x;
+      if (w.owner[idx] !== kd.id) continue;
       let score = d * 0.5 + w.rng.next();
       if (w.res[idx] === R.FERTILE) score -= 2;
       for (let oy = -1; oy <= 1; oy++) {
@@ -335,7 +340,7 @@ function govern(w: World, kd: Kingdom): void {
   }
   if (pending < 2) {
     const pressure = kd.pop + 3 - kd.housing;
-    const farmTarget = Math.ceil(kd.pop / 4) + 1;
+    const farmTarget = Math.ceil(kd.pop / PEOPLE_PER_FARM) + 1;
     if (pressure > 0) {
       if (!addHouse(w, kd)) addUpgrade(w, kd);
     } else if (kd.farms < farmTarget && (kd.food < kd.pop * 4 || pressure < -2)) {
