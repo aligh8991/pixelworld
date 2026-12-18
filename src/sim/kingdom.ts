@@ -3,7 +3,7 @@ import { calcPopularity } from './economy';
 import { ensureGate, farmFits, houseFits, insideRing, planMap, planOuterWall, planPalisade, planStone, stageTrigger, UPGRADE } from './castle';
 import { onLot, lotNoise, isStreetTile } from './layout';
 import { layStreets } from './roads';
-import { realmOf } from './realm';
+import { kingdomOf } from './kingdoms';
 import { kingdomName } from './names';
 import { claimArea, spawnUnit } from './units';
 import { queryNear, touch, pushEvent, tileOf } from './world';
@@ -130,15 +130,16 @@ export function findSettleSite(w: World, cx: number, cy: number, race: number): 
   return best;
 }
 
-// Founds a kingdom (a village) at a site, for the people in members. With a parent, the new village is a daughter village: it belongs to the kingdom of its parent
-// (the same realm, see realm.ts) and flies its colors.
+// Founds a village at a site, for the people in members. A village founded with no parent is the first village of a kingdom of its own, and its capital.
+// With a parent, the new village is a daughter village: it belongs to the kingdom of its parent and flies its colors.
 export function foundKingdom(w: World, race: number, site: number, members: number[], parent?: Kingdom): Kingdom {
   const n = w.size;
   const cx = site % n;
   const cy = (site - cx) / n;
   const kd = createKingdom(w, race, cx, cy);
   if (parent) {
-    kd.realm = realmOf(w, parent.id);
+    kd.kingdomId = kingdomOf(w, parent.id);
+    kd.parent = parent.id;
     kd.color = parent.color;
   }
   w.bld[site] = B.CENTER;
@@ -152,7 +153,7 @@ export function foundKingdom(w: World, race: number, site: number, members: numb
     u.state[m] = 0;
     u.path[m] = null;
   }
-  if (parent) pushEvent(w, 'found', 'The kingdom of ' + parent.name + ' founded the village of ' + kd.name, cx, cy, kd.id);
+  if (parent) pushEvent(w, 'found', 'The kingdom of ' + w.kingdoms[kd.kingdomId as number].name + ' founded the village of ' + kd.name, cx, cy, kd.id);
   else pushEvent(w, 'found', 'The ' + KIND_PLURAL[race] + ' founded the kingdom of ' + kd.name, cx, cy, kd.id);
   return kd;
 }
