@@ -45,12 +45,13 @@ describe('roads', () => {
     layRoad(w, 3 * n + 4, ROAD.STONE);
     layRoad(w, 20 * n + 7, ROAD.DIRT);
     const save = serializeWorld(w);
+    const extras = save.extras as Record<string, any>;
     const back = deserializeWorld(save);
     expect(Array.from(back.road)).toEqual(Array.from(w.road));
     expect(back.road[3 * n + 4]).toBe(ROAD.STONE);
     // the roads go into the save as plain numbers, so they survive being written as text
-    expect(JSON.parse(JSON.stringify(save.extras.roads))).toEqual([3 * n + 3, ROAD.DIRT, 3 * n + 4, ROAD.STONE, 20 * n + 7, ROAD.DIRT]);
-    delete save.extras.roads;
+    expect(JSON.parse(JSON.stringify(extras.roads))).toEqual([3 * n + 3, ROAD.DIRT, 3 * n + 4, ROAD.STONE, 20 * n + 7, ROAD.DIRT]);
+    delete extras.roads;
     const old = deserializeWorld(save);
     expect(old.road.every((v) => v === 0)).toBe(true);
   });
