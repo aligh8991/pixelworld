@@ -1,6 +1,7 @@
 import { B, T, R, JOB, ADULT_AGE } from '../shared/constants';
 import { BX } from '../shared/buildings';
 import { houseFits, insideRing, planMap } from './castle';
+import { onLot } from './layout';
 import { popularityBonus } from './bonus';
 import { lawsOf } from './laws';
 import { courtEffects } from './court';
@@ -135,8 +136,8 @@ function farmCenter(kd: Kingdom): number[] {
   return c > 0 ? [sx / c, sy / c] : [kd.cx, kd.cy];
 }
 
-// the best free lot for this building, or -1
-function pickLot(w: World, kd: Kingdom, id: number, pm: Record<number, number>): number {
+// the best free lot for this building, or -1; with lattice on, only the lots of the village lattice are used (see layout.ts)
+function pickLotOn(w: World, kd: Kingdom, id: number, pm: Record<number, number>, lattice: boolean): number {
   const n = w.size;
   const radii = kd.radii;
   let maxR = 8;
@@ -152,7 +153,7 @@ function pickLot(w: World, kd: Kingdom, id: number, pm: Record<number, number>):
     for (let dx = -R2; dx <= R2; dx++) {
       const x = kd.cx + dx;
       const y = kd.cy + dy;
-      if (Math.hypot(dx + 0.5, dy + 0.5) < 3 || !houseFits(w, kd, x, y, pm)) continue;
+      if (Math.hypot(dx + 0.5, dy + 0.5) < 3 || (lattice && !onLot(kd, x, y)) || !houseFits(w, kd, x, y, pm)) continue;
       let score = Math.hypot(x - anchor[0], y - anchor[1]) * 0.5 + w.rng.next() * 2;
       if (resource) {
         const found = countAround(w, x + 1, y + 1, id === BX.MINE ? 7 : 6, id);
@@ -170,6 +171,12 @@ function pickLot(w: World, kd: Kingdom, id: number, pm: Record<number, number>):
     }
   }
   return best;
+}
+
+// a lot on the lattice if there is one, otherwise any free lot, so that rough ground never stops a building
+function pickLot(w: World, kd: Kingdom, id: number, pm: Record<number, number>): number {
+  const tidy = pickLotOn(w, kd, id, pm, true);
+  return tidy >= 0 ? tidy : pickLotOn(w, kd, id, pm, false);
 }
 
 export function builtCounts(w: World, kd: Kingdom): number[] {
