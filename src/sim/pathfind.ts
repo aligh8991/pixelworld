@@ -34,6 +34,11 @@ function tileCost(t: number): number {
   return 1;
 }
 
+// a road makes a tile cheaper to walk, so paths follow roads when the detour is small (people are faster on them, see roadwalk.ts)
+function roadCost(road: number): number {
+  return road === 2 ? 0.7 : road === 1 ? 0.8 : 1;
+}
+
 function push(idx: number, f: number): void {
   if (heapN >= HEAP_CAP) return;
   let i = heapN++;
@@ -114,7 +119,7 @@ export function findPath(w: World, sx: number, sy: number, gx: number, gy: numbe
       const ni = ny * n + nx;
       if (closedBuf[ni] === stamp) continue;
       if (!open(ni)) continue;
-      let cost = sea ? 1 : tileCost(w.type[ni]);
+      let cost = sea ? 1 : tileCost(w.type[ni]) * roadCost(w.road[ni]);
       if (d >= 4) {
         if (!open(cy * n + nx) || !open(ny * n + cx)) continue;
         cost *= 1.414;
