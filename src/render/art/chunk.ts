@@ -1,7 +1,7 @@
 import { T, R, B, TILE, CHUNK, KINGDOM_COLORS } from '../../shared/constants';
 import type { TileArrays } from '../../shared/protocol';
 import { BUILDING_KEYS, BX, isKitBuilding } from '../../shared/buildings';
-import { newImg, blit } from './img';
+import { blit } from './img';
 import type { Img, Sprite } from './img';
 import { hash2, hexc, mix, dark, rgb } from './color';
 import { paintTerrain, PX, terrainBaseColor } from './terrain';
@@ -355,18 +355,6 @@ export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: 
   const ox = cx * PX;
   const oy = cy * PX;
   for (const o of objs) blit(view, o.sprite.img, o.x - o.sprite.ax - ox, o.y - o.sprite.ay - oy);
-}
-
-export function renderSpriteSheet(sprites: Sprite[], cols: number, cell: number, bg: number): Img {
-  const rows = Math.ceil(sprites.length / cols);
-  const sheet = newImg(cols * cell, rows * cell);
-  sheet.px.fill(bg);
-  sprites.forEach((s, i) => {
-    const x = (i % cols) * cell + Math.floor((cell - s.img.w) / 2);
-    const y = Math.floor(i / cols) * cell + Math.floor((cell - s.img.h) / 2);
-    blit(sheet, s.img, x, y);
-  });
-  return sheet;
 }
 
 // ---- far-zoom overview: OV x OV pixels per tile ----
