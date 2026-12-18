@@ -48,11 +48,6 @@ export const KIND_HUNGER = [1.5, 1.5, 1.2, 1.5, 0, 0.8, 0.5, 0, 0, 0];
 
 export const WOOD_MUL = [1, 1.3, 1, 1];
 export const STONE_MUL = [1, 1, 1, 1.5];
-export const HOUSE_CAP = [4, 4, 5, 4];
 export const POP_BONUS = [0, 0, 10, 0];
 
 export const KINGDOM_COLORS = ['#d9473f', '#3f7fd9', '#e8b832', '#8b5bc4', '#2fb5a3', '#e5832f', '#d96aa8', '#d8d8c4'];
-
-export function isPerson(kind: number): boolean {
-  return kind < 4;
-}

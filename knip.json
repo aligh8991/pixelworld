@@ -1,7 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
-  "entry": ["src/main.tsx", "src/sim/worker.ts", "tests/**/*.test.ts"],
+  "entry": ["src/sim/worker.ts", "tests/**/*.test.ts"],
   "project": ["src/**/*.{ts,tsx}", "tests/**/*.ts"],
-  "ignore": ["dist/**"],
   "ignoreExportsUsedInFile": true
 }

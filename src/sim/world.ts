@@ -1,7 +1,7 @@
 import { createRng } from './rng';
 import type { Rng } from './rng';
 import { generateWorld } from './worldgen';
-import { MAX_UNITS, DT, YEAR_SEC, KIND, T, KIND_HP } from '../shared/constants';
+import { MAX_UNITS, DT, YEAR_SEC, T, KIND_HP } from '../shared/constants';
 import type { TerrainStyle } from '../shared/constants';
 import type { GameEvent, GenOptions } from '../shared/protocol';
 
@@ -291,8 +291,4 @@ export function countKind(w: World): number[] {
   const u = w.units;
   for (let i = 0; i < u.count; i++) if (u.alive[i] === 1) out[u.kind[i]]++;
   return out;
-}
-
-export function isRace(kind: number): boolean {
-  return kind <= KIND.DWARF;
 }
