@@ -18,7 +18,8 @@ export interface PlanItem {
   gen: boolean;
 }
 
-// A Kingdom in the code is one settlement: a village or a city with its own wall, streets and people. A kingdom of several settlements is a realm (see realm.ts).
+// A Kingdom in the code is one village, with its own wall, streets, army and people; the name is from the time when a kingdom was always one village. Village is the same type
+// under the name that new code uses. A kingdom of several villages is described in kingdoms.ts.
 export interface Kingdom {
   id: number;
   name: string;
@@ -42,15 +43,16 @@ export interface Kingdom {
   plan: PlanItem[];
   radii: number[] | null;
   ring: number[];
-  // the main gate of the wall; every wall has two to four gates, all of them listed in gates (the main one first). A save from before gates were listed has no gates list.
+  // the main gate of the wall; every wall has two or three gates, all of them listed in gates (the main one first). A save from before gates were listed has no gates list.
   gate: number;
   gates?: number[];
-  // true for a city: two full villages of one kingdom that joined (see expand.ts); a city has four gates, and both settlements are called by cityName
-  city?: boolean;
-  cityName?: string;
-  // the number of the settlement that the kingdom of this settlement began with; none means the settlement is a realm of its own (see realm.ts)
-  realm?: number;
-  // the tick before which a full village does not send out settlers again
+  // the number of the kingdom this village belongs to, which is the number of the village the kingdom began with; none means the village is a kingdom of its own (see kingdoms.ts)
+  kingdomId?: number;
+  // the village that sent the settlers who founded this one, if it is a daughter village
+  parent?: number;
+  // how many checks in a row this village has been so unhappy with its kingdom that it wants to break away (see expand.ts)
+  unrest?: number;
+  // the tick before which a village that is big enough does not send out settlers again
   expandAt?: number;
   workers: number[];
   score: number[];
@@ -68,6 +70,8 @@ export interface Kingdom {
   founded: number;
   econTicks: number;
 }
+
+export type Village = Kingdom;
 
 export interface Units {
   cap: number;

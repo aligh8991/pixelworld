@@ -1,35 +1,56 @@
-import { ADULT_AGE } from '../shared/constants';
+import { ADULT_AGE, KIND, KINGDOM_COLORS } from '../shared/constants';
 import { foundKingdom, findSettleSite } from './kingdom';
 import { enemiesOf, isSoldier } from './war';
 import { findPath } from './pathfind';
-import { realmMembers } from './realm';
+import { kingdomOf, kingdomVillages, capitalOf } from './kingdoms';
+import { rulerOf } from './ruler';
+import type { Trait } from './ruler';
 import { releaseJob } from './units';
-import { openGates } from './castle';
 import { pushEvent } from './world';
-import type { World, Kingdom } from './world';
+import type { World, Village } from './world';
 
-// How a kingdom grows past the limit of a village. This follows how WorldBox does it: a kingdom is made of villages, and a village that has grown big enough sends settlers to found a new village,
-// on land of the same island that it can walk to, when it is not at war and the villages the kingdom already has are not small and struggling.
-// In WorldBox a village sends settlers when it has more than 30 people; a village here holds at most a hundred, so it sends them from 80, when its houses are nearly full.
-const EXPAND_POP = 80;
-const EXPAND_HOUSES = 8;
+// How a kingdom grows from one village to several, and how it holds together. This follows how WorldBox does it:
+// - Settlers: a village with more than 30 people sends settlers to found a new village on land of the same island that they can walk to. The kingdom needs a ruler (WorldBox: an adult king),
+//   none of its villages may be at war, and none of its villages may have 30 people or fewer (the villages it already has must be grown up before it founds another).
+// - The village limit: a kingdom has as many villages as its founding species allows (humans 5, orcs 4, elves 3, dwarves 3), and one more for having a ruler, and more for a wise,
+//   industrious or kind ruler (WorldBox: +1 for the king and +1 for every six points of stewardship). It founds no village past the limit.
+// - Loyalty: a village that is not the capital loses loyalty when the kingdom is over its village limit and when it lies far from the capital, and gains it by being content.
+//   A village whose loyalty stays below zero breaks away and becomes a kingdom of its own. The capital never leaves.
+const EXPAND_POP = 30;
 // the settlers: this many men and this many women, so the new village can have children
 const SETTLERS_EACH = 4;
-// a kingdom has at most this many villages and cities; a new village is founded this far from its parent, so the lands of the two do not meet
-const REALM_LIMIT = 6;
+// a new village is founded this far from its parent, so the lands of the two do not meet
 const DAUGHTER_DISTANCE = 42;
-// no new village while any village of the kingdom has fewer people than this (WorldBox waits while a village of the kingdom has 30 or fewer)
-const MIN_FELLOW_POP = 30;
 // after founding a village, a village waits five minutes; after failing to find a place, one minute
 const EXPAND_COOLDOWN = 3000;
 const RETRY_COOLDOWN = 600;
-// Two villages of one kingdom that are both full and not far from each other join into a city.
-const CITY_POP = 90;
-const CITY_HOUSES = 9;
-const CITY_DISTANCE = 80;
+// how many villages the founding species allows
+const SPECIES_VILLAGES: Record<number, number> = { [KIND.HUMAN]: 5, [KIND.ORC]: 4, [KIND.ELF]: 3, [KIND.DWARF]: 3 };
+// stewardship of a ruler by trait, in villages: 6 points of stewardship are one village
+const STEWARDSHIP: Record<Trait, number> = { wise: 2, kind: 1, industrious: 1, greedy: 0 };
+// loyalty: the number of checks in a row below zero before a village breaks away, and how far from the capital a village can lie before it minds
+const UNREST_CHECKS = 3;
+const NEAR_CAPITAL = 60;
+
+// how many villages a kingdom (given by its number) may have
+export function villageLimit(w: World, kingdom: number): number {
+  const first = w.kingdoms[kingdom];
+  const base = first ? SPECIES_VILLAGES[first.race] || 3 : 3;
+  const ruler = rulerOf(w, kingdom);
+  return base + (ruler ? 1 + STEWARDSHIP[ruler.trait] : 0);
+}
+
+// how loyal a village is to its kingdom: from about 100 (content, near the capital) down below zero
+export function loyaltyOf(w: World, village: Village): number {
+  const kid = kingdomOf(w, village.id);
+  const cap = w.kingdoms[capitalOf(w, kid)];
+  const over = Math.max(0, kingdomVillages(w, village.id).length - villageLimit(w, kid));
+  const far = cap ? Math.max(0, Math.hypot(village.cx - cap.cx, village.cy - cap.cy) - NEAR_CAPITAL) : 0;
+  return 50 + (village.popularity - 50) * 0.4 - over * 25 - far * 0.7;
+}
 
 // founds a village of the same kingdom for settlers from kd; true if one was founded
-function settle(w: World, kd: Kingdom): boolean {
+function settle(w: World, kd: Village): boolean {
   const n = w.size;
   const u = w.units;
   const men: number[] = [];
@@ -68,41 +89,68 @@ function settle(w: World, kd: Kingdom): boolean {
 
 function expandVillages(w: World): void {
   for (const kd of w.kingdoms) {
-    if (!kd.alive || kd.pop < EXPAND_POP || kd.houses < EXPAND_HOUSES) continue;
-    if (w.tick < (kd.expandAt || 0) || enemiesOf(kd.id).length > 0) continue;
-    const realm = realmMembers(w, kd.id);
-    if (realm.length >= REALM_LIMIT || realm.some((m) => m.pop < MIN_FELLOW_POP)) continue;
+    if (!kd.alive || kd.pop <= EXPAND_POP || w.tick < (kd.expandAt || 0)) continue;
+    const kid = kingdomOf(w, kd.id);
+    if (!rulerOf(w, kid)) continue;
+    const villages = kingdomVillages(w, kd.id);
+    if (villages.length >= villageLimit(w, kid)) continue;
+    if (villages.some((v) => enemiesOf(v.id).length > 0 || v.pop <= EXPAND_POP)) continue;
     kd.expandAt = w.tick + (settle(w, kd) ? EXPAND_COOLDOWN : RETRY_COOLDOWN);
   }
 }
 
-// two villages become one city: both are called by the name of the bigger one, and both get the four gates of a city (see gatesFor in castle.ts)
-function joinCity(w: World, a: Kingdom, b: Kingdom): void {
-  const host = a.pop >= b.pop ? a : b;
-  const name = host.cityName || host.name;
-  for (const k of [a, b]) {
-    k.city = true;
-    k.cityName = name;
-    openGates(w, k);
+// the first color that no village of any kingdom flies, for a village that breaks away
+function freeColor(w: World, current: number): number {
+  for (let c = 0; c < KINGDOM_COLORS.length; c++) {
+    if (!w.kingdoms.some((v) => v.alive && v.color === c)) return c;
   }
-  pushEvent(w, 'found', 'The villages of ' + a.name + ' and ' + b.name + ' joined into the city of ' + name, host.cx, host.cy, host.id);
+  return current;
 }
 
-function joinCities(w: World): void {
-  for (const a of w.kingdoms) {
-    if (!a.alive || a.city || a.pop < CITY_POP || a.houses < CITY_HOUSES) continue;
-    for (const b of realmMembers(w, a.id)) {
-      if (b.id <= a.id || b.city || b.pop < CITY_POP || b.houses < CITY_HOUSES) continue;
-      if (Math.hypot(a.cx - b.cx, a.cy - b.cy) > CITY_DISTANCE || enemiesOf(a.id).length > 0 || enemiesOf(b.id).length > 0) continue;
-      joinCity(w, a, b);
-      break;
+function breakAway(w: World, village: Village, capital: Village): void {
+  delete village.kingdomId;
+  delete village.parent;
+  village.unrest = 0;
+  village.color = freeColor(w, village.color);
+  pushEvent(w, 'fall', village.name + ' broke away from the kingdom of ' + capital.name, village.cx, village.cy, village.id);
+}
+
+// the loyalty of every village that is not a capital; the unhappiest village that has been unhappy for three checks in a row leaves its kingdom (one village at a time)
+function checkLoyalty(w: World): void {
+  const seen = new Set<number>();
+  for (const v of w.kingdoms) {
+    if (!v.alive) continue;
+    const kid = kingdomOf(w, v.id);
+    if (seen.has(kid)) continue;
+    seen.add(kid);
+    const villages = kingdomVillages(w, kid);
+    if (villages.length < 2) continue;
+    const cap = capitalOf(w, kid);
+    let worst: Village | null = null;
+    let worstLoyalty = 0;
+    for (const m of villages) {
+      if (m.id === cap) {
+        m.unrest = 0;
+        continue;
+      }
+      const l = loyaltyOf(w, m);
+      if (l >= 0) {
+        m.unrest = 0;
+        continue;
+      }
+      m.unrest = (m.unrest || 0) + 1;
+      if (m.unrest >= UNREST_CHECKS && l < worstLoyalty) {
+        worst = m;
+        worstLoyalty = l;
+      }
     }
+    if (worst) breakAway(w, worst, w.kingdoms[cap]);
   }
 }
 
-// every ten seconds: villages that are full found daughter villages, and full villages of one kingdom join into cities
+// every ten seconds: villages that are big enough found daughter villages, and villages that are unhappy with their kingdom break away
 export function updateExpansion(w: World): void {
   const phase = w.tick % 100;
   if (phase === 20) expandVillages(w);
-  else if (phase === 70) joinCities(w);
+  else if (phase === 40) checkLoyalty(w);
 }

@@ -1,6 +1,6 @@
 import { exportRelations, importRelations } from './relations';
 import { exportWar, importWar } from './war';
-import { exportRulers, importRulers } from './ruler';
+import { exportRulers, importRulers, exportMayors, importMayors } from './ruler';
 import { exportOrders, importOrders } from './court';
 import { exportFamilies, importFamilies } from './culture';
 import { exportKnowledge, importKnowledge } from './knowledge';
@@ -8,7 +8,7 @@ import { exportRebellions, importRebellions } from './politics';
 import { exportRoads, importRoads } from './roads';
 import type { World } from './world';
 
-// Everything a world remembers outside its units and kingdoms: what kingdoms think of each other, wars and soldiers, rulers, tax orders, families, knowledge, rebellions and roads.
+// Everything a world remembers outside its units and kingdoms: what kingdoms think of each other, wars and soldiers, rulers and mayors, tax orders, families, knowledge, rebellions and roads.
 // It is plain numbers and text, so it goes into a save as it is. A save from before these were saved has none of it, and the world starts them fresh.
 // Not saved, because they only last a moment: clouds, fires, bolts, meteors and quakes, the magnet, and the world laws (the game sends them again from the player's choices).
 export type Extras = Record<string, any>;
@@ -18,6 +18,7 @@ export function exportExtras(w: World): Extras {
     relations: exportRelations(w),
     war: exportWar(w),
     rulers: exportRulers(w),
+    mayors: exportMayors(w),
     orders: exportOrders(w),
     families: exportFamilies(w),
     knowledge: exportKnowledge(w),
@@ -31,6 +32,7 @@ export function importExtras(w: World, e: Extras): void {
   if (e.war) importWar(w, e.war);
   if (e.relations) importRelations(w, e.relations);
   if (e.rulers) importRulers(w, e.rulers);
+  if (e.mayors) importMayors(w, e.mayors);
   if (e.orders) importOrders(w, e.orders);
   if (e.families) importFamilies(w, e.families);
   if (e.knowledge) importKnowledge(w, e.knowledge);

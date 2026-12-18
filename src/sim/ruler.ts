@@ -4,10 +4,12 @@ import { pushEvent } from './world';
 import type { World } from './world';
 import { pushFx } from './fx';
 import { personName } from './culture';
+import { kingdomOf, capitalOf } from './kingdoms';
 
-// Every kingdom has one ruler: its oldest grown-up. When the ruler dies, the oldest of the rest takes over, and the history says so; the screen shows a golden flash where the new ruler stands.
-// A ruler has a trait. With the rulers law on (see court.ts) the trait shapes the kingdom's economy: a wise ruler makes more food, an industrious one more wood and stone,
-// a greedy one taxes the people heavily and a kind one lightly. Rulers are saved with the world (see extras.ts).
+// Every kingdom has one ruler, who lives in its capital: the oldest grown-up there. Every village has a mayor, the oldest grown-up of the village after the ruler.
+// When the ruler dies, the oldest of the capital takes over (see successor), and the history says so; the screen shows a golden flash where the new ruler stands.
+// A ruler has a trait. With the rulers law on (see court.ts) the trait shapes the economy of all the villages of the kingdom: a wise ruler makes more food,
+// an industrious one more wood and stone, a greedy one taxes the people heavily and a kind one lightly. Rulers and mayors are saved with the world (see extras.ts).
 export type Trait = 'wise' | 'industrious' | 'greedy' | 'kind';
 export const TRAITS: Trait[] = ['wise', 'industrious', 'greedy', 'kind'];
 
@@ -18,13 +20,25 @@ export interface Ruler {
   crowned: number;
 }
 
-const byWorld = new WeakMap<World, Map<number, Ruler>>();
+const rulerMaps = new WeakMap<World, Map<number, Ruler>>();
+const mayorMaps = new WeakMap<World, Map<number, Ruler>>();
 
+// the rulers by kingdom number
 function rulersOf(w: World): Map<number, Ruler> {
-  let m = byWorld.get(w);
+  let m = rulerMaps.get(w);
   if (!m) {
     m = new Map<number, Ruler>();
-    byWorld.set(w, m);
+    rulerMaps.set(w, m);
+  }
+  return m;
+}
+
+// the mayors by village number
+function mayorsOf(w: World): Map<number, Ruler> {
+  let m = mayorMaps.get(w);
+  if (!m) {
+    m = new Map<number, Ruler>();
+    mayorMaps.set(w, m);
   }
   return m;
 }
@@ -55,62 +69,117 @@ export function rulerTitle(race: number, woman: boolean): string {
   return woman ? 'Queen' : 'King';
 }
 
-// the ruler of a kingdom, or undefined when it has none
-export function rulerOf(w: World, kingdom: number): Ruler | undefined {
-  const r = rulersOf(w).get(kingdom);
+// The ruler of the kingdom that a village belongs to, or undefined when it has none (no grown-up lives in the capital, or the ruler died and nobody has taken over yet).
+// A ruler rules from the capital: when the capital changes, the ruler who does not live there any more is no longer the ruler.
+export function rulerOf(w: World, village: number): Ruler | undefined {
+  const kid = kingdomOf(w, village);
+  const r = rulersOf(w).get(kid);
   if (!r) return undefined;
   const u = w.units;
-  return u.alive[r.unit] === 1 && u.kingdom[r.unit] === kingdom ? r : undefined;
+  return u.alive[r.unit] === 1 && u.kingdom[r.unit] === capitalOf(w, kid) ? r : undefined;
 }
 
 // the kingdom a person rules, or -1
 export function rulesKingdom(w: World, unit: number): number {
   let found = -1;
-  rulersOf(w).forEach((r, k) => {
-    if (r.unit === unit && w.units.alive[unit] === 1 && w.units.kingdom[unit] === k) found = k;
+  rulersOf(w).forEach((r, kid) => {
+    if (r.unit === unit && w.units.alive[unit] === 1 && w.units.kingdom[unit] === capitalOf(w, kid)) found = kid;
   });
   return found;
 }
 
-export function rulerLine(w: World, kingdom: number): string {
-  const r = rulerOf(w, kingdom);
+export function rulerLine(w: World, village: number): string {
+  const r = rulerOf(w, village);
   if (!r) return '';
-  const kd = w.kingdoms[kingdom];
+  const kid = kingdomOf(w, village);
+  const kd = w.kingdoms[kid];
   return 'Ruler: ' + rulerTitle(kd.race, w.units.sex[r.unit] === 1) + ' ' + r.name + ', age ' + Math.floor(w.units.age[r.unit]) + ', ' + r.trait;
+}
+
+// the mayor of a village, or undefined when it has none
+export function mayorOf(w: World, village: number): Ruler | undefined {
+  const m = mayorsOf(w).get(village);
+  if (!m) return undefined;
+  return w.units.alive[m.unit] === 1 && w.units.kingdom[m.unit] === village ? m : undefined;
+}
+
+export function mayorLine(w: World, village: number): string {
+  const m = mayorOf(w, village);
+  if (!m) return '';
+  return 'Mayor: ' + m.name + ', age ' + Math.floor(w.units.age[m.unit]);
+}
+
+// Who takes over when a kingdom has no ruler: the oldest grown-up of its capital (oldest maps a village to its oldest grown-up). This is the one place that decides the succession,
+// so that a ruler who passes the crown to an heir can be put in here.
+function successor(capital: number, oldest: Map<number, number>): number | undefined {
+  return oldest.get(capital);
 }
 
 // Called every second of game time. It never touches the random numbers.
 export function updateRulers(w: World): void {
   if (w.kingdoms.length === 0) return;
   const rulers = rulersOf(w);
+  const mayors = mayorsOf(w);
   const u = w.units;
-  // the oldest grown-up of every kingdom
-  const best = new Map<number, number>();
+  // the oldest and the second oldest grown-up of every village
+  const oldest = new Map<number, number>();
+  const second = new Map<number, number>();
   for (let i = 0; i < u.count; i++) {
     if (u.alive[i] === 0 || u.kind[i] >= 4 || u.kingdom[i] < 0 || u.age[i] < ADULT_AGE) continue;
     const k = u.kingdom[i];
-    const cur = best.get(k);
-    if (cur === undefined || u.age[i] > u.age[cur]) best.set(k, i);
-  }
-  for (const kd of w.kingdoms) {
-    if (!kd.alive) continue;
-    const old = rulers.get(kd.id);
-    if (old && u.alive[old.unit] === 1 && u.kingdom[old.unit] === kd.id) continue;
-    if (old) {
-      pushEvent(w, 'ruler', rulerTitle(kd.race, u.sex[old.unit] === 1) + ' ' + old.name + ' of ' + kd.name + ' has died', kd.cx, kd.cy, kd.id);
-      rulers.delete(kd.id);
+    const cur = oldest.get(k);
+    if (cur === undefined) {
+      oldest.set(k, i);
+    } else if (u.age[i] > u.age[cur]) {
+      second.set(k, cur);
+      oldest.set(k, i);
+    } else {
+      const s = second.get(k);
+      if (s === undefined || u.age[i] > u.age[s]) second.set(k, i);
     }
-    const heir = best.get(kd.id);
+  }
+  // the rulers, one for every kingdom
+  const seen = new Set<number>();
+  for (const v of w.kingdoms) {
+    if (!v.alive) continue;
+    const kid = kingdomOf(w, v.id);
+    if (seen.has(kid)) continue;
+    seen.add(kid);
+    const cap = capitalOf(w, kid);
+    if (cap < 0) continue;
+    const capital = w.kingdoms[cap];
+    const old = rulers.get(kid);
+    if (old && u.alive[old.unit] === 1 && u.kingdom[old.unit] === cap) continue;
+    if (old) {
+      pushEvent(w, 'ruler', rulerTitle(capital.race, u.sex[old.unit] === 1) + ' ' + old.name + ' of ' + capital.name + (u.alive[old.unit] === 1 ? ' no longer rules from the capital' : ' has died'), capital.cx, capital.cy, cap);
+      rulers.delete(kid);
+    }
+    const heir = successor(cap, oldest);
     if (heir === undefined) continue;
     const r: Ruler = { unit: heir, name: rulerName(w, heir), trait: traitFor(w, heir), crowned: w.tick };
-    rulers.set(kd.id, r);
-    pushEvent(w, 'ruler', rulerTitle(kd.race, u.sex[heir] === 1) + ' ' + r.name + ' now rules ' + kd.name, kd.cx, kd.cy, kd.id);
+    rulers.set(kid, r);
+    pushEvent(w, 'ruler', rulerTitle(capital.race, u.sex[heir] === 1) + ' ' + r.name + ' now rules ' + capital.name, capital.cx, capital.cy, cap);
     // the crowning is shown on the map as a golden flash where the new ruler stands
-    pushFx(w, FX.CROWN, u.x[heir], u.y[heir], kd.color, 0);
+    pushFx(w, FX.CROWN, u.x[heir], u.y[heir], capital.color, 0);
+  }
+  // the mayors, one for every village: the oldest grown-up who is not the ruler
+  for (const v of w.kingdoms) {
+    if (!v.alive) continue;
+    const ruler = rulerOf(w, v.id);
+    const rulerUnit = ruler ? ruler.unit : -1;
+    const old = mayors.get(v.id);
+    if (old && u.alive[old.unit] === 1 && u.kingdom[old.unit] === v.id && old.unit !== rulerUnit) continue;
+    mayors.delete(v.id);
+    let pick = oldest.get(v.id);
+    if (pick === rulerUnit) pick = second.get(v.id);
+    if (pick === undefined) continue;
+    const m: Ruler = { unit: pick, name: rulerName(w, pick), trait: traitFor(w, pick), crowned: w.tick };
+    mayors.set(v.id, m);
+    pushEvent(w, 'ruler', 'Mayor ' + m.name + ' now leads ' + v.name, v.cx, v.cy, v.id);
   }
 }
 
-// the rulers as a list, one for each kingdom that has one
+// the rulers as a list, one for each kingdom that has one; the mayors have the same record, with the number of the village in kingdom
 export interface RulerRecord {
   kingdom: number;
   unit: number;
@@ -119,14 +188,28 @@ export interface RulerRecord {
   crowned: number;
 }
 
-export function exportRulers(w: World): RulerRecord[] {
+function recordsOf(m: Map<number, Ruler>): RulerRecord[] {
   const out: RulerRecord[] = [];
-  rulersOf(w).forEach((r, k) => out.push({ kingdom: k, unit: r.unit, name: r.name, trait: r.trait, crowned: r.crowned }));
+  m.forEach((r, k) => out.push({ kingdom: k, unit: r.unit, name: r.name, trait: r.trait, crowned: r.crowned }));
   return out;
+}
+
+export function exportRulers(w: World): RulerRecord[] {
+  return recordsOf(rulersOf(w));
 }
 
 export function importRulers(w: World, list: RulerRecord[]): void {
   const m = rulersOf(w);
+  m.clear();
+  for (const r of list) m.set(r.kingdom, { unit: r.unit, name: r.name, trait: r.trait, crowned: r.crowned });
+}
+
+export function exportMayors(w: World): RulerRecord[] {
+  return recordsOf(mayorsOf(w));
+}
+
+export function importMayors(w: World, list: RulerRecord[]): void {
+  const m = mayorsOf(w);
   m.clear();
   for (const r of list) m.set(r.kingdom, { unit: r.unit, name: r.name, trait: r.trait, crowned: r.crowned });
 }

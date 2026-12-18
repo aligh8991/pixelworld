@@ -1,8 +1,8 @@
-import { sameRealm } from './realm';
+import { sameKingdom } from './kingdoms';
 import type { World } from './world';
 
 // What kingdoms think of each other. An alliance is a pair of kingdoms; an opinion is a number from -50 to 50 for a pair.
-// Both are saved with the world (see extras.ts). The settlements of one realm (see realm.ts) are always allies, and are not in the list of alliances.
+// Both are saved with the world (see extras.ts). The villages of one kingdom (see kingdoms.ts) are always allies, and are not in the list of alliances.
 const alliances = new WeakMap<World, Set<number>>();
 const opinions = new WeakMap<World, Map<number, number>>();
 
@@ -29,7 +29,7 @@ function mapOf(w: World): Map<number, number> {
 }
 
 export function allied(w: World, a: number, b: number): boolean {
-  return a !== b && (sameRealm(w, a, b) || setOf(w).has(key(a, b)));
+  return a !== b && (sameKingdom(w, a, b) || setOf(w).has(key(a, b)));
 }
 
 export function setAlliance(w: World, a: number, b: number, on: boolean): void {
@@ -46,7 +46,7 @@ export function alliesOf(w: World, id: number): number[] {
     if (a === id) out.push(b);
     else if (b === id) out.push(a);
   });
-  for (const k of w.kingdoms) if (k.alive && sameRealm(w, id, k.id) && out.indexOf(k.id) < 0) out.push(k.id);
+  for (const k of w.kingdoms) if (k.alive && sameKingdom(w, id, k.id) && out.indexOf(k.id) < 0) out.push(k.id);
   return out;
 }
 
