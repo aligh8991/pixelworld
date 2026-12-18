@@ -2,7 +2,7 @@ import { B, T, R, JOB, KIND, KINGDOM_COLORS, POP_BONUS, KIND_PLURAL, ADULT_AGE }
 import { calcPopularity } from './economy';
 import { ensureGate, farmFits, houseFits, insideRing, planMap, planOuterWall, planPalisade, planStone, stageTrigger, UPGRADE } from './castle';
 import { kingdomName } from './names';
-import { claimArea, spawnUnit, killUnit } from './units';
+import { claimArea, spawnUnit } from './units';
 import { queryNear, touch, pushEvent, tileOf } from './world';
 import { popularityBonus } from './bonus';
 import type { World, Kingdom, PlanItem } from './world';
@@ -512,13 +512,5 @@ export function updateKingdoms(w: World): void {
     if (men[k] > 0 && kd.pop < kd.housing && kd.food >= kd.pop * 1.2 && kd.popularity >= 35 && w.rng.chance(CONCEIVE_CHANCE * (kd.popularity >= 70 ? 1.3 : 1))) {
       u.tx[i] = w.rng.range(PREGNANCY_SEC[0], PREGNANCY_SEC[1]);
     }
-  }
-}
-
-export function killAllIn(w: World, x: number, y: number, r: number): void {
-  const u = w.units;
-  for (let i = 0; i < u.count; i++) {
-    if (u.alive[i] === 0) continue;
-    if (Math.hypot(u.x[i] - x, u.y[i] - y) <= r) killUnit(w, i, 'smitten');
   }
 }
