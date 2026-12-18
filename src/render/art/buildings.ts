@@ -286,6 +286,26 @@ function round(race: number, color: string, w: number, h: number): Sprite {
   return { img, ax: cx, ay: base };
 }
 
+// the four sails of a windmill, turned by ang radians: a wooden spar with a strip of cloth on one side of it
+function drawSails(img: Img, cx: number, hubY: number, ang: number): void {
+  for (let b = 0; b < 4; b++) {
+    const a = ang + (b * Math.PI) / 2;
+    for (let r = 2; r <= 17; r++) {
+      const px = Math.round(cx + Math.cos(a) * r);
+      const py = Math.round(hubY + Math.sin(a) * r);
+      setPx(img, px, py, WOOD[1]);
+      if (r > 5) {
+        const nx = Math.round(cx + Math.cos(a) * r - Math.sin(a) * 2);
+        const ny = Math.round(hubY + Math.sin(a) * r + Math.cos(a) * 2);
+        setPx(img, nx, ny, hexc('#f0e8d0'));
+        setPx(img, Math.round((nx + px) / 2), Math.round((ny + py) / 2), hexc('#d8cdb0'));
+      }
+    }
+  }
+}
+
+// The windmill. With a frame of 0 or more the sails are part of the picture, turned by that many eighths of a quarter turn;
+// with a frame of -1 there are no sails, only the tower, the roof and the hub: the map paints it that way, and the renderer draws the sails over it as a sprite that turns (see windmillSails and windmillFx.ts).
 export function windmillSprite(race: number, color: string, frame: number): Sprite {
   const W = 44;
   const H = 54;
@@ -312,24 +332,25 @@ export function windmillSprite(race: number, color: string, frame: number): Spri
     for (let x = Math.round(cx - hw); x < Math.round(cx + hw); x++) setPx(img, x, y, pick(rr, Math.round((x < cx ? 3.2 : 1.4) + (bayer(x, y) - 0.5) * 0.5)));
   }
   const hubY = base - 26;
-  const ang = (frame * Math.PI) / 8;
-  for (let b = 0; b < 4; b++) {
-    const a = ang + (b * Math.PI) / 2;
-    for (let r = 2; r <= 17; r++) {
-      const px = Math.round(cx + Math.cos(a) * r);
-      const py = Math.round(hubY + Math.sin(a) * r);
-      setPx(img, px, py, WOOD[1]);
-      if (r > 5) {
-        const nx = Math.round(cx + Math.cos(a) * r - Math.sin(a) * 2);
-        const ny = Math.round(hubY + Math.sin(a) * r + Math.cos(a) * 2);
-        setPx(img, nx, ny, hexc('#f0e8d0'));
-        setPx(img, Math.round((nx + px) / 2), Math.round((ny + py) / 2), hexc('#d8cdb0'));
-      }
-    }
-  }
+  if (frame >= 0) drawSails(img, cx, hubY, (frame * Math.PI) / 8);
   fillRect(img, cx - 1, hubY - 1, 3, 3, WOOD[3]);
   outlineImg(img, 0.35);
   shadowEllipse(img, cx + 3, base + 1, 11, 2.4, 60);
+  return { img, ax: cx, ay: base };
+}
+
+// The sails of a windmill alone, on a picture the size of the windmill's own with the same anchor, so laid over the windmill without sails it is the whole mill.
+// frame 0 to 7 turns the sails through a quarter turn (they look the same after that, as there are four of them).
+export const WINDMILL_SAIL_FRAMES = 8;
+export function windmillSails(frame: number): Sprite {
+  const W = 44;
+  const H = 54;
+  const img = newImg(W, H);
+  const cx = 22;
+  const base = H - 5;
+  drawSails(img, cx, base - 26, (frame * Math.PI) / (2 * WINDMILL_SAIL_FRAMES));
+  fillRect(img, cx - 1, base - 27, 3, 3, WOOD[3]);
+  outlineImg(img, 0.35);
   return { img, ax: cx, ay: base };
 }
 
@@ -530,7 +551,8 @@ export function buildingSprite(key: string, race: number, color: string, tier: n
     case 'temple':
       return temple(race, color);
     case 'windmill':
-      return windmillSprite(race, color, 0);
+      // the sails turn, so they are not part of the map: the renderer draws them over the mill (see windmillFx.ts)
+      return windmillSprite(race, color, -1);
     case 'granary':
       return round(race, color, 18, 14);
     case 'sawmill':
