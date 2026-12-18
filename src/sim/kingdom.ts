@@ -1,6 +1,7 @@
 import { B, T, R, JOB, KIND, KINGDOM_COLORS, POP_BONUS, KIND_PLURAL, ADULT_AGE } from '../shared/constants';
 import { calcPopularity } from './economy';
 import { ensureGate, farmFits, houseFits, insideRing, planMap, planOuterWall, planPalisade, planStone, stageTrigger, UPGRADE } from './castle';
+import { onLot, lotNoise } from './layout';
 import { kingdomName } from './names';
 import { claimArea, spawnUnit } from './units';
 import { queryNear, touch, pushEvent, tileOf } from './world';
@@ -183,7 +184,8 @@ function gateXY(w: World, kd: Kingdom): number[] {
 
 // Top-left tile of the best free 2x2 lot, or -1. Lots inside the wall come first; when the wall is full the
 // village spills into a suburb just outside, closest to the gate first. A lot must lie on the kingdom's own land.
-function pickHouseSpot(w: World, kd: Kingdom, pm: Record<number, number>): number {
+// With lattice on, only the lots of the village lattice (see layout.ts) are used, taken from the center outwards in an order that is always the same.
+function pickHouseSpotOn(w: World, kd: Kingdom, pm: Record<number, number>, lattice: boolean): number {
   const n = w.size;
   const radii = kd.radii;
   let maxR = 8;
@@ -198,12 +200,13 @@ function pickHouseSpot(w: World, kd: Kingdom, pm: Record<number, number>): numbe
       const y = kd.cy + dy;
       const d = Math.hypot(dx + 0.5, dy + 0.5);
       if (d < 2.5 || d > R2) continue;
+      if (lattice && !onLot(kd, x, y)) continue;
       if (!houseFits(w, kd, x, y, pm)) continue;
       if (w.owner[y * n + x] !== kd.id || w.owner[(y + 1) * n + x + 1] !== kd.id) continue;
-      let score = d + w.rng.next() * 2;
+      let score = d + (lattice ? lotNoise(x, y) * 0.8 : w.rng.next() * 2);
       if (radii) {
         const inside = insideRing(radii, kd.cx, kd.cy, x, y, 1.5) && insideRing(radii, kd.cx, kd.cy, x + 1, y, 1.5) && insideRing(radii, kd.cx, kd.cy, x, y + 1, 1.5) && insideRing(radii, kd.cx, kd.cy, x + 1, y + 1, 1.5);
-        if (!inside) score = 100 + Math.hypot(x - g[0], y - g[1]) + w.rng.next() * 2;
+        if (!inside) score = 100 + Math.hypot(x - g[0], y - g[1]) + (lattice ? lotNoise(x, y) * 0.8 : w.rng.next() * 2);
       }
       if (score < bestScore) {
         bestScore = score;
@@ -212,6 +215,12 @@ function pickHouseSpot(w: World, kd: Kingdom, pm: Record<number, number>): numbe
     }
   }
   return best;
+}
+
+// a lot on the lattice if there is one, otherwise any free lot, so that rough ground never stops a village from growing
+function pickHouseSpot(w: World, kd: Kingdom, pm: Record<number, number>): number {
+  const tidy = pickHouseSpotOn(w, kd, pm, true);
+  return tidy >= 0 ? tidy : pickHouseSpotOn(w, kd, pm, false);
 }
 
 // the best free field tile on the kingdom's own land, or -1
