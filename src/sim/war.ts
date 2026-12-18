@@ -6,12 +6,12 @@ import { killUnit, releaseJob } from './units';
 import { pushEvent, touch } from './world';
 import { wreck } from './rebuild';
 import { allied, setAlliance, alliesOf } from './relations';
-import { sameRealm } from './realm';
+import { sameKingdom } from './kingdoms';
 import { pushFx } from './fx';
 import { attackOf } from './arms';
 import type { World, Kingdom } from './world';
 
-// soldier[i] is 1 for a villager who has joined the army. Soldiers, wars, sieges and calm times are saved with the world (see exportWar).
+// soldier[i] is 1 for a villager who has joined the army. Every village has its own army. Soldiers, wars, sieges and calm times are saved with the world (see exportWar).
 export const soldier = new Uint8Array(MAX_UNITS);
 // wiped counts the wars that ended because one of the two kingdoms was wiped out
 export const warStats = { declared: 0, peace: 0, tribute: 0, kills: 0, wrecked: 0, captured: 0, wiped: 0 };
@@ -88,12 +88,12 @@ export function enemiesOf(id: number): number[] {
   return out;
 }
 
-// how many soldiers a kingdom aims to have: one for every eight people, at most 24
+// how many soldiers a village aims to have: one for every eight people, at most 24
 export function armyTarget(kd: Kingdom): number {
   return Math.min(MAX_ARMY, Math.floor(kd.pop / 8));
 }
 
-// how many soldiers a kingdom has right now
+// how many soldiers a village has right now
 export function armySize(w: World, kingdom: number): number {
   const u = w.units;
   let n = 0;
@@ -182,12 +182,12 @@ export function plotList(w: World): PlotInfo[] {
   return out;
 }
 
-// One kingdom starts to plot a war against another. Nothing happens if they are at war already, one of them is gone, a plot is going on, or they are settlements of one kingdom.
+// One kingdom starts to plot a war against another. Nothing happens if they are at war already, one of them is gone, a plot is going on, or they are villages of one kingdom.
 export function plotWar(w: World, from: number, to: number): boolean {
   own(w);
   const kf = w.kingdoms[from];
   const kt = w.kingdoms[to];
-  if (from === to || !kf || !kt || !kf.alive || !kt.alive || sameRealm(w, from, to) || atWar(from, to) || plots.has(key(from, to))) return false;
+  if (from === to || !kf || !kt || !kf.alive || !kt.alive || sameKingdom(w, from, to) || atWar(from, to) || plots.has(key(from, to))) return false;
   plots.set(key(from, to), { from, to, start: w.tick, ends: w.tick + PLOT_TICKS });
   pushEvent(w, 'war', kf.name + ' is plotting war against ' + kt.name, kf.cx, kf.cy, from);
   return true;
@@ -274,12 +274,12 @@ function endWar(w: World, a: number, b: number, text: string, kind: string): voi
 }
 
 // War starts between two kingdoms. An alliance between them ends, and the allies of each side join it, unless they are allied with the other side as well.
-// Settlements of one kingdom (one realm, see realm.ts) never go to war with each other; they join each other's wars as allies.
+// Villages of one kingdom never go to war with each other; they join each other's wars as allies.
 export function declareWar(w: World, a: number, b: number, text?: string): boolean {
   own(w);
   const ka = w.kingdoms[a];
   const kb = w.kingdoms[b];
-  if (a === b || !ka || !kb || !ka.alive || !kb.alive || sameRealm(w, a, b) || atWar(a, b)) return false;
+  if (a === b || !ka || !kb || !ka.alive || !kb.alive || sameKingdom(w, a, b) || atWar(a, b)) return false;
   if (allied(w, a, b)) setAlliance(w, a, b, false);
   plots.delete(key(a, b));
   wars.set(key(a, b), w.tick);
