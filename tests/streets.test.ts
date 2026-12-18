@@ -3,7 +3,7 @@ import { T, R, B, KIND, TILE, CHUNK } from '../src/shared/constants';
 import { emptyWorld } from '../src/sim/world';
 import type { World, Kingdom } from '../src/sim/world';
 import { step, applyBrush } from '../src/sim/step';
-import { streetPlan, isStreetTile, isAlley, STREET_RADIUS } from '../src/sim/layout';
+import { streetPlan, streetReach, isStreetTile, isAlley, STREET_RADIUS } from '../src/sim/layout';
 import { layStreets, layRoad, ROAD, STREET_WOOD_RESERVE } from '../src/sim/roads';
 import { paintRoads } from '../src/render/art/roads';
 import { PX } from '../src/render/art/terrain';
@@ -15,9 +15,9 @@ function flat(size: number, trees: boolean): World {
   return emptyWorld(6, size, 'continents', new Uint8Array(n).fill(T.GRASS), res, new Uint8Array(n), new Uint8Array(n), new Int16Array(n).fill(-1));
 }
 
-function village(w: World): Kingdom {
+function village(w: World, cx: number = 40, cy: number = 40): Kingdom {
   w.owner.fill(0);
-  return { id: 0, cx: 40, cy: 40, houses: 5, wood: 1000, stone: 1000, stageDone: 0, ring: [], gate: -1 } as unknown as Kingdom;
+  return { id: 0, cx, cy, houses: 5, wood: 1000, stone: 1000, stageDone: 0, ring: [], gate: -1 } as unknown as Kingdom;
 }
 
 describe('village streets', () => {
@@ -34,6 +34,15 @@ describe('village streets', () => {
     }
     expect(isStreetTile(kd, 41, 41)).toBe(false);
     expect(isStreetTile(kd, 40 + STREET_RADIUS + 3, 40)).toBe(false);
+  });
+
+  it('reach out to three tiles beyond the outermost wall, but never more than 26', () => {
+    expect(streetReach({ radii: null } as unknown as Kingdom)).toBe(STREET_RADIUS);
+    expect(streetReach({ radii: new Array(48).fill(9) } as unknown as Kingdom)).toBe(STREET_RADIUS);
+    expect(streetReach({ radii: new Array(48).fill(20) } as unknown as Kingdom)).toBe(23);
+    expect(streetReach({ radii: new Array(48).fill(40) } as unknown as Kingdom)).toBe(26);
+    const kd = { cx: 40, cy: 40, radii: new Array(48).fill(20) } as unknown as Kingdom;
+    expect(streetPlan(kd, false).length).toBe(4 * 23);
   });
 
   it('lays one tile of dirt road a second at the cost of wood, keeps a reserve, and paves with stone once the castle is stone', () => {
@@ -101,6 +110,30 @@ describe('village streets', () => {
     expect(w.road[40 * 80 + 46]).toBe(ROAD.DIRT);
     expect(w.road[(40 + 8) * 80 + 40]).toBe(ROAD.DIRT);
     expect(w.road[(40 + STREET_RADIUS) * 80 + 40]).toBe(ROAD.DIRT);
+  });
+
+  it('run out through the gates of the inner and the outer wall, and stop at a wall that has no gate', () => {
+    const w = flat(120, false);
+    const kd = village(w, 60, 60);
+    kd.radii = new Array(48).fill(20);
+    // inner wall at 10 tiles with its gate on the east avenue and a wall on the north avenue; outer wall at 18 with its gate on the east avenue
+    w.bld[60 * 120 + 70] = B.GATE;
+    w.bld[50 * 120 + 60] = B.WALL;
+    w.bld[60 * 120 + 78] = B.GATE;
+    kd.ring = [60 * 120 + 78, 42 * 120 + 60];
+    kd.gate = 60 * 120 + 78;
+    kd.gates = [60 * 120 + 78];
+    for (let i = 0; i < 1200; i++) layStreets(w, kd);
+    // east: through both gates and out to the reach (23 tiles) 
+    expect(w.road[60 * 120 + 69]).toBe(ROAD.DIRT);
+    expect(w.road[60 * 120 + 71]).toBe(ROAD.DIRT);
+    expect(w.road[60 * 120 + 77]).toBe(ROAD.DIRT);
+    expect(w.road[60 * 120 + 79]).toBe(ROAD.DIRT);
+    expect(w.road[60 * 120 + 60 + 23]).toBe(ROAD.DIRT);
+    // north: stopped by the wall, nothing beyond it
+    expect(w.road[51 * 120 + 60]).toBe(ROAD.DIRT);
+    expect(w.road[49 * 120 + 60]).toBe(ROAD.NONE);
+    expect(w.road[40 * 120 + 60]).toBe(ROAD.NONE);
   });
 
   it('are laid by a growing village on its alleys only, never under a house', () => {
