@@ -40,25 +40,23 @@ export function isStreetTile(kd: Kingdom, x: number, y: number): boolean {
   return dx === 0 || dy === 0 || Math.abs(dx) === CROSS || Math.abs(dy) === CROSS;
 }
 
-// The tiles of the streets in the order they are laid: first the two avenues, from the center outwards (one tile of each of the four arms in turn),
-// then, when cross is true, the four cross streets, nearest tiles first.
+// The tiles of the streets in the order they are laid, each as x, y and the arm it belongs to: first the two avenues, from the center outwards
+// (arms 0 to 3: east, west, south, north; one tile of each arm in turn), then, when cross is true, the cross streets, nearest tiles first.
+// Every cross street is two arms, one on each side of the avenue (arms 4 to 11). A wall stops an arm (see layStreets in roads.ts).
 export function streetPlan(kd: Kingdom, cross: boolean): number[][] {
   const out: number[][] = [];
-  for (let d = 1; d <= STREET_RADIUS; d++) out.push([kd.cx + d, kd.cy], [kd.cx - d, kd.cy], [kd.cx, kd.cy + d], [kd.cx, kd.cy - d]);
+  for (let d = 1; d <= STREET_RADIUS; d++) out.push([kd.cx + d, kd.cy, 0], [kd.cx - d, kd.cy, 1], [kd.cx, kd.cy + d, 2], [kd.cx, kd.cy - d, 3]);
   if (!cross) return out;
   const extra: number[][] = [];
-  for (const o of [CROSS, -CROSS]) {
+  const sides = [CROSS, -CROSS];
+  for (let oi = 0; oi < 2; oi++) {
+    const o = sides[oi];
     for (let t = -STREET_RADIUS; t <= STREET_RADIUS; t++) {
-      if (t === 0) continue;
       // the cross streets meet the avenues at t = 0, which the avenues already hold
-      if (Math.hypot(o, t) <= STREET_RADIUS) {
-        extra.push([kd.cx + o, kd.cy + t]);
-        extra.push([kd.cx + t, kd.cy + o]);
-      }
-    }
-    if (Math.abs(o) <= STREET_RADIUS) {
-      extra.push([kd.cx + o, kd.cy]);
-      extra.push([kd.cx, kd.cy + o]);
+      if (t === 0 || Math.hypot(o, t) > STREET_RADIUS) continue;
+      const half = t > 0 ? 1 : 0;
+      extra.push([kd.cx + o, kd.cy + t, 4 + oi * 4 + half]);
+      extra.push([kd.cx + t, kd.cy + o, 6 + oi * 4 + half]);
     }
   }
   extra.sort((a, b) => Math.hypot(a[0] - kd.cx, a[1] - kd.cy) - Math.hypot(b[0] - kd.cx, b[1] - kd.cy));

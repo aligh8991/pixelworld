@@ -44,13 +44,64 @@ export function line4(x0: number, y0: number, x1: number, y1: number): number[][
   return pts;
 }
 
+// ---- the shape of a wall ----
+// A medieval town wall was not a smooth wobbly circle. It was a ring of straight runs of wall between corner towers, rounded and a little squarish or oval,
+// following the lie of the land, with its gates where the main roads met it. So the wall of a village is a polygon of sixteen corners: a rounded square
+// stretched a little one way, with every corner pushed in or out a little. The corners on each side of the four avenues share a coordinate, so the wall runs
+// straight across each avenue and a gate can stand there. The polygon is turned into a radius for each of the 48 rays (what the rest of the game uses),
+// and the ground (water, mountains) pulls the wall in where it cannot stand.
+const CORNERS = 16;
+const SQUARENESS = 2.6;
+
+// how far a rounded square reaches in direction a, as a share of its reach along an axis
+function squareReach(a: number): number {
+  return 1 / Math.pow(Math.pow(Math.abs(Math.cos(a)), SQUARENESS) + Math.pow(Math.abs(Math.sin(a)), SQUARENESS), 1 / SQUARENESS);
+}
+
+// the corners of the wall around (0, 0), as x and y in tiles; base is how far it reaches along an axis
+export function wallCorners(base: number, rng: Rng): number[][] {
+  const stretch = 1 + 0.15 * (rng.next() * 2 - 1);
+  const pts: number[][] = [];
+  for (let k = 0; k < CORNERS; k++) {
+    const a = ((k + 0.5) / CORNERS) * Math.PI * 2;
+    const r = base * squareReach(a) * (1 + 0.12 * (rng.next() * 2 - 1));
+    pts.push([Math.cos(a) * r * stretch, (Math.sin(a) * r) / stretch]);
+  }
+  // the two corners next to an axis (east, south, west, north) stand at the same x (east, west) or the same y (south, north)
+  const pairs = [[CORNERS - 1, 0, 0], [3, 4, 1], [7, 8, 0], [11, 12, 1]];
+  for (const pr of pairs) {
+    const m = (pts[pr[0]][pr[2]] + pts[pr[1]][pr[2]]) / 2;
+    pts[pr[0]][pr[2]] = m;
+    pts[pr[1]][pr[2]] = m;
+  }
+  return pts;
+}
+
+// how far a ray from the middle at angle a goes before it leaves the polygon, or 0 if it never does
+export function rayHit(pts: number[][], a: number): number {
+  const dx = Math.cos(a);
+  const dy = Math.sin(a);
+  let best = 0;
+  for (let k = 0; k < pts.length; k++) {
+    const p = pts[k];
+    const q = pts[(k + 1) % pts.length];
+    const ex = q[0] - p[0];
+    const ey = q[1] - p[1];
+    const den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const t = (p[0] * ey - p[1] * ex) / den;
+    const s = (p[0] * dy - p[1] * dx) / den;
+    if (t > 0 && s >= -1e-9 && s <= 1 + 1e-9) best = Math.max(best, t);
+  }
+  return best;
+}
+
 export function computeRingRadii(w: World, cx: number, cy: number, baseR: number, rng: Rng): number[] {
   const radii: number[] = [];
-  const phase = rng.next() * Math.PI * 2;
+  const pts = wallCorners(baseR, rng);
   for (let i = 0; i < RAYS; i++) {
     const a = (i / RAYS) * Math.PI * 2;
-    const jitter = 1 + 0.16 * Math.sin(a * 3 + phase) + 0.08 * Math.sin(a * 5 + phase * 2);
-    const target = baseR * jitter;
+    const target = Math.max(baseR * 0.8, Math.min(baseR * 1.25, rayHit(pts, a) || baseR));
     let d = 2;
     while (d < target) {
       const x = Math.round(cx + Math.cos(a) * (d + 1));
@@ -58,7 +109,8 @@ export function computeRingRadii(w: World, cx: number, cy: number, baseR: number
       if (!wallable(w, x, y)) break;
       d++;
     }
-    radii.push(Math.max(3, d));
+    // the ground can only pull the wall in; where nothing is in the way it keeps the exact (not whole-tile) reach of the polygon, so its straight runs stay straight
+    radii.push(Math.max(3, Math.min(target, d)));
   }
   for (let pass = 0; pass < 3; pass++) {
     for (let i = 0; i < RAYS; i++) {
@@ -123,11 +175,13 @@ export function gateAxis(w: World, ring: Set<number>, idx: number): number {
   return 0;
 }
 
+// The gate stands where one of the four avenues (east, south, west, north of the village center) meets the wall, on the side with the best ground outside,
+// so the main road runs out through it. If that spot is not a straight stretch of wall, the nearest straight stretch is used.
 export function pickGate(w: World, radii: number[], cx: number, cy: number, tiles: number[], rng: Rng): number {
   if (tiles.length === 0) return -1;
   let best = -1;
   let bestScore = -1;
-  for (let i = 0; i < RAYS; i += 2) {
+  for (let i = 0; i < RAYS; i += RAYS / 4) {
     const a = (i / RAYS) * Math.PI * 2;
     const px = Math.round(cx + Math.cos(a) * (radii[i] + 4));
     const py = Math.round(cy + Math.sin(a) * (radii[i] + 4));

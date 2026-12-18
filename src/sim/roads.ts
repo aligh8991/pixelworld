@@ -36,17 +36,30 @@ export function removeRoad(w: World, idx: number): void {
 }
 
 // The streets of a village, once a second: one more tile of road if the village can spare the wood. A village with two houses starts with its two avenues;
-// with four houses it goes on with the cross streets. Roads are laid only on the village's own land. When the castle is of stone, the dirt roads are
-// paved with cobblestones, one tile at a time, if the village can spare the stone.
+// with four houses it goes on with the cross streets. Roads are laid only on the village's own land. A wall (built, or planned) stops the street that meets it:
+// nothing is laid beyond it, and a road that was laid there before the wall was planned is taken up. Only the street that runs through the gate goes on.
+// When the castle is of stone, the dirt roads are paved with cobblestones, one tile at a time, if the village can spare the stone.
 export function layStreets(w: World, kd: Kingdom): void {
   if (kd.houses < 2) return;
   const n = w.size;
   const plan = streetPlan(kd, kd.houses >= 4);
+  const ring = new Set(kd.ring);
+  const blocked = new Set<number>();
   const tiles: number[] = [];
   for (const p of plan) {
     if (p[0] < 0 || p[1] < 0 || p[0] >= n || p[1] >= n) continue;
     const idx = p[1] * n + p[0];
-    if (w.owner[idx] === kd.id) tiles.push(idx);
+    const own = w.owner[idx] === kd.id;
+    if (blocked.has(p[2])) {
+      if (own) removeRoad(w, idx);
+      continue;
+    }
+    const b = w.bld[idx];
+    if (idx !== kd.gate && (b === B.PALISADE || b === B.WALL || ring.has(idx))) {
+      blocked.add(p[2]);
+      continue;
+    }
+    if (own) tiles.push(idx);
   }
   if (kd.wood >= STREET_WOOD_RESERVE) {
     for (const idx of tiles) {

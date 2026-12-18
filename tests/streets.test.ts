@@ -1,13 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { T, R, B, KIND } from '../src/shared/constants';
+import { T, R, B, KIND, TILE, CHUNK } from '../src/shared/constants';
 import { emptyWorld } from '../src/sim/world';
 import type { World, Kingdom } from '../src/sim/world';
 import { step, applyBrush } from '../src/sim/step';
 import { streetPlan, isStreetTile, isAlley, STREET_RADIUS } from '../src/sim/layout';
-import { layStreets, ROAD, STREET_WOOD_RESERVE } from '../src/sim/roads';
+import { layStreets, layRoad, ROAD, STREET_WOOD_RESERVE } from '../src/sim/roads';
 import { paintRoads } from '../src/render/art/roads';
 import { PX } from '../src/render/art/terrain';
-import { TILE, CHUNK } from '../src/shared/constants';
 
 function flat(size: number, trees: boolean): World {
   const n = size * size;
@@ -18,7 +17,7 @@ function flat(size: number, trees: boolean): World {
 
 function village(w: World): Kingdom {
   w.owner.fill(0);
-  return { id: 0, cx: 40, cy: 40, houses: 5, wood: 1000, stone: 1000, stageDone: 0 } as Kingdom;
+  return { id: 0, cx: 40, cy: 40, houses: 5, wood: 1000, stone: 1000, stageDone: 0, ring: [], gate: -1 } as unknown as Kingdom;
 }
 
 describe('village streets', () => {
@@ -26,7 +25,7 @@ describe('village streets', () => {
     const kd = { cx: 40, cy: 40 } as Kingdom;
     const avenues = streetPlan(kd, false);
     expect(avenues.length).toBe(4 * STREET_RADIUS);
-    expect(avenues.slice(0, 4)).toEqual([[41, 40], [39, 40], [40, 41], [40, 39]]);
+    expect(avenues.slice(0, 4).map((p) => [p[0], p[1]])).toEqual([[41, 40], [39, 40], [40, 41], [40, 39]]);
     const all = streetPlan(kd, true);
     expect(all.length).toBeGreaterThan(avenues.length);
     for (const p of all) {
@@ -65,7 +64,7 @@ describe('village streets', () => {
     expect(w.road.some((v) => v === ROAD.DIRT)).toBe(false);
   });
 
-  it('does not lay roads on other land, under buildings, or before the second house', () => {
+  it('does not lay roads on other land, under buildings, beyond a wall, or before the second house', () => {
     const w = flat(80, false);
     const kd = village(w);
     w.owner[40 * 80 + 45] = 1;
@@ -78,6 +77,30 @@ describe('village streets', () => {
     expect(w.road[40 * 80 + 45]).toBe(ROAD.NONE);
     expect(w.road[40 * 80 + 44]).toBe(ROAD.NONE);
     expect(w.road[40 * 80 + 43]).toBe(ROAD.DIRT);
+    // the wall stops the whole east arm, not just the tile of the wall
+    w.owner[40 * 80 + 45] = 0;
+    for (let i = 0; i < 50; i++) layStreets(w, kd);
+    expect(w.road[40 * 80 + 46]).toBe(ROAD.NONE);
+    // the other arms go on to the end
+    expect(w.road[40 * 80 + 40 - STREET_RADIUS]).toBe(ROAD.DIRT);
+  });
+
+  it('takes up a road that lies outside a wall that was planned afterwards, but lets the street through the gate go on', () => {
+    const w = flat(80, false);
+    const kd = village(w);
+    for (let d = 1; d <= STREET_RADIUS; d++) {
+      layRoad(w, 40 * 80 + 40 + d, ROAD.DIRT);
+      layRoad(w, (40 + d) * 80 + 40, ROAD.DIRT);
+    }
+    // a wall ring through (47, 40) and through (40, 47), which is the gate
+    kd.ring = [40 * 80 + 47, 47 * 80 + 40];
+    kd.gate = 47 * 80 + 40;
+    w.bld[47 * 80 + 40] = B.GATE;
+    layStreets(w, kd);
+    expect(w.road[40 * 80 + 48]).toBe(ROAD.NONE);
+    expect(w.road[40 * 80 + 46]).toBe(ROAD.DIRT);
+    expect(w.road[(40 + 8) * 80 + 40]).toBe(ROAD.DIRT);
+    expect(w.road[(40 + STREET_RADIUS) * 80 + 40]).toBe(ROAD.DIRT);
   });
 
   it('are laid by a growing village on its alleys only, never under a house', () => {
