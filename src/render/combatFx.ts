@@ -15,7 +15,8 @@ import { windTuning } from './windTuning';
 // - Deaths: blood and dust for a violent death with a body that stays for a while, pale wisps for a quiet one. The one who dies falls over first (see unitLayer.ts), which is told through deathMarks.ts.
 // - Births: a small puff of pale light where a new person or animal appears (not on the low quality setting).
 // - Crownings: a golden flash with a ring of sparks and rising glitter where a new ruler stands.
-// - Buildings: arrows from towers, flames and smoke where a raider strikes, dust, debris, smoke and embers where one collapses, and a ruin that smoulders for a while.
+// - Buildings: arrows from towers, flames and smoke where a raider strikes. When one collapses, big pieces of it (planks, stones, tiles) fly out and tumble as they fall, with dust, debris, smoke and embers,
+//   and a heap of rubble stays where it stood for a while (not on the low quality setting), besides the ruin that smoulders.
 // - Armies: a general wears a gold crown and stands in a ring of his kingdom's colour; soldiers on the march raise dust.
 // - Sieges: a bar over a village that is being taken fills in the attacker's colour.
 // - Work: wood chips, stone sparks, crop bits and building dust where villagers work.
@@ -49,6 +50,8 @@ const ROCK_SPARKS = [0xffffff, 0xd8d8e0, 0xa0a0b0];
 const CROP_BITS = [0x8cc63f, 0xf2d35a, 0xb4e05a];
 const GOLD = [0xf2c230, 0xfff1a8, 0xffffff];
 const BIRTH = [0xf4f0d8, 0xfff1a8, 0xdff4d0];
+// the big pieces of a collapsing building: planks, stones, roof tiles
+const PIECES = [0x7a5230, 0x9a6a3a, 0x86829a, 0xa6a2b8, 0xb8452e, 0x5a3a22];
 
 interface Particle {
   sprite: Sprite;
@@ -63,6 +66,8 @@ interface Particle {
   grow: number;
   alpha: number;
   sparks: boolean;
+  // radians a second it turns while it flies (0 for most)
+  spin: number;
 }
 
 interface Body {
@@ -166,6 +171,24 @@ function bodyTexture(color: number): Texture {
   });
 }
 
+// the heap of rubble a building leaves: broken planks, stones and tiles in a low pile, with the usual dark outline
+function rubbleHeapTexture(): Texture {
+  return canvasTexture(22, 11, (g) => {
+    const lumps: number[][] = [[2, 6, 7, 4], [8, 4, 8, 6], [14, 6, 6, 4], [5, 3, 5, 3], [11, 1, 5, 3], [16, 4, 4, 3]];
+    const colors = ['#5a3a22', '#7a5230', '#86829a', '#a6a2b8', '#9a6a3a', '#68647a'];
+    lumps.forEach((l, i) => {
+      g.fillStyle = colors[i % colors.length];
+      g.fillRect(l[0], l[1], l[2], l[3]);
+      g.fillStyle = 'rgba(255,255,255,0.25)';
+      g.fillRect(l[0], l[1], l[2], 1);
+      g.fillStyle = 'rgba(0,0,0,0.3)';
+      g.fillRect(l[0], l[1] + l[3] - 1, l[2], 1);
+    });
+    g.fillStyle = 'rgba(0,0,0,0.25)';
+    g.fillRect(1, 9, 20, 2);
+  });
+}
+
 // the general's gold crown with a red stone
 function crownTexture(): Texture {
   return canvasTexture(9, 7, (g) => {
@@ -201,6 +224,7 @@ export class CombatFx {
   private swingSprites: Sprite[] = [];
   private crownTex: Texture;
   private ringTex: Texture;
+  private rubbleTex: Texture;
   private crowns: Sprite[] = [];
   private rings: Sprite[] = [];
   private bodyTex = new Map<number, Texture>();
@@ -241,6 +265,7 @@ export class CombatFx {
     for (let f = 0; f < 2; f++) this.swingFrames[FIST].push(fistTexture(f));
     this.crownTex = crownTexture();
     this.ringTex = ringTexture();
+    this.rubbleTex = rubbleHeapTexture();
     r.addEffects(this.layer);
     r.onFrame(this.tickFn);
   }
@@ -352,6 +377,7 @@ export class CombatFx {
     for (const list of this.swingFrames) for (const t of list) t.destroy(true);
     this.crownTex.destroy(true);
     this.ringTex.destroy(true);
+    this.rubbleTex.destroy(true);
     this.bodyTex.forEach((t) => t.destroy(true));
   }
 
@@ -368,7 +394,14 @@ export class CombatFx {
     s.visible = true;
     s.tint = color;
     s.rotation = 0;
-    this.particles.push({ sprite: s, x, y, vx, vy, gravity, life, max: life, size, grow, alpha, sparks });
+    this.particles.push({ sprite: s, x, y, vx, vy, gravity, life, max: life, size, grow, alpha, sparks, spin: 0 });
+  }
+
+  // a big piece that turns as it flies: a plank, a stone or a tile of a building that has come down
+  private piece(x: number, y: number, vx: number, vy: number, life: number, size: number, color: number, gravity: number, spin: number): void {
+    const before = this.particles.length;
+    this.emit(x, y, vx, vy, life, size, color, gravity, 0, 1, false);
+    if (this.particles.length > before) this.particles[this.particles.length - 1].spin = spin;
   }
 
   private burst(x: number, y: number, count: number, speed: number, colors: number[]): void {
@@ -418,21 +451,26 @@ export class CombatFx {
   }
 
   private addBody(x: number, y: number, color: number): void {
-    if (this.bodies.length >= MAX_BODIES) {
-      const old = this.bodies.shift() as Body;
-      this.layer.removeChild(old.sprite);
-      old.sprite.destroy();
-    }
     const key = color % KINGDOM_COLORS.length;
     let tex = this.bodyTex.get(key);
     if (!tex) {
       tex = bodyTexture(key);
       this.bodyTex.set(key, tex);
     }
+    this.addLying(tex, x, y - 1);
+  }
+
+  // something that lies on the ground for a while and then fades: a body, or the rubble of a building. The oldest goes first when there are too many.
+  private addLying(tex: Texture, x: number, y: number): void {
+    if (this.bodies.length >= MAX_BODIES) {
+      const old = this.bodies.shift() as Body;
+      this.layer.removeChild(old.sprite);
+      old.sprite.destroy();
+    }
     const s = new Sprite(tex);
     s.anchor.set(0.5, 0.5);
-    s.position.set(x, y - 1);
-    // bodies lie under the particles but over the ground
+    s.position.set(x, y);
+    // they lie under the particles but over the ground
     this.layer.addChildAt(s, 0);
     this.bodies.push({ sprite: s, age: 0 });
   }
@@ -455,12 +493,16 @@ export class CombatFx {
     this.flash(x + rnd(-4, 4), y - 5);
   }
 
+  // a building comes down: big pieces fly up and out and tumble, small bits and dust follow, smoke and embers rise, a heap of rubble is left and the ruin smoulders
   private collapse(x: number, y: number): void {
+    const low = windTuning.quality === 'low';
+    for (let i = 0; i < (low ? 4 : 9); i++) this.piece(x + rnd(-8, 8), y - 6, rnd(-36, 36), rnd(-85, -30), rnd(0.8, 1.3), rnd(3, 5), pickOf(PIECES), 230, rnd(-9, 9));
     for (let i = 0; i < 14; i++) this.emit(x + rnd(-10, 10), y + rnd(-6, 6), rnd(-12, 12), rnd(-10, -2), rnd(0.7, 1.4), 4, 0xb9aa94, 0, 5, 0.75, false);
     for (let i = 0; i < 10; i++) this.emit(x + rnd(-4, 4), y - 4, rnd(-40, 40), rnd(-70, -20), 0.6, 2, pickOf(DEBRIS), 200, 0, 1, false);
     for (let i = 0; i < 8; i++) this.emit(x + rnd(-6, 6), y - 6, rnd(-4, 4), rnd(-14, -6), rnd(1.8, 2.8), 4, 0x4a4650, 0, 6, 0.6, false);
     for (let i = 0; i < 6; i++) this.emit(x + rnd(-4, 4), y - 6, rnd(-18, 18), rnd(-45, -15), 0.8, 1.5, 0xffa030, 40, 0, 1, false);
     for (let i = 0; i < 3; i++) this.emit(x + rnd(-6, 6), y - 3, rnd(-3, 3), rnd(-22, -12), rnd(0.6, 1), 3, pickOf(FLAME), 0, -1.5, 0.95, false);
+    if (!low) this.addLying(this.rubbleTex, x, y - 3);
     // the ruin smoulders for a few seconds
     if (this.smoulders.length >= MAX_SMOULDERS) this.smoulders.shift();
     const now = performance.now();
@@ -504,6 +546,7 @@ export class CombatFx {
       const t = p.life / p.max;
       const size = Math.max(0.5, p.size + p.grow * (1 - t));
       p.sprite.position.set(Math.round(p.x), Math.round(p.y));
+      if (p.spin !== 0) p.sprite.rotation += p.spin * dt;
       p.sprite.width = size;
       p.sprite.height = size;
       p.sprite.alpha = p.alpha * Math.min(1, t * 2.2);
