@@ -17,6 +17,9 @@ export interface GenResult {
 
 const LAND_FRAC = { continents: 0.42, islands: 0.3, pangaea: 0.45 };
 
+// the share of the ground that carries a tree in the thick woods: not every tile, so there is a little room between the trees
+const WOOD_DENSITY = { forest: 0.72, jungle: 0.74, taiga: 0.68, autumn: 0.64, grassClump: 0.32 };
+
 function clamp(v: number, a: number, b: number): number {
   return v < a ? a : v > b ? b : v;
 }
@@ -138,11 +141,11 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle, o
       const t = type[i];
       const r = rng.next();
       if (t === T.FOREST) {
-        if (r < 0.92) res[i] = R.TREE;
+        if (r < WOOD_DENSITY.forest) res[i] = R.TREE;
       } else if (t === T.GRASS) {
         const clump = fbm(nF, x * 0.2, y * 0.2, 2);
         const fert = fbm(nF, x * 0.12 + 50, y * 0.12 + 50, 2);
-        if (clump > 0.2 && r < 0.4) res[i] = R.TREE;
+        if (clump > 0.2 && r < WOOD_DENSITY.grassClump) res[i] = R.TREE;
         else if (r < 0.012) res[i] = R.TREE;
         else if (fert > 0.12 && r < 0.6) res[i] = rng.chance(0.06) ? R.HOPS : R.FERTILE;
       } else if (t === T.HILLS) {
@@ -164,15 +167,15 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle, o
         if (r < 0.045) res[i] = R.TREE;
         else if (fert > 0.05 && r < 0.35) res[i] = R.FERTILE;
       } else if (t === T.JUNGLE) {
-        if (r < 0.94) res[i] = R.TREE;
+        if (r < WOOD_DENSITY.jungle) res[i] = R.TREE;
       } else if (t === T.TAIGA) {
-        if (r < 0.86) res[i] = R.TREE;
+        if (r < WOOD_DENSITY.taiga) res[i] = R.TREE;
         else if (r < 0.88) res[i] = R.ROCK;
       } else if (t === T.TUNDRA) {
         if (r < 0.035) res[i] = R.TREE;
         else if (r < 0.09) res[i] = R.ROCK;
       } else if (t === T.AUTUMN) {
-        if (r < 0.8) res[i] = R.TREE;
+        if (r < WOOD_DENSITY.autumn) res[i] = R.TREE;
       } else if (t === T.SAND) {
         // a few palms along the beaches
         if (r < 0.035) res[i] = R.TREE;
