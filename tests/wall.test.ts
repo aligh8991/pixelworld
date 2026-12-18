@@ -3,7 +3,7 @@ import { T, B } from '../src/shared/constants';
 import { emptyWorld } from '../src/sim/world';
 import type { World, Kingdom } from '../src/sim/world';
 import { createRng } from '../src/sim/rng';
-import { computeRingRadii, ringTiles, pickGates, gateAxis, wallCorners, rayHit, gatesFor, planPalisade, RAYS } from '../src/sim/castle';
+import { computeRingRadii, ringTiles, pickGates, gateAxis, wallCorners, rayHit, gatesFor, gatesOf, planPalisade, RAYS } from '../src/sim/castle';
 
 function flat(): World {
   const size = 90;
@@ -28,7 +28,7 @@ describe('wall design', () => {
     }
   });
 
-  it('runs straight across each avenue, with the gate on one of them', () => {
+  it('crosses each avenue once, in a stretch of at least three tiles, with the gate on one of them', () => {
     for (let seed = 1; seed <= 12; seed++) {
       const w = flat();
       const cx = 45;
@@ -38,25 +38,17 @@ describe('wall design', () => {
       const tiles = ringTiles(w, radii, cx, cy);
       const ring = new Set(tiles);
       const n = w.size;
-      // east and west: the wall tiles within one row of the avenue all stand in one column
+      // east and west: the wall tile on the avenue has a wall tile above and below it
       for (const side of [1, -1]) {
-        const cols = new Set<number>();
-        for (const idx of tiles) {
-          const x = idx % n;
-          const y = (idx - x) / n;
-          if (Math.abs(y - cy) <= 1 && (x - cx) * side > 0) cols.add(x);
-        }
-        expect(cols.size).toBe(1);
+        const onAvenue = tiles.filter((idx) => (idx - (idx % n)) / n === cy && ((idx % n) - cx) * side > 0);
+        expect(onAvenue.length).toBe(1);
+        expect(ring.has(onAvenue[0] - n) && ring.has(onAvenue[0] + n)).toBe(true);
       }
-      // south and north: the same for rows
+      // south and north: the wall tile on the avenue has a wall tile on each side of it
       for (const side of [1, -1]) {
-        const rows = new Set<number>();
-        for (const idx of tiles) {
-          const x = idx % n;
-          const y = (idx - x) / n;
-          if (Math.abs(x - cx) <= 1 && (y - cy) * side > 0) rows.add(y);
-        }
-        expect(rows.size).toBe(1);
+        const onAvenue = tiles.filter((idx) => idx % n === cx && ((idx - cx) / n - cy) * side > 0);
+        expect(onAvenue.length).toBe(1);
+        expect(ring.has(onAvenue[0] - 1) && ring.has(onAvenue[0] + 1)).toBe(true);
       }
       const gate = pickGates(w, radii, cx, cy, tiles, rng, 1)[0];
       expect(ring.has(gate)).toBe(true);
@@ -116,5 +108,14 @@ describe('gates', () => {
     planPalisade(w, kd);
     expect((kd.gates as number[]).length).toBe(1);
     expect(kd.plan.filter((p) => p.t === B.GATE).length).toBe(1);
+  });
+
+  it('count only the main gate when the list of gates is stale', () => {
+    const kd = settlement(true, 120);
+    kd.gate = 500;
+    kd.gates = [900, 901, 902];
+    expect(gatesOf(kd)).toEqual([500]);
+    kd.gates = [500, 901, 902];
+    expect(gatesOf(kd)).toEqual([500, 901, 902]);
   });
 });

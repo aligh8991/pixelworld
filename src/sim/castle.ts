@@ -181,9 +181,10 @@ export function gatesFor(kd: Kingdom): number {
   return kd.pop >= 150 ? 4 : 3;
 }
 
-// the gates of a kingdom, the main one first; a kingdom from before gates were listed has its one gate
+// The gates of a kingdom, the main one first. The list is only trusted while it starts with the main gate (kd.gate); if something has set kd.gate on its own
+// (a save from before gates were listed, or a test), the list is stale and the kingdom has just that one gate.
 export function gatesOf(kd: Kingdom): number[] {
-  if (kd.gates && kd.gates.length > 0) return kd.gates;
+  if (kd.gates && kd.gates.length > 0 && kd.gates[0] === kd.gate) return kd.gates;
   return kd.gate >= 0 ? [kd.gate] : [];
 }
 
