@@ -175,27 +175,23 @@ export function gateAxis(w: World, ring: Set<number>, idx: number): number {
   return 0;
 }
 
-// The gate stands where one of the four avenues (east, south, west, north of the village center) meets the wall, on the side with the best ground outside,
-// so the main road runs out through it. If that spot is not a straight stretch of wall, the nearest straight stretch is used.
-export function pickGate(w: World, radii: number[], cx: number, cy: number, tiles: number[], rng: Rng): number {
-  if (tiles.length === 0) return -1;
-  let best = -1;
-  let bestScore = -1;
-  for (let i = 0; i < RAYS; i += RAYS / 4) {
-    const a = (i / RAYS) * Math.PI * 2;
-    const px = Math.round(cx + Math.cos(a) * (radii[i] + 4));
-    const py = Math.round(cy + Math.sin(a) * (radii[i] + 4));
-    let score = rng.next() * 2;
-    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (wallable(w, px + dx, py + dy)) score++;
-    if (score > bestScore) {
-      bestScore = score;
-      best = i;
-    }
-  }
-  const a = (best / RAYS) * Math.PI * 2;
-  const gx = cx + Math.cos(a) * radii[best];
-  const gy = cy + Math.sin(a) * radii[best];
-  const set = new Set(tiles);
+// How many gates the wall of a settlement has: a village has one, a city three, and a big city (150 people or more) four, one on every avenue.
+export function gatesFor(kd: Kingdom): number {
+  if (!kd.city) return 1;
+  return kd.pop >= 150 ? 4 : 3;
+}
+
+// the gates of a kingdom, the main one first; a kingdom from before gates were listed has its one gate
+export function gatesOf(kd: Kingdom): number[] {
+  if (kd.gates && kd.gates.length > 0) return kd.gates;
+  return kd.gate >= 0 ? [kd.gate] : [];
+}
+
+// the wall tile of the ring that is nearest to where this ray meets the wall, on a straight stretch if there is one
+function gateTileFor(w: World, set: Set<number>, tiles: number[], radii: number[], cx: number, cy: number, ray: number): number {
+  const a = (ray / RAYS) * Math.PI * 2;
+  const gx = cx + Math.cos(a) * radii[ray];
+  const gy = cy + Math.sin(a) * radii[ray];
   let gi = tiles[0];
   let gd = 1e9;
   let fallback = tiles[0];
@@ -216,18 +212,39 @@ export function pickGate(w: World, radii: number[], cx: number, cy: number, tile
   return gd < 1e9 ? gi : fallback;
 }
 
-// A gate on a corner seals the whole village. If a kingdom has one, move the gate to the nearest straight stretch of wall.
-export function ensureGate(w: World, kd: Kingdom): void {
-  if (kd.gate < 0 || kd.ring.length === 0) return;
-  const set = new Set(kd.ring);
-  if (gateAxis(w, set, kd.gate) > 0) return;
+// The gates stand where the avenues (east, south, west, north of the village center) meet the wall, on the sides with the best ground outside, so the main road runs out through them.
+// The first one is the main gate. If a spot is not a straight stretch of wall, the nearest straight stretch is used.
+export function pickGates(w: World, radii: number[], cx: number, cy: number, tiles: number[], rng: Rng, count: number): number[] {
+  if (tiles.length === 0) return [];
+  const scored: number[][] = [];
+  for (let i = 0; i < RAYS; i += RAYS / 4) {
+    const a = (i / RAYS) * Math.PI * 2;
+    const px = Math.round(cx + Math.cos(a) * (radii[i] + 4));
+    const py = Math.round(cy + Math.sin(a) * (radii[i] + 4));
+    let score = rng.next() * 2;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (wallable(w, px + dx, py + dy)) score++;
+    scored.push([score, i]);
+  }
+  scored.sort((a, b) => b[0] - a[0]);
+  const set = new Set(tiles);
+  const out: number[] = [];
+  for (const s of scored) {
+    if (out.length >= Math.min(4, Math.max(1, count))) break;
+    const tile = gateTileFor(w, set, tiles, radii, cx, cy, s[1]);
+    if (out.indexOf(tile) < 0) out.push(tile);
+  }
+  return out;
+}
+
+// the nearest straight stretch of wall to a gate that stands on a corner, other than the tiles in skip; -1 if there is none
+function nearestStraight(w: World, kd: Kingdom, set: Set<number>, gate: number, skip: number[]): number {
   const n = w.size;
-  const gx = kd.gate % n;
-  const gy = (kd.gate - gx) / n;
+  const gx = gate % n;
+  const gy = (gate - gx) / n;
   let best = -1;
   let bd = 1e9;
   for (const idx of kd.ring) {
-    if (gateAxis(w, set, idx) === 0) continue;
+    if (gateAxis(w, set, idx) === 0 || skip.indexOf(idx) >= 0) continue;
     const x = idx % n;
     const y = (idx - x) / n;
     const d = (x - gx) * (x - gx) + (y - gy) * (y - gy);
@@ -236,7 +253,14 @@ export function ensureGate(w: World, kd: Kingdom): void {
       best = idx;
     }
   }
-  if (best < 0) return;
+  return best;
+}
+
+// moves one gate to a new wall tile: the old gate becomes wall again, the new one becomes a gate (built if the wall is already up)
+function moveGate(w: World, kd: Kingdom, gate: number, best: number): void {
+  const n = w.size;
+  const gx = gate % n;
+  const gy = (gate - gx) / n;
   const stone = kd.stage >= 2;
   const wallType = stone ? B.WALL : B.PALISADE;
   for (const p of kd.plan) {
@@ -245,11 +269,11 @@ export function ensureGate(w: World, kd: Kingdom): void {
       p.v = 0;
     }
   }
-  if (w.bld[kd.gate] === B.GATE) {
-    w.bld[kd.gate] = w.bvar[kd.gate] === 1 ? B.WALL : B.PALISADE;
-    w.bvar[kd.gate] = 0;
+  if (w.bld[gate] === B.GATE) {
+    w.bld[gate] = w.bvar[gate] === 1 ? B.WALL : B.PALISADE;
+    w.bvar[gate] = 0;
   }
-  touch(w, kd.gate);
+  touch(w, gate);
   const bx = best % n;
   const by = (best - bx) / n;
   const built = w.bld[best];
@@ -265,7 +289,30 @@ export function ensureGate(w: World, kd: Kingdom): void {
     w.bvar[best] = built === B.WALL ? 1 : 0;
   }
   touch(w, best);
-  kd.gate = best;
+}
+
+// A gate on a corner seals the whole village. If a kingdom has one, move the gate to the nearest straight stretch of wall. This is done for every gate of a city.
+export function ensureGate(w: World, kd: Kingdom): void {
+  if (kd.ring.length === 0) return;
+  const gates = gatesOf(kd);
+  if (gates.length === 0) return;
+  const set = new Set(kd.ring);
+  const fixed: number[] = [];
+  for (const g of gates) {
+    if (gateAxis(w, set, g) > 0) {
+      fixed.push(g);
+      continue;
+    }
+    const best = nearestStraight(w, kd, set, g, gates.concat(fixed));
+    if (best < 0) {
+      fixed.push(g);
+      continue;
+    }
+    moveGate(w, kd, g, best);
+    fixed.push(best);
+  }
+  kd.gates = fixed;
+  kd.gate = fixed[0];
 }
 
 // A house now holds ten people, so the house counts that start the stone castle and the outer wall are lower than they were; the villages that trigger them are the same size as before.
@@ -356,10 +403,12 @@ export function planPalisade(w: World, kd: Kingdom): void {
   const baseR = Math.min(14, Math.max(9, Math.ceil(maxD) + 3));
   const radii = computeRingRadii(w, kd.cx, kd.cy, baseR, w.rng);
   const tiles = ringTiles(w, radii, kd.cx, kd.cy);
-  const gate = pickGate(w, radii, kd.cx, kd.cy, tiles, w.rng);
+  const gates = pickGates(w, radii, kd.cx, kd.cy, tiles, w.rng, gatesFor(kd));
+  const gate = gates.length > 0 ? gates[0] : -1;
   kd.radii = radii;
   kd.ring = tiles;
   kd.gate = gate;
+  kd.gates = gates;
   const gi = tiles.indexOf(gate);
   const ordered: number[] = [];
   for (let k = 0; k < tiles.length; k++) ordered.push(tiles[(gi + k) % tiles.length]);
@@ -367,7 +416,7 @@ export function planPalisade(w: World, kd: Kingdom): void {
     const x = idx % w.size;
     const y = (idx - x) / w.size;
     if (w.bld[idx] !== B.NONE) continue;
-    if (idx === gate) kd.plan.push(item(B.GATE, 0, x, y, 3, 0, 4, 1, false));
+    if (gates.indexOf(idx) >= 0) kd.plan.push(item(B.GATE, 0, x, y, 3, 0, 4, 1, false));
     else kd.plan.push(item(B.PALISADE, 0, x, y, 1, 0, 2.5, 1, false));
   }
 }
@@ -396,10 +445,11 @@ export function planStone(w: World, kd: Kingdom): void {
   if (bestX >= 0) {
     for (let v = 0; v < 4; v++) kd.plan.push(item(B.KEEP, v, bestX + (v % 2), bestY + (v >> 1), 0, 3, 6, 2, false));
   }
+  const gates = gatesOf(kd);
   for (const idx of kd.ring) {
     const x = idx % w.size;
     const y = (idx - x) / w.size;
-    if (idx === kd.gate) kd.plan.push(item(B.GATE, 1, x, y, 0, 4, 6, 2, false));
+    if (gates.indexOf(idx) >= 0) kd.plan.push(item(B.GATE, 1, x, y, 0, 4, 6, 2, false));
     else if (w.bld[idx] === B.PALISADE || w.bld[idx] === B.NONE) kd.plan.push(item(B.WALL, 0, x, y, 0, 1, 3.5, 2, false));
   }
 }
@@ -413,17 +463,19 @@ export function planOuterWall(w: World, kd: Kingdom): void {
   const radii = computeRingRadii(w, kd.cx, kd.cy, baseR, w.rng);
   if (inner) for (let i = 0; i < RAYS; i++) radii[i] = Math.max(radii[i], Math.min(inner[i] + 2, 21));
   const tiles = ringTiles(w, radii, kd.cx, kd.cy);
-  const gate = pickGate(w, radii, kd.cx, kd.cy, tiles, w.rng);
+  const gates = pickGates(w, radii, kd.cx, kd.cy, tiles, w.rng, gatesFor(kd));
+  const gate = gates.length > 0 ? gates[0] : -1;
   kd.radii = radii;
   kd.ring = tiles;
   kd.gate = gate;
+  kd.gates = gates;
   const gi = tiles.indexOf(gate);
   for (let k = 0; k < tiles.length; k++) {
     const idx = tiles[(gi + k) % tiles.length];
     if (w.bld[idx] !== B.NONE) continue;
     const x = idx % w.size;
     const y = (idx - x) / w.size;
-    if (idx === gate) kd.plan.push(item(B.GATE, 1, x, y, 0, 4, 6, 3, false));
+    if (gates.indexOf(idx) >= 0) kd.plan.push(item(B.GATE, 1, x, y, 0, 4, 6, 3, false));
     else kd.plan.push(item(B.WALL, 0, x, y, 0, 1, 3.5, 3, false));
   }
 }

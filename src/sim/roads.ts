@@ -1,6 +1,7 @@
 import { T, R, B } from '../shared/constants';
 import { touch } from './world';
 import { streetPlan } from './layout';
+import { gatesOf } from './castle';
 import type { World, Kingdom } from './world';
 
 // Roads lie on their own layer, w.road, with one number for every tile: 0 no road, 1 a dirt road, 2 a stone road.
@@ -37,13 +38,14 @@ export function removeRoad(w: World, idx: number): void {
 
 // The streets of a village, once a second: one more tile of road if the village can spare the wood. A village with two houses starts with its two avenues;
 // with four houses it goes on with the cross streets. Roads are laid only on the village's own land. A wall (built, or planned) stops the street that meets it:
-// nothing is laid beyond it, and a road that was laid there before the wall was planned is taken up. Only the street that runs through the gate goes on.
+// nothing is laid beyond it, and a road that was laid there before the wall was planned is taken up. Only the streets that run through a gate go on.
 // When the castle is of stone, the dirt roads are paved with cobblestones, one tile at a time, if the village can spare the stone.
 export function layStreets(w: World, kd: Kingdom): void {
   if (kd.houses < 2) return;
   const n = w.size;
   const plan = streetPlan(kd, kd.houses >= 4);
   const ring = new Set(kd.ring);
+  const gates = new Set(gatesOf(kd));
   const blocked = new Set<number>();
   const tiles: number[] = [];
   for (const p of plan) {
@@ -55,7 +57,7 @@ export function layStreets(w: World, kd: Kingdom): void {
       continue;
     }
     const b = w.bld[idx];
-    if (idx !== kd.gate && (b === B.PALISADE || b === B.WALL || ring.has(idx))) {
+    if (!gates.has(idx) && (b === B.PALISADE || b === B.WALL || ring.has(idx))) {
       blocked.add(p[2]);
       continue;
     }

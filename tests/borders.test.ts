@@ -38,6 +38,8 @@ describe('borders', () => {
       step(w);
       if (t % 500 === 0) {
         for (const kd of w.kingdoms) {
+          // a kingdom that has been wiped out has lost all its land, and what it built stands as ruins
+          if (!kd.alive) continue;
           for (const p of kd.plan) {
             if (p.st !== 2 || w.bld[p.y * w.size + p.x] === B.NONE) continue;
             if (w.owner[p.y * w.size + p.x] !== kd.id) bad++;

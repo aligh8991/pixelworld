@@ -41,7 +41,11 @@ export interface Kingdom {
   plan: PlanItem[];
   radii: number[] | null;
   ring: number[];
+  // the main gate of the wall; a city has more gates, all of them listed in gates (the main one first). A village, and a save from before gates were listed, has no gates list.
   gate: number;
+  gates?: number[];
+  // true for a city (see castle.ts: a city has more gates than a village)
+  city?: boolean;
   workers: number[];
   score: number[];
   pop: number;
