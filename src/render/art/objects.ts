@@ -133,14 +133,6 @@ export function boulderSprite(variant: number, iron: boolean): Sprite {
   return { img, ax: 10, ay: 14 };
 }
 
-export function moundSprite(variant: number): Sprite {
-  const img = newImg(26, 14);
-  const pal = ramp(['#6e6238', '#8a7c46', '#a99a5c', '#c4b472', '#dccf8c']);
-  paintBlobs(img, [{ x: 13, y: 10, r: 11, sy: 0.55 }, { x: 7, y: 10, r: 6, sy: 0.5 }], pal, variant + 70, 0.08, 4.4);
-  outlineImg(img, 0.5);
-  return { img, ax: 13, ay: 11 };
-}
-
 export function peakSprite(variant: number, snowy: boolean): Sprite {
   const W = 46;
   const H = 42;
@@ -278,38 +270,6 @@ export function houseSprite(race: number, colorHex: string): Sprite {
   outlineImg(img, 0.36);
   shadowEllipse(img, 17, 27, 11, 2.6, 60);
   return { img, ax: 15, ay: 26 };
-}
-
-export function centerSprite(colorHex: string): Sprite {
-  const img = newImg(32, 36);
-  const kc = colorRamp(colorHex);
-  for (let y = 24; y <= 33; y++) {
-    for (let x = 2; x <= 29; x++) {
-      const dx = (x - 15.5) / 14;
-      const dy = (y - 28.5) / 5;
-      if (dx * dx + dy * dy > 1) continue;
-      const v = 2.6 + (bayer(x, y) - 0.5) * 1.2 - (dy > 0.3 ? 0.9 : 0) + (dx < -0.4 ? 0.5 : 0);
-      setPx(img, x, y, pick(STONE, Math.round(v)));
-    }
-  }
-  for (let y = 4; y <= 30; y++) {
-    setPx(img, 15, y, WOOD[3]);
-    setPx(img, 16, y, WOOD[1]);
-  }
-  setPx(img, 15, 3, hexc('#ffd23a'));
-  setPx(img, 16, 3, hexc('#e8b832'));
-  for (let x = 0; x < 12; x++) {
-    const wave = Math.round(Math.sin(x * 0.7) * 1.2);
-    for (let y = 5; y < 15 - Math.floor(x / 4); y++) {
-      const v = 3.2 - x * 0.12 - (y - 5) * 0.08 + (bayer(x, y) - 0.5) * 0.5;
-      setPx(img, 17 + x, y + wave, pick(kc, Math.round(v)));
-    }
-  }
-  const fire = [hexc('#7a1f10'), hexc('#e8541c'), hexc('#ff9a22'), hexc('#ffe45a')];
-  fillRect(img, 5, 29, 7, 2, WOOD[1]);
-  for (let i = 0; i < 4; i++) fillRect(img, 6 + (i % 2), 27 - i * 2, 5 - i, 2, fire[i]);
-  outlineImg(img, 0.36);
-  return { img, ax: 16, ay: 31 };
 }
 
 export function stockpileSprite(): Sprite {

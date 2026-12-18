@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import type { GameEvent, Laws, Stats } from '../shared/protocol';
 import type { Settings } from '../save/settings';
+import { getSave, deleteSave } from '../save/storage';
 import { WbWindow } from './wbWindow';
 import type { WbTab } from './wbWindow';
 import { MENU_CSS, MSection, MToggle, MenuSettings, RealmList, HistoryList } from './MenuPanels';
@@ -44,6 +46,24 @@ export function GameMenu(p: GameMenuProps) {
   const menu = p.menu;
   const own = menu === 'kingdoms' || menu === 'wars';
   const tabs: WbTab[] = own ? [menu === 'wars' ? { id: 'wars', icon: 'swords', label: 'Wars' } : { id: 'kingdoms', icon: 'crown', label: 'Realms' }] : TABS;
+  const [deleteNote, setDeleteNote] = useState('');
+  // a slot is deleted only after the player agrees, and an empty slot is reported as empty
+  const deleteSlot = (slot: string) => {
+    getSave(slot).then(
+      (data) => {
+        if (!data) {
+          setDeleteNote('Slot ' + slot + ' is empty');
+          return;
+        }
+        if (!window.confirm('Delete the save in slot ' + slot + '? This cannot be undone.')) return;
+        deleteSave(slot).then(
+          () => setDeleteNote('Deleted slot ' + slot),
+          () => setDeleteNote('Could not delete slot ' + slot),
+        );
+      },
+      () => setDeleteNote('Could not read slot ' + slot),
+    );
+  };
   return (
     <>
       <style>{MENU_CSS}</style>
@@ -72,9 +92,12 @@ export function GameMenu(p: GameMenuProps) {
         {menu === 'save' && (
           <MSection title="Save your world">
             {['1', '2', '3'].map((s) => (
-              <button key={s} className="wb-btn wide" onClick={() => p.onSaveSlot(s)}>Save to slot {s}</button>
+              <div key={s} className="wb-btnrow">
+                <button className="wb-btn" style={{ flex: 1 }} onClick={() => { setDeleteNote(''); p.onSaveSlot(s); }}>Save to slot {s}</button>
+                <button className="wb-btn danger" onClick={() => deleteSlot(s)}>Delete</button>
+              </div>
             ))}
-            {p.note && <p className="wb-hint">{p.note}</p>}
+            {(deleteNote || p.note) && <p className="wb-hint">{deleteNote || p.note}</p>}
           </MSection>
         )}
         {menu === 'laws' && (
