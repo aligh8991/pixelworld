@@ -11,24 +11,31 @@ import { windTuning } from './windTuning';
 // The life on top of the map, drawn in a layer of its own that moves and zooms with the map (it joins the map through GameRenderer.addEffects).
 // Nothing here touches the simulation: it only draws what the frames tell it.
 // - Fights: a swing for everyone who is fighting, different for swords (a crescent), claws (three scratches) and fists (a small burst), with an impact flash and sparks, blood or dust.
-//   The units swing their arms by the same clock (see swing.ts), so the flash lands as the arm comes down.
-// - Deaths: blood and dust for a violent death with a body that stays for a while, pale wisps for a quiet one. The one who dies falls over first (see unitLayer.ts), which is told through deathMarks.ts.
+//   The units swing their arms by the same clock (see swing.ts), so the flash lands as the arm comes down. Now and then (one blow in five, out of step for everyone) a blow is a heavy one:
+//   a bigger flash and more sparks, blood or dust.
+// - Deaths: blood and dust for a violent death, with a splash of blood on the ground and, for a person, a body, both of which stay for a while; pale wisps for a quiet one.
+//   The one who dies falls over first (see unitLayer.ts), which is told through deathMarks.ts.
 // - Births: a small puff of pale light where a new person or animal appears (not on the low quality setting).
 // - Crownings: a golden flash with a ring of sparks and rising glitter where a new ruler stands.
-// - Buildings: arrows from towers, flames and smoke where a raider strikes. When one collapses, big pieces of it (planks, stones, tiles) fly out and tumble as they fall, with dust, debris, smoke and embers,
+// - Arrows: from a tower an arrow flies to its target on an arc, turning to point the way it goes, with a thin trail behind it; it sticks where it lands for a moment and a few sparks fly.
+// - Buildings: flames and smoke where a raider strikes. When one collapses, big pieces of it (planks, stones, tiles) fly out and tumble as they fall, with dust, debris, smoke and embers,
 //   and a heap of rubble stays where it stood for a while (not on the low quality setting), besides the ruin that smoulders.
 // - Armies: a general wears a gold crown and stands in a ring of his kingdom's colour; soldiers on the march raise dust.
 // - Sieges: a bar over a village that is being taken fills in the attacker's colour.
 // - Work: wood chips, stone sparks, crop bits and building dust where villagers work.
-// The layer is hidden when you are zoomed out far, the work effects and generals only show closer in, and the number of particles, swings and soldiers is capped.
+// How much there is of the sparks, blood and debris follows the quality setting: half as much on low, the usual on medium, and about half as much again on high.
+// The layer is hidden when you are zoomed out far, the work effects and generals only show closer in, and the number of particles, swings, arrows and soldiers is capped.
 const MAX_PARTICLES = 700;
 const MAX_SWINGS = 60;
 const MAX_SOLDIERS = 150;
 const MAX_GENERALS = 40;
 const MAX_WORKERS = 120;
 const MAX_BODIES = 70;
+const MAX_ARROWS = 60;
 const BODY_LIFE = 9;
 const BODY_FADE = 2;
+// the blood on the ground does not stay as long as a body
+const SPLASH_LIFE = 6;
 const SMOULDER_MS = 6000;
 const MAX_SMOULDERS = 40;
 const MAX_EVENTS_PER_FRAME = 40;
@@ -40,6 +47,11 @@ const WORK_ZOOM = 1.0;
 // the capture bar: its width in pixels, and how far above the village center it floats
 const BAR_W = 24;
 const BAR_LIFT = 34;
+// an arrow flies this fast, in pixels a second, and sticks in what it hits for this long, in seconds
+const ARROW_SPEED = 260;
+const ARROW_STICK = 0.7;
+// every fifth blow of a fighter is a heavy one
+const HEAVY_EVERY = 5;
 
 const BLOOD = [0xb3262e, 0x8e1c24, 0xd23a3a];
 const SPARK = [0xffffff, 0xfff1a8, 0xffc247];
@@ -73,6 +85,22 @@ interface Particle {
 interface Body {
   sprite: Sprite;
   age: number;
+  // how long it lies before it is gone (the last two seconds it fades)
+  life: number;
+}
+
+// an arrow in the air, or stuck where it landed (stuck is the time it has been there, or -1 while it flies)
+interface Arrow {
+  sprite: Sprite;
+  sx: number;
+  sy: number;
+  tx: number;
+  ty: number;
+  age: number;
+  dur: number;
+  arc: number;
+  stuck: number;
+  trail: number;
 }
 
 interface Smoulder {
@@ -171,6 +199,38 @@ function bodyTexture(color: number): Texture {
   });
 }
 
+// blood on the ground: an uneven splash of dark red with a few brighter drops, flat and a little see-through
+function splashTexture(): Texture {
+  return canvasTexture(14, 8, (g) => {
+    g.globalAlpha = 0.8;
+    g.fillStyle = '#7a1620';
+    g.fillRect(3, 2, 8, 4);
+    g.fillRect(1, 3, 12, 2);
+    g.fillRect(5, 1, 4, 6);
+    g.fillStyle = '#a82430';
+    g.fillRect(4, 3, 5, 2);
+    g.fillRect(10, 2, 2, 1);
+    g.fillRect(2, 5, 2, 1);
+    g.fillStyle = '#d23a3a';
+    g.fillRect(6, 3, 2, 1);
+    g.fillRect(12, 4, 1, 1);
+  });
+}
+
+// an arrow lying along the x axis, pointing right: a shaft, a steel head and white feathers
+function arrowTexture(): Texture {
+  return canvasTexture(10, 3, (g) => {
+    g.fillStyle = '#5a3a22';
+    g.fillRect(1, 1, 7, 1);
+    g.fillStyle = '#c8cad8';
+    g.fillRect(8, 0, 1, 3);
+    g.fillRect(9, 1, 1, 1);
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, 2, 1);
+    g.fillRect(0, 2, 2, 1);
+  });
+}
+
 // the heap of rubble a building leaves: broken planks, stones and tiles in a low pile, with the usual dark outline
 function rubbleHeapTexture(): Texture {
   return canvasTexture(22, 11, (g) => {
@@ -225,10 +285,13 @@ export class CombatFx {
   private crownTex: Texture;
   private ringTex: Texture;
   private rubbleTex: Texture;
+  private splashTex: Texture;
+  private arrowTex: Texture;
   private crowns: Sprite[] = [];
   private rings: Sprite[] = [];
   private bodyTex = new Map<number, Texture>();
   private bodies: Body[] = [];
+  private arrows: Arrow[] = [];
   private smoulders: Smoulder[] = [];
   private marks: CaptureMark[] = [];
   private barBacks: Sprite[] = [];
@@ -266,6 +329,8 @@ export class CombatFx {
     this.crownTex = crownTexture();
     this.ringTex = ringTexture();
     this.rubbleTex = rubbleHeapTexture();
+    this.splashTex = splashTexture();
+    this.arrowTex = arrowTexture();
     r.addEffects(this.layer);
     r.onFrame(this.tickFn);
   }
@@ -378,10 +443,19 @@ export class CombatFx {
     this.crownTex.destroy(true);
     this.ringTex.destroy(true);
     this.rubbleTex.destroy(true);
+    this.splashTex.destroy(true);
+    this.arrowTex.destroy(true);
     this.bodyTex.forEach((t) => t.destroy(true));
   }
 
   // ---- making things ----
+
+  // how much there is of sparks, blood and debris: half on low, the usual on medium, about half as much again on high
+  private amount(n: number): number {
+    const q = windTuning.quality;
+    const f = q === 'low' ? 0.5 : q === 'high' ? 1.4 : 1;
+    return Math.max(1, Math.round(n * f));
+  }
 
   private emit(x: number, y: number, vx: number, vy: number, life: number, size: number, color: number, gravity: number, grow: number, alpha: number, sparks: boolean): void {
     if (this.particles.length >= MAX_PARTICLES) return;
@@ -405,15 +479,16 @@ export class CombatFx {
   }
 
   private burst(x: number, y: number, count: number, speed: number, colors: number[]): void {
-    for (let i = 0; i < count; i++) {
+    const n = this.amount(count);
+    for (let i = 0; i < n; i++) {
       const a = rnd(0, Math.PI * 2);
       const v = rnd(speed * 0.4, speed);
       this.emit(x, y, Math.cos(a) * v, Math.sin(a) * v - 10, rnd(0.18, 0.4), 1.5, pickOf(colors), 90, 0, 1, false);
     }
   }
 
-  private flash(x: number, y: number): void {
-    this.emit(x, y, 0, 0, 0.12, 3, 0xffffff, 0, 6, 0.9, false);
+  private flash(x: number, y: number, size = 3, grow = 6): void {
+    this.emit(x, y, 0, 0, 0.12, size, 0xffffff, 0, grow, 0.9, false);
   }
 
   // a new person or animal: a soft puff of pale light with a few sparkles rising from it
@@ -441,9 +516,12 @@ export class CombatFx {
     const violent = (flags & 1) !== 0;
     const animal = (flags & 2) !== 0;
     if (violent) {
-      for (let i = 0; i < (animal ? 5 : 9); i++) this.emit(x, y - 6, rnd(-30, 30), rnd(-55, -8), 0.45, 1.5, pickOf(BLOOD), 150, 0, 1, false);
+      const drops = this.amount(animal ? 5 : 9);
+      for (let i = 0; i < drops; i++) this.emit(x, y - 6, rnd(-30, 30), rnd(-55, -8), 0.45, 1.5, pickOf(BLOOD), 150, 0, 1, false);
       for (let i = 0; i < 4; i++) this.emit(x + rnd(-3, 3), y - 3, rnd(-8, 8), rnd(-8, 0), 0.7, 3, 0xcfc8c0, 0, 3, 0.6, false);
       if (!animal) this.addBody(x, y, color);
+      // the blood on the ground, under the body
+      this.addLying(this.splashTex, x + rnd(-2, 2), y, SPLASH_LIFE);
     } else {
       // a quiet death: a few pale wisps rising
       for (let i = 0; i < 5; i++) this.emit(x + rnd(-3, 3), y - 6, rnd(-4, 4), rnd(-18, -8), 1.1, 2, 0xffffff, 0, 1.5, 0.8, false);
@@ -457,11 +535,11 @@ export class CombatFx {
       tex = bodyTexture(key);
       this.bodyTex.set(key, tex);
     }
-    this.addLying(tex, x, y - 1);
+    this.addLying(tex, x, y - 1, BODY_LIFE);
   }
 
-  // something that lies on the ground for a while and then fades: a body, or the rubble of a building. The oldest goes first when there are too many.
-  private addLying(tex: Texture, x: number, y: number): void {
+  // something that lies on the ground for a while and then fades: a body, a splash of blood or the rubble of a building. The oldest goes first when there are too many.
+  private addLying(tex: Texture, x: number, y: number, life: number): void {
     if (this.bodies.length >= MAX_BODIES) {
       const old = this.bodies.shift() as Body;
       this.layer.removeChild(old.sprite);
@@ -472,37 +550,84 @@ export class CombatFx {
     s.position.set(x, y);
     // they lie under the particles but over the ground
     this.layer.addChildAt(s, 0);
-    this.bodies.push({ sprite: s, age: 0 });
+    this.bodies.push({ sprite: s, age: 0, life });
   }
 
+  // an arrow leaves a tower for its target: it flies on an arc (higher for a long shot) and stays in the target for a moment where it lands
   private arrow(x: number, y: number, tx: number, ty: number): void {
+    if (this.arrows.length >= MAX_ARROWS) {
+      const old = this.arrows.shift() as Arrow;
+      this.layer.removeChild(old.sprite);
+      old.sprite.destroy();
+    }
     const sx = x;
     const sy = y - 14;
-    const flight = 0.25;
-    const vx = (tx - sx) / flight;
-    const vy = (ty - 6 - sy) / flight;
-    this.emit(sx, sy, vx, vy, flight, 2, 0x4a3320, 0, 0, 1, true);
-    this.emit(sx - vx * 0.06, sy - vy * 0.06, vx, vy, flight, 1.5, 0x9a7a4a, 0, 0, 0.8, false);
+    const ey = ty - 6;
+    const dist = Math.hypot(tx - sx, ey - sy);
+    const s = new Sprite(this.arrowTex);
+    s.anchor.set(0.5);
+    s.position.set(sx, sy);
+    this.layer.addChild(s);
+    this.arrows.push({ sprite: s, sx, sy, tx, ty: ey, age: 0, dur: Math.max(0.2, Math.min(0.5, dist / ARROW_SPEED)), arc: Math.min(14, dist * 0.12), stuck: -1, trail: 0 });
+  }
+
+  private updateArrows(dt: number): void {
+    let keep = 0;
+    for (let i = 0; i < this.arrows.length; i++) {
+      const a = this.arrows[i];
+      if (a.stuck < 0) {
+        a.age += dt;
+        const u = Math.min(1, a.age / a.dur);
+        const x = a.sx + (a.tx - a.sx) * u;
+        const y = a.sy + (a.ty - a.sy) * u - Math.sin(Math.PI * u) * a.arc;
+        // it points along the way it goes: the slope of the line plus the slope of the arc
+        const vy = a.ty - a.sy - a.arc * Math.PI * Math.cos(Math.PI * u);
+        a.sprite.position.set(Math.round(x), Math.round(y));
+        a.sprite.rotation = Math.atan2(vy, a.tx - a.sx);
+        a.trail -= dt;
+        if (a.trail <= 0 && windTuning.quality !== 'low') {
+          a.trail = 0.04;
+          this.emit(x, y, 0, 0, 0.18, 1, 0xd8c8a0, 0, 0, 0.55, false);
+        }
+        if (u >= 1) {
+          a.stuck = 0;
+          this.burst(a.tx, a.ty, 4, 40, SPARK);
+        }
+      } else {
+        a.stuck += dt;
+        if (a.stuck >= ARROW_STICK) {
+          this.layer.removeChild(a.sprite);
+          a.sprite.destroy();
+          continue;
+        }
+        a.sprite.alpha = a.stuck > ARROW_STICK - 0.25 ? (ARROW_STICK - a.stuck) / 0.25 : 1;
+      }
+      this.arrows[keep++] = a;
+    }
+    this.arrows.length = keep;
   }
 
   // a raider hits a building that holds: a few flames lick up, smoke rises, wood and stone fly
   private strike(x: number, y: number): void {
     for (let i = 0; i < 3; i++) this.emit(x + rnd(-6, 6), y - 4, rnd(-3, 3), rnd(-24, -12), rnd(0.5, 0.9), 3, pickOf(FLAME), 0, -1.5, 0.95, false);
     for (let i = 0; i < 2; i++) this.emit(x + rnd(-5, 5), y - 8, rnd(-3, 3), rnd(-12, -6), rnd(1.2, 1.8), 3, 0x4a4650, 0, 4, 0.55, false);
-    for (let i = 0; i < 3; i++) this.emit(x, y - 4, rnd(-30, 30), rnd(-45, -15), 0.4, 1.5, pickOf(DEBRIS), 180, 0, 1, false);
+    const bits = this.amount(3);
+    for (let i = 0; i < bits; i++) this.emit(x, y - 4, rnd(-30, 30), rnd(-45, -15), 0.4, 1.5, pickOf(DEBRIS), 180, 0, 1, false);
     this.flash(x + rnd(-4, 4), y - 5);
   }
 
   // a building comes down: big pieces fly up and out and tumble, small bits and dust follow, smoke and embers rise, a heap of rubble is left and the ruin smoulders
   private collapse(x: number, y: number): void {
     const low = windTuning.quality === 'low';
-    for (let i = 0; i < (low ? 4 : 9); i++) this.piece(x + rnd(-8, 8), y - 6, rnd(-36, 36), rnd(-85, -30), rnd(0.8, 1.3), rnd(3, 5), pickOf(PIECES), 230, rnd(-9, 9));
+    const pieces = this.amount(9);
+    for (let i = 0; i < pieces; i++) this.piece(x + rnd(-8, 8), y - 6, rnd(-36, 36), rnd(-85, -30), rnd(0.8, 1.3), rnd(3, 5), pickOf(PIECES), 230, rnd(-9, 9));
     for (let i = 0; i < 14; i++) this.emit(x + rnd(-10, 10), y + rnd(-6, 6), rnd(-12, 12), rnd(-10, -2), rnd(0.7, 1.4), 4, 0xb9aa94, 0, 5, 0.75, false);
-    for (let i = 0; i < 10; i++) this.emit(x + rnd(-4, 4), y - 4, rnd(-40, 40), rnd(-70, -20), 0.6, 2, pickOf(DEBRIS), 200, 0, 1, false);
+    const bits = this.amount(10);
+    for (let i = 0; i < bits; i++) this.emit(x + rnd(-4, 4), y - 4, rnd(-40, 40), rnd(-70, -20), 0.6, 2, pickOf(DEBRIS), 200, 0, 1, false);
     for (let i = 0; i < 8; i++) this.emit(x + rnd(-6, 6), y - 6, rnd(-4, 4), rnd(-14, -6), rnd(1.8, 2.8), 4, 0x4a4650, 0, 6, 0.6, false);
     for (let i = 0; i < 6; i++) this.emit(x + rnd(-4, 4), y - 6, rnd(-18, 18), rnd(-45, -15), 0.8, 1.5, 0xffa030, 40, 0, 1, false);
     for (let i = 0; i < 3; i++) this.emit(x + rnd(-6, 6), y - 3, rnd(-3, 3), rnd(-22, -12), rnd(0.6, 1), 3, pickOf(FLAME), 0, -1.5, 0.95, false);
-    if (!low) this.addLying(this.rubbleTex, x, y - 3);
+    if (!low) this.addLying(this.rubbleTex, x, y - 3, BODY_LIFE);
     // the ruin smoulders for a few seconds
     if (this.smoulders.length >= MAX_SMOULDERS) this.smoulders.shift();
     const now = performance.now();
@@ -520,6 +645,7 @@ export class CombatFx {
     const dt = Math.min(0.1, this.host.frameMs() / 1000);
     const t = Math.min(1, Math.max(0, (now - this.frameTime) / this.frameGap));
     this.updateParticles(dt);
+    this.updateArrows(dt);
     this.updateBodies(dt);
     this.updateSmoulders(now);
     this.updateSwings(now, t);
@@ -560,12 +686,12 @@ export class CombatFx {
     for (let i = 0; i < this.bodies.length; i++) {
       const b = this.bodies[i];
       b.age += dt;
-      if (b.age >= BODY_LIFE) {
+      if (b.age >= b.life) {
         this.layer.removeChild(b.sprite);
         b.sprite.destroy();
         continue;
       }
-      b.sprite.alpha = b.age > BODY_LIFE - BODY_FADE ? (BODY_LIFE - b.age) / BODY_FADE : 1;
+      b.sprite.alpha = b.age > b.life - BODY_FADE ? (b.life - b.age) / BODY_FADE : 1;
       this.bodies[keep++] = b;
     }
     this.bodies.length = keep;
@@ -636,7 +762,8 @@ export class CombatFx {
     return swingKindOf(kind & 127, (kind & 128) !== 0);
   }
 
-  // everyone who is fighting swings out of step with the others; where the swing lands there is a flash, and sparks (swords), blood (claws) or dust (fists)
+  // everyone who is fighting swings out of step with the others; where the swing lands there is a flash, and sparks (swords), blood (claws) or dust (fists).
+  // One blow in five is a heavy one: a bigger flash and twice the sparks, blood or dust.
   private updateSwings(now: number, t: number): void {
     const n = this.fighters.length;
     for (let j = 0; j < n; j++) {
@@ -657,18 +784,22 @@ export class CombatFx {
       const dir = (this.flags[id] & 1) === 1 ? -1 : 1;
       const x = this.px(id, t);
       const y = this.py(id, t);
+      const heavy = (cycle + id) % HEAVY_EVERY === 0;
       s.visible = true;
       s.texture = frames[frame];
-      s.scale.x = dir;
+      s.scale.x = heavy ? dir * 1.25 : dir;
+      s.scale.y = heavy ? 1.25 : 1;
       s.position.set(Math.round(x + dir * 7), Math.round(y - 6));
       if (this.lastCycle.get(id) !== cycle) {
         this.lastCycle.set(id, cycle);
         const ix = x + dir * 9;
         const iy = y - 6;
-        this.flash(ix, iy);
-        if (type === SWORD) this.burst(ix, iy, 3, 38, SPARK);
-        else if (type === CLAW) this.burst(ix, iy, 3, 30, BLOOD);
-        else this.emit(ix, iy, rnd(-6, 6), rnd(-8, -2), 0.4, 2.5, 0xcfc8c0, 0, 3, 0.6, false);
+        if (heavy) this.flash(ix, iy, 5, 10);
+        else this.flash(ix, iy);
+        const k = heavy ? 2 : 1;
+        if (type === SWORD) this.burst(ix, iy, 3 * k, 38, SPARK);
+        else if (type === CLAW) this.burst(ix, iy, 3 * k, 30, BLOOD);
+        else this.emit(ix, iy, rnd(-6, 6), rnd(-8, -2), 0.4, heavy ? 3.5 : 2.5, 0xcfc8c0, 0, 3, 0.6, false);
       }
     }
     for (let j = n; j < this.swingSprites.length; j++) this.swingSprites[j].visible = false;
