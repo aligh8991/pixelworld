@@ -9,6 +9,8 @@ import { isSoldier, generalOf, makePeace, cancelPlot } from './war';
 import { buildWarView } from './warView';
 import { buildUnitView } from './unitView';
 import { frameGear, baseRole, gearBits } from './gear';
+import { rulerOf, mayorOf } from './ruler';
+import { addKingdomFields } from './kingdomView';
 import { engineFrame } from './siege';
 import { cloudsOf, intensity } from './weather';
 import { fireTiles, boltList } from './fire';
@@ -48,10 +50,25 @@ function sendReady(w: World): void {
   forceFrame = true;
 }
 
+// the rulers of the kingdoms and the mayors of the villages, who are marked on the map (see rankMarks.ts)
+function rankedUnits(w: World): { rulers: Set<number>; mayors: Set<number> } {
+  const rulers = new Set<number>();
+  const mayors = new Set<number>();
+  for (const v of w.kingdoms) {
+    if (!v.alive) continue;
+    const r = rulerOf(w, v.id);
+    if (r) rulers.add(r.unit);
+    const m = mayorOf(w, v.id);
+    if (m) mayors.add(m.unit);
+  }
+  return { rulers, mayors };
+}
+
 // the units of a frame, with the tool of every person's job (role) and what they carry and wear (gear, see gear.ts)
 function buildUnitFrame(w: World): UnitFrame & { gear: Uint8Array } {
   const u = w.units;
   const g = frameGear(w);
+  const ranked = rankedUnits(w);
   let n = 0;
   for (let i = 0; i < u.count; i++) if (u.alive[i] === 1) n++;
   const f: UnitFrame & { gear: Uint8Array } = {
@@ -78,8 +95,8 @@ function buildUnitFrame(w: World): UnitFrame & { gear: Uint8Array } {
     f.kind[k] = u.kind[i];
     f.kingdom[k] = u.kingdom[i];
     f.bubble[k] = u.bubble[i];
-    // bit 0 faces left, bit 1 is moving, bit 2 is working, bit 3 is a general
-    f.flags[k] = u.face[i] | (u.moving[i] << 1) | (u.state[i] === ST.WORK ? 4 : 0) | (isSoldier(i) && generalOf(u.kingdom[i]) === i ? 8 : 0);
+    // bit 0 faces left, bit 1 is moving, bit 2 is working, bit 3 is a general, bit 4 is a ruler, bit 5 is a mayor
+    f.flags[k] = u.face[i] | (u.moving[i] << 1) | (u.state[i] === ST.WORK ? 4 : 0) | (isSoldier(i) && generalOf(u.kingdom[i]) === i ? 8 : 0) | (ranked.rulers.has(i) ? 16 : 0) | (ranked.mayors.has(i) ? 32 : 0);
     f.sex[k] = u.sex[i];
     f.look[k] = u.look[i];
     f.stage[k] = stageOf(u.kind[i], u.age[i], u.maxAge[i]);
@@ -141,11 +158,12 @@ function sendFrame(w: World): void {
   w.events = [];
   metaCount++;
   const stats = metaCount % 10 === 1 || forceFrame ? buildStats(w) : null;
-  // the wars and plots for the Wars page travel with the stats
+  // the wars and plots for the Wars page travel with the stats, and so do the kingdom facts for the Kingdoms page
   if (stats) {
     const view = buildWarView(w);
     stats.wars = view.wars;
     stats.plots = view.plots;
+    addKingdomFields(w, stats.list);
   }
   forceFrame = false;
   const km = kmeta(w);

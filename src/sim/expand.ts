@@ -3,6 +3,7 @@ import { foundKingdom, findSettleSite } from './kingdom';
 import { enemiesOf, isSoldier } from './war';
 import { findPath } from './pathfind';
 import { kingdomOf, kingdomVillages, capitalOf } from './kingdoms';
+import { layLinkRoads } from './linkroads';
 import { rulerOf } from './ruler';
 import type { Trait } from './ruler';
 import { releaseJob } from './units';
@@ -16,6 +17,7 @@ import type { World, Village } from './world';
 //   industrious or kind ruler (WorldBox: +1 for the king and +1 for every six points of stewardship). It founds no village past the limit.
 // - Loyalty: a village that is not the capital loses loyalty when the kingdom is over its village limit and when it lies far from the capital, and gains it by being content.
 //   A village whose loyalty stays below zero breaks away and becomes a kingdom of its own. The capital never leaves.
+// - Roads: a daughter village is joined to the village that founded it by a road (see linkroads.ts).
 const EXPAND_POP = 30;
 // the settlers: this many men and this many women, so the new village can have children
 const SETTLERS_EACH = 4;
@@ -148,8 +150,9 @@ function checkLoyalty(w: World): void {
   }
 }
 
-// every ten seconds: villages that are big enough found daughter villages, and villages that are unhappy with their kingdom break away
+// once a second the roads between villages are laid; every ten seconds villages that are big enough found daughter villages, and villages that are unhappy with their kingdom break away
 export function updateExpansion(w: World): void {
+  layLinkRoads(w);
   const phase = w.tick % 100;
   if (phase === 20) expandVillages(w);
   else if (phase === 40) checkLoyalty(w);

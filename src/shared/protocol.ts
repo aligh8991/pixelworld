@@ -21,7 +21,11 @@ export interface GameEvent {
   kingdom: number;
 }
 
-// army is the number of soldiers the kingdom has right now
+// One village (the list is called kingdoms from the time when a kingdom was always one village). army is the number of soldiers it has right now.
+// The fields from kingdom on are added by sim/kingdomView.ts, and a list from older code or a test has none of them:
+// kingdom is the number of the kingdom the village belongs to, capital whether it is the capital, parent the village that founded it, houses and farms what it has built,
+// mayor the name of its mayor, ruler the title and name of the ruler of its kingdom (and rulerTrait the trait), loyalty how loyal it is to its kingdom (not for a capital),
+// and limit, for a capital, how many villages the kingdom may have.
 export interface KingdomInfo {
   id: number;
   name: string;
@@ -40,6 +44,16 @@ export interface KingdomInfo {
   x: number;
   y: number;
   army?: number;
+  kingdom?: number;
+  capital?: boolean;
+  parent?: number;
+  houses?: number;
+  farms?: number;
+  mayor?: string;
+  ruler?: string;
+  rulerTrait?: string;
+  loyalty?: number;
+  limit?: number;
 }
 
 // A war going on, for the Wars page: the two kingdoms (a has the lower number), how many seconds it has lasted, how many each side has lost,
@@ -74,7 +88,7 @@ export interface Stats {
   plots?: PlotView[];
 }
 
-// flags: bit 0 faces left, bit 1 is moving, bit 2 is working, bit 3 is a general
+// flags: bit 0 faces left, bit 1 is moving, bit 2 is working, bit 3 is a general, bit 4 is the ruler of a kingdom, bit 5 is the mayor of a village
 // gear: what each person carries and wears besides the tool of the job (see WEAPON in look.ts); a frame without it (older code, tests) shows none
 export interface UnitFrame {
   n: number;
