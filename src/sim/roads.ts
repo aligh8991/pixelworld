@@ -1,10 +1,17 @@
 import { T, R, B } from '../shared/constants';
 import { touch } from './world';
-import type { World } from './world';
+import { streetPlan } from './layout';
+import type { World, Kingdom } from './world';
 
 // Roads lie on their own layer, w.road, with one number for every tile: 0 no road, 1 a dirt road, 2 a stone road.
 // A road is on open ground: never on water or lava, and never under a building (a building that is raised on a road tile simply covers it).
 export const ROAD = { NONE: 0, DIRT: 1, STONE: 2 };
+
+// What the streets cost a village, a little for every tile, and the stock it keeps back for building houses and walls before it spends on roads
+export const ROAD_WOOD = 0.5;
+export const ROAD_STONE = 1;
+export const STREET_WOOD_RESERVE = 30;
+export const STREET_STONE_RESERVE = 25;
 
 function roadGround(w: World, idx: number): boolean {
   const t = w.type[idx];
@@ -26,6 +33,37 @@ export function removeRoad(w: World, idx: number): void {
   if (idx < 0 || idx >= w.road.length || w.road[idx] === ROAD.NONE) return;
   w.road[idx] = ROAD.NONE;
   touch(w, idx);
+}
+
+// The streets of a village, once a second: one more tile of road if the village can spare the wood. A village with two houses starts with its two avenues;
+// with four houses it goes on with the cross streets. Roads are laid only on the village's own land. When the castle is of stone, the dirt roads are
+// paved with cobblestones, one tile at a time, if the village can spare the stone.
+export function layStreets(w: World, kd: Kingdom): void {
+  if (kd.houses < 2) return;
+  const n = w.size;
+  const plan = streetPlan(kd, kd.houses >= 4);
+  const tiles: number[] = [];
+  for (const p of plan) {
+    if (p[0] < 0 || p[1] < 0 || p[0] >= n || p[1] >= n) continue;
+    const idx = p[1] * n + p[0];
+    if (w.owner[idx] === kd.id) tiles.push(idx);
+  }
+  if (kd.wood >= STREET_WOOD_RESERVE) {
+    for (const idx of tiles) {
+      if (w.road[idx] === ROAD.NONE && layRoad(w, idx, ROAD.DIRT)) {
+        kd.wood -= ROAD_WOOD;
+        return;
+      }
+    }
+  }
+  if (kd.stageDone >= 2 && kd.stone >= STREET_STONE_RESERVE) {
+    for (const idx of tiles) {
+      if (w.road[idx] === ROAD.DIRT && layRoad(w, idx, ROAD.STONE)) {
+        kd.stone -= ROAD_STONE;
+        return;
+      }
+    }
+  }
 }
 
 // the roads as a flat list of pairs: tile number, kind

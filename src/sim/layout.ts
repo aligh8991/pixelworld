@@ -3,8 +3,12 @@ import type { Kingdom } from './world';
 // How a village is laid out. Every house and shop is a 2x2 lot, and the lots lie on a lattice that is anchored at the village center:
 // two tiles for the lot and one for the alley, so the lots stand in tidy rows with a one-tile alley between every two of them.
 // The alleys through the center (the row and the column of the village center) are the two main avenues; the other alleys are side streets.
-// People walk along the alleys, which stay free of buildings, and roads are laid on them later.
+// People walk along the alleys, which stay free of buildings; the avenues and two cross streets on each side are paved with roads (see roads.ts).
 export const PITCH = 3;
+// how far from the village center the streets are laid, in tiles
+export const STREET_RADIUS = 12;
+// the cross streets lie this many tiles from the avenues, on each side (every second alley)
+const CROSS = PITCH * 2;
 
 function mod(a: number, n: number): number {
   return ((a % n) + n) % n;
@@ -26,4 +30,37 @@ export function lotNoise(x: number, y: number): number {
   h = Math.imul(h ^ (h >>> 15), 2246822519);
   h ^= h >>> 13;
   return (h >>> 0) / 4294967296;
+}
+
+// is the tile on one of the village's streets: an avenue, or a cross street on either side of it, within the street radius?
+export function isStreetTile(kd: Kingdom, x: number, y: number): boolean {
+  const dx = x - kd.cx;
+  const dy = y - kd.cy;
+  if (Math.hypot(dx, dy) > STREET_RADIUS) return false;
+  return dx === 0 || dy === 0 || Math.abs(dx) === CROSS || Math.abs(dy) === CROSS;
+}
+
+// The tiles of the streets in the order they are laid: first the two avenues, from the center outwards (one tile of each of the four arms in turn),
+// then, when cross is true, the four cross streets, nearest tiles first.
+export function streetPlan(kd: Kingdom, cross: boolean): number[][] {
+  const out: number[][] = [];
+  for (let d = 1; d <= STREET_RADIUS; d++) out.push([kd.cx + d, kd.cy], [kd.cx - d, kd.cy], [kd.cx, kd.cy + d], [kd.cx, kd.cy - d]);
+  if (!cross) return out;
+  const extra: number[][] = [];
+  for (const o of [CROSS, -CROSS]) {
+    for (let t = -STREET_RADIUS; t <= STREET_RADIUS; t++) {
+      if (t === 0) continue;
+      // the cross streets meet the avenues at t = 0, which the avenues already hold
+      if (Math.hypot(o, t) <= STREET_RADIUS) {
+        extra.push([kd.cx + o, kd.cy + t]);
+        extra.push([kd.cx + t, kd.cy + o]);
+      }
+    }
+    if (Math.abs(o) <= STREET_RADIUS) {
+      extra.push([kd.cx + o, kd.cy]);
+      extra.push([kd.cx, kd.cy + o]);
+    }
+  }
+  extra.sort((a, b) => Math.hypot(a[0] - kd.cx, a[1] - kd.cy) - Math.hypot(b[0] - kd.cx, b[1] - kd.cy));
+  return out.concat(extra);
 }
