@@ -124,7 +124,7 @@ describe('village streets', () => {
     kd.gate = 60 * 120 + 78;
     kd.gates = [60 * 120 + 78];
     for (let i = 0; i < 1200; i++) layStreets(w, kd);
-    // east: through both gates and out to the reach (23 tiles) 
+    // east: through both gates and out to the reach (23 tiles)
     expect(w.road[60 * 120 + 69]).toBe(ROAD.DIRT);
     expect(w.road[60 * 120 + 71]).toBe(ROAD.DIRT);
     expect(w.road[60 * 120 + 77]).toBe(ROAD.DIRT);
@@ -140,7 +140,7 @@ describe('village streets', () => {
     const w = flat(80, true);
     applyBrush(w, { kind: 'spawn', unit: KIND.HUMAN }, 40.5, 40.5, 3);
     for (let t = 0; t < 12000; t++) step(w);
-    const kd = w.kingdoms[0];
+    expect(w.kingdoms.length).toBeGreaterThanOrEqual(1);
     const n = w.size;
     let roads = 0;
     for (let i = 0; i < w.road.length; i++) {
@@ -148,9 +148,11 @@ describe('village streets', () => {
       roads++;
       const x = i % n;
       const y = (i - x) / n;
-      expect(isAlley(kd, x, y)).toBe(true);
+      // a road lies on land of the village that laid it, and on that village's own alleys (a daughter village has its own lattice)
+      const village = w.kingdoms[w.owner[i]];
+      expect(village).toBeDefined();
+      expect(isAlley(village, x, y)).toBe(true);
       expect(w.bld[i] === B.HOUSE).toBe(false);
-      expect(w.owner[i]).toBe(kd.id);
     }
     expect(roads).toBeGreaterThanOrEqual(1);
   }, 120000);

@@ -5,18 +5,22 @@ import type { World, Village } from '../src/sim/world';
 import { createKingdom } from '../src/sim/kingdom';
 import { spawnUnit, claimArea, killUnit } from '../src/sim/units';
 import { allied, alliesOf } from '../src/sim/relations';
-import { declareWar, plotWar, atWar } from '../src/sim/war';
+import { declareWar, plotWar, atWar, warList } from '../src/sim/war';
 import { kingdomOf, sameKingdom, kingdomVillages, capitalOf } from '../src/sim/kingdoms';
 import { updateExpansion, villageLimit, loyaltyOf } from '../src/sim/expand';
 import { updateRulers, rulerOf, mayorOf, rulesKingdom } from '../src/sim/ruler';
 
+// The wars are kept outside the world (see war.ts) and are cleared when the war code first meets a different world, so a new test world is shown to it at once:
+// otherwise the wars of the test before would still be going on.
 function world(): World {
   const size = 140;
   const n = size * size;
-  return emptyWorld(9, size, 'continents', new Uint8Array(n).fill(T.GRASS), new Uint8Array(n), new Uint8Array(n), new Uint8Array(n), new Int16Array(n).fill(-1));
+  const w = emptyWorld(9, size, 'continents', new Uint8Array(n).fill(T.GRASS), new Uint8Array(n), new Uint8Array(n), new Uint8Array(n), new Int16Array(n).fill(-1));
+  warList(w);
+  return w;
 }
 
-// a village with a crowd of grown-ups of the ages given
+// a village with a crowd of people of the ages given
 function populate(w: World, v: Village, ages: number[]): number[] {
   const ids: number[] = [];
   for (let i = 0; i < ages.length; i++) ids.push(spawnUnit(w, KIND.HUMAN, v.cx + 0.5 + (i % 5) * 0.3, v.cy + 0.5, v.id, ages[i]));
@@ -107,7 +111,8 @@ describe('rulers and mayors', () => {
     const a = createKingdom(w, KIND.HUMAN, 30, 70);
     const b = createKingdom(w, KIND.HUMAN, 80, 70);
     b.kingdomId = a.id;
-    populate(w, a, [5, 6]);
+    // two babies: they are younger than the age of a grown-up
+    populate(w, a, [0, 1]);
     populate(w, b, [40, 30]);
     updateRulers(w);
     expect(rulerOf(w, a.id)).toBeUndefined();
