@@ -1,0 +1,111 @@
+import { describe, it, expect } from 'vitest';
+import { T, R, B, KIND } from '../src/shared/constants';
+import { emptyWorld } from '../src/sim/world';
+import type { World, Kingdom } from '../src/sim/world';
+import { step, applyBrush } from '../src/sim/step';
+import { streetPlan, isStreetTile, isAlley, STREET_RADIUS } from '../src/sim/layout';
+import { layStreets, ROAD, STREET_WOOD_RESERVE } from '../src/sim/roads';
+import { paintRoads } from '../src/render/art/roads';
+import { PX } from '../src/render/art/terrain';
+import { TILE, CHUNK } from '../src/shared/constants';
+
+function flat(size: number, trees: boolean): World {
+  const n = size * size;
+  const res = new Uint8Array(n);
+  if (trees) for (let i = 0; i < n; i++) if ((Math.imul(i, 2654435761) >>> 0) % 100 < 15) res[i] = R.TREE;
+  return emptyWorld(6, size, 'continents', new Uint8Array(n).fill(T.GRASS), res, new Uint8Array(n), new Uint8Array(n), new Int16Array(n).fill(-1));
+}
+
+function village(w: World): Kingdom {
+  w.owner.fill(0);
+  return { id: 0, cx: 40, cy: 40, houses: 5, wood: 1000, stone: 1000, stageDone: 0 } as Kingdom;
+}
+
+describe('village streets', () => {
+  it('plans the avenues first, from the center out, then the cross streets', () => {
+    const kd = { cx: 40, cy: 40 } as Kingdom;
+    const avenues = streetPlan(kd, false);
+    expect(avenues.length).toBe(4 * STREET_RADIUS);
+    expect(avenues.slice(0, 4)).toEqual([[41, 40], [39, 40], [40, 41], [40, 39]]);
+    const all = streetPlan(kd, true);
+    expect(all.length).toBeGreaterThan(avenues.length);
+    for (const p of all) {
+      expect(isStreetTile(kd, p[0], p[1])).toBe(true);
+      expect(isAlley(kd, p[0], p[1])).toBe(true);
+    }
+    expect(isStreetTile(kd, 41, 41)).toBe(false);
+    expect(isStreetTile(kd, 40 + STREET_RADIUS + 3, 40)).toBe(false);
+  });
+
+  it('lays one tile of dirt road a second at the cost of wood, keeps a reserve, and paves with stone once the castle is stone', () => {
+    const w = flat(80, false);
+    const kd = village(w);
+    kd.wood = STREET_WOOD_RESERVE - 1;
+    layStreets(w, kd);
+    expect(w.road.every((v) => v === 0)).toBe(true);
+    kd.wood = 1000;
+    layStreets(w, kd);
+    expect(w.road[40 * 80 + 41]).toBe(ROAD.DIRT);
+    expect(kd.wood).toBeLessThan(1000);
+    for (let i = 0; i < 400; i++) layStreets(w, kd);
+    const n = w.size;
+    for (let d = 1; d <= STREET_RADIUS; d++) {
+      expect(w.road[40 * n + 40 + d]).toBe(ROAD.DIRT);
+      expect(w.road[40 * n + 40 - d]).toBe(ROAD.DIRT);
+      expect(w.road[(40 + d) * n + 40]).toBe(ROAD.DIRT);
+      expect(w.road[(40 - d) * n + 40]).toBe(ROAD.DIRT);
+    }
+    // a cross street too, since the village has five houses
+    expect(w.road[(40 + 6) * n + 40 + 3]).toBe(ROAD.DIRT);
+    // no stone before the stone castle
+    expect(w.road.some((v) => v === ROAD.STONE)).toBe(false);
+    kd.stageDone = 2;
+    for (let i = 0; i < 400; i++) layStreets(w, kd);
+    expect(w.road[40 * n + 41]).toBe(ROAD.STONE);
+    expect(w.road.some((v) => v === ROAD.DIRT)).toBe(false);
+  });
+
+  it('does not lay roads on other land, under buildings, or before the second house', () => {
+    const w = flat(80, false);
+    const kd = village(w);
+    w.owner[40 * 80 + 45] = 1;
+    w.bld[40 * 80 + 44] = B.WALL;
+    kd.houses = 1;
+    for (let i = 0; i < 20; i++) layStreets(w, kd);
+    expect(w.road.every((v) => v === 0)).toBe(true);
+    kd.houses = 5;
+    for (let i = 0; i < 400; i++) layStreets(w, kd);
+    expect(w.road[40 * 80 + 45]).toBe(ROAD.NONE);
+    expect(w.road[40 * 80 + 44]).toBe(ROAD.NONE);
+    expect(w.road[40 * 80 + 43]).toBe(ROAD.DIRT);
+  });
+
+  it('are laid by a growing village on its alleys only, never under a house', () => {
+    const w = flat(80, true);
+    applyBrush(w, { kind: 'spawn', unit: KIND.HUMAN }, 40.5, 40.5, 3);
+    for (let t = 0; t < 12000; t++) step(w);
+    const kd = w.kingdoms[0];
+    const n = w.size;
+    let roads = 0;
+    for (let i = 0; i < w.road.length; i++) {
+      if (w.road[i] === 0) continue;
+      roads++;
+      const x = i % n;
+      const y = (i - x) / n;
+      expect(isAlley(kd, x, y)).toBe(true);
+      expect(w.bld[i] === B.HOUSE).toBe(false);
+      expect(w.owner[i]).toBe(kd.id);
+    }
+    expect(roads).toBeGreaterThanOrEqual(1);
+  }, 120000);
+
+  it('are not painted on water', () => {
+    const n = CHUNK;
+    const t = { size: n, type: new Uint8Array(n * n).fill(T.GRASS), res: new Uint8Array(n * n), bld: new Uint8Array(n * n), bvar: new Uint8Array(n * n), owner: new Int16Array(n * n).fill(-1), road: new Uint8Array(n * n) };
+    t.road[3 * n + 3] = ROAD.DIRT;
+    t.type[3 * n + 3] = T.OCEAN;
+    const out = new Uint32Array(PX * PX).fill(7);
+    paintRoads(out, t, 0, 0);
+    expect(out[(3 * TILE + TILE / 2) * PX + 3 * TILE + TILE / 2]).toBe(7);
+  });
+});

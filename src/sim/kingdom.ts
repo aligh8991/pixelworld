@@ -1,7 +1,8 @@
 import { B, T, R, JOB, KIND, KINGDOM_COLORS, POP_BONUS, KIND_PLURAL, ADULT_AGE } from '../shared/constants';
 import { calcPopularity } from './economy';
 import { ensureGate, farmFits, houseFits, insideRing, planMap, planOuterWall, planPalisade, planStone, stageTrigger, UPGRADE } from './castle';
-import { onLot, lotNoise } from './layout';
+import { onLot, lotNoise, isStreetTile } from './layout';
+import { layStreets } from './roads';
 import { kingdomName } from './names';
 import { claimArea, spawnUnit } from './units';
 import { queryNear, touch, pushEvent, tileOf } from './world';
@@ -223,7 +224,7 @@ function pickHouseSpot(w: World, kd: Kingdom, pm: Record<number, number>): numbe
   return tidy >= 0 ? tidy : pickHouseSpotOn(w, kd, pm, false);
 }
 
-// the best free field tile on the kingdom's own land, or -1
+// the best free field tile on the kingdom's own land, or -1; fields keep off the streets of the village
 function pickFarmSpot(w: World, kd: Kingdom, pm: Record<number, number>): number {
   const n = w.size;
   const radii = kd.radii;
@@ -237,6 +238,7 @@ function pickFarmSpot(w: World, kd: Kingdom, pm: Record<number, number>): number
       const y = kd.cy + dy;
       const d = Math.hypot(dx, dy);
       if (d < 3 || d > R2) continue;
+      if (isStreetTile(kd, x, y)) continue;
       if (!farmFits(w, kd, x, y, pm)) continue;
       const idx = y * n + x;
       if (w.owner[idx] !== kd.id) continue;
@@ -389,6 +391,8 @@ function govern(w: World, kd: Kingdom): void {
   let buildable = 0;
   for (const p of kd.plan) if (p.st === 0 && kd.wood >= p.w && kd.stone >= p.s) buildable++;
   kd.score[JOB.BUILD] = buildable > 0 && kd.workers[JOB.BUILD] < Math.min(6, 1 + kd.pop / 3) ? 3 : 0;
+  // the streets are laid last, from what the village can spare
+  layStreets(w, kd);
 }
 
 function fall(w: World, kd: Kingdom): void {

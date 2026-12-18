@@ -1,4 +1,4 @@
-import { TILE, CHUNK, B } from '../../shared/constants';
+import { TILE, CHUNK, B, T } from '../../shared/constants';
 import type { TileArrays } from '../../shared/protocol';
 import { hash2, hexc, mix } from './color';
 import { PX } from './terrain';
@@ -67,7 +67,8 @@ function roadColor(kind: number, px: number, py: number, rim: boolean): number {
   return DIRT;
 }
 
-// Paints the roads of one chunk into out (the same buffer paintTerrain has just filled). A chunk of tiles without a road layer has no roads.
+// Paints the roads of one chunk into out (the same buffer paintTerrain has just filled). A chunk of tiles without a road layer has no roads,
+// and a tile that has since become water or lava shows none.
 export function paintRoads(out: Uint32Array, tiles: TileArrays, cx: number, cy: number): void {
   const road = tiles.road;
   if (!road) return;
@@ -78,6 +79,8 @@ export function paintRoads(out: Uint32Array, tiles: TileArrays, cx: number, cy: 
     for (let tx = x0; tx < Math.min(n, x0 + CHUNK); tx++) {
       const kind = road[ty * n + tx];
       if (kind === 0) continue;
+      const ground = tiles.type[ty * n + tx];
+      if (ground <= T.OCEAN || ground === T.LAVA) continue;
       const m = roadMask(tiles, tx, ty);
       for (let j = 0; j < TILE; j++) {
         for (let i = 0; i < TILE; i++) {
