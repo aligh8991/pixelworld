@@ -42,7 +42,7 @@ function canLeave(w: World): boolean {
 }
 
 describe('castle gates', () => {
-  it('puts the gate on a straight stretch of wall so people can leave the village', () => {
+  it('puts the gates on straight stretches of wall so people can leave the village', () => {
     for (let seed = 1; seed <= 8; seed++) {
       const w = village(seed);
       applyBrush(w, { kind: 'spawn', unit: KIND.HUMAN }, 48.5, 48.5, 3);
@@ -50,6 +50,7 @@ describe('castle gates', () => {
       const k = w.kingdoms[0];
       expect(k.gate).toBeGreaterThanOrEqual(0);
       expect(gateAxis(w, new Set(k.ring), k.gate)).toBeGreaterThan(0);
+      expect((k.gates as number[]).length).toBeGreaterThanOrEqual(2);
       expect(canLeave(w)).toBe(true);
     }
   }, 120000);
@@ -62,22 +63,27 @@ describe('castle gates', () => {
     const set = new Set(k.ring);
     const corner = k.ring.find((i) => gateAxis(w, set, i) === 0 && w.bld[i] === B.WALL);
     expect(corner !== undefined).toBe(true);
-    const old = k.gate;
+    // an older save has one gate and no list of gates: every gate of the wall is turned back into wall, and the one gate is put on the corner
+    const olds = (k.gates && k.gates.length > 0 ? k.gates : [k.gate]).slice();
     for (const p of k.plan) {
-      if (p.y * w.size + p.x === old) {
+      const at = p.y * w.size + p.x;
+      if (olds.indexOf(at) >= 0) {
         p.t = B.WALL;
         p.v = 0;
       }
-      if (p.y * w.size + p.x === (corner as number)) {
+      if (at === (corner as number)) {
         p.t = B.GATE;
         p.v = 1;
       }
     }
-    w.bld[old] = B.WALL;
-    w.bvar[old] = 0;
+    for (const g of olds) {
+      w.bld[g] = B.WALL;
+      w.bvar[g] = 0;
+    }
     w.bld[corner as number] = B.GATE;
     w.bvar[corner as number] = 1;
     k.gate = corner as number;
+    delete k.gates;
     expect(canLeave(w)).toBe(false);
     for (let t = 0; t < 30; t++) step(w);
     expect(gateAxis(w, new Set(k.ring), k.gate)).toBeGreaterThan(0);
