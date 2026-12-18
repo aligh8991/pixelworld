@@ -175,10 +175,9 @@ export function gateAxis(w: World, ring: Set<number>, idx: number): number {
   return 0;
 }
 
-// How many gates a wall has: every wall has two to four. A village has two, three from 70 people; a city has four, one on every avenue.
-// The outer wall of a settlement gets a gate on every avenue where the inner wall has one (see planOuterWall).
+// How many gates a wall has: every wall has two or three. A village has two, and three from 70 people.
+// The outer wall of a village gets a gate on every avenue where the inner wall has one (see planOuterWall).
 export function gatesFor(kd: Kingdom): number {
-  if (kd.city) return 4;
   return kd.pop >= 70 ? 3 : 2;
 }
 
@@ -330,7 +329,7 @@ function moveGate(w: World, kd: Kingdom, gate: number, best: number): void {
   setGate(w, kd, best);
 }
 
-// A gate on a corner seals the whole village. If a kingdom has one, move the gate to the nearest straight stretch of wall. This is done for every gate of a city.
+// A gate on a corner seals the whole village. If a kingdom has one, move the gate to the nearest straight stretch of wall. This is done for every gate.
 export function ensureGate(w: World, kd: Kingdom): void {
   if (kd.ring.length === 0) return;
   const gates = gatesOf(kd);
@@ -352,28 +351,6 @@ export function ensureGate(w: World, kd: Kingdom): void {
   }
   kd.gates = fixed;
   kd.gate = fixed[0];
-}
-
-// Opens more gates in a wall that already stands (or is planned), up to the number its settlement is due (a village that has become a city gets four).
-// The new gates are on the avenues that have none, the ones with the best ground outside first.
-export function openGates(w: World, kd: Kingdom): void {
-  if (kd.ring.length === 0 || !kd.radii) return;
-  const gates = gatesOf(kd).slice();
-  const want = gatesFor(kd);
-  if (gates.length >= want) return;
-  const set = new Set(kd.ring);
-  const used = gates.map((g) => avenueRay(kd, w.size, g));
-  const free = [0, RAYS / 4, RAYS / 2, (RAYS * 3) / 4].filter((r) => used.indexOf(r) < 0);
-  free.sort((a, b) => outsideScore(w, kd.radii as number[], kd.cx, kd.cy, b) - outsideScore(w, kd.radii as number[], kd.cx, kd.cy, a));
-  for (const r of free) {
-    if (gates.length >= want) break;
-    const tile = gateTileFor(w, set, kd.ring, kd.radii, kd.cx, kd.cy, r);
-    if (gates.indexOf(tile) >= 0 || gateAxis(w, set, tile) === 0) continue;
-    setGate(w, kd, tile);
-    gates.push(tile);
-  }
-  kd.gates = gates;
-  kd.gate = gates[0];
 }
 
 // A house now holds ten people, so the house counts that start the stone castle and the outer wall are lower than they were; the villages that trigger them are the same size as before.
