@@ -4,7 +4,8 @@ import type { Settings } from '../save/settings';
 import { getSave, deleteSave } from '../save/storage';
 import { WbWindow } from './wbWindow';
 import type { WbTab } from './wbWindow';
-import { MENU_CSS, MSection, MToggle, MenuSettings, RealmList, HistoryList } from './MenuPanels';
+import { MENU_CSS, MSection, MToggle, MenuSettings, HistoryList } from './MenuPanels';
+import { KingdomList, KingdomWindow, groupKingdoms } from './KingdomsWindow';
 import { registerMenuIcons } from './menuIcons';
 import { WarsPanel } from './WarsPanel';
 import { LAW_LIST } from './lawList';
@@ -12,7 +13,8 @@ import { LAW_LIST } from './lawList';
 registerMenuIcons();
 
 // The menu is a pop-up window in the frame of the game: its tabs are the game menu, the history, the saves, the laws and the settings.
-// The realms list and the wars page have their own buttons on the dock, so they are windows of their own with a single tab.
+// The kingdoms list and the wars page have their own buttons on the dock, so they are windows of their own with a single tab.
+// A kingdom that is tapped in the list opens a window of its own over the list, with its villages; a village tapped in that window shows its details there.
 const TABS: WbTab[] = [
   { id: 'main', icon: 'door', label: 'Menu' },
   { id: 'history', icon: 'book', label: 'History' },
@@ -20,7 +22,7 @@ const TABS: WbTab[] = [
   { id: 'laws', icon: 'scales', label: 'Laws' },
   { id: 'settings', icon: 'gear', label: 'Settings' },
 ];
-const MENU_LABEL: Record<string, string> = { main: 'Menu', kingdoms: 'Realms', wars: '', history: 'History', save: 'Save', laws: 'Laws', settings: 'Settings' };
+const MENU_LABEL: Record<string, string> = { main: 'Menu', kingdoms: 'Kingdoms', wars: '', history: 'History', save: 'Save', laws: 'Laws', settings: 'Settings' };
 
 export interface GameMenuProps {
   menu: string;
@@ -45,8 +47,21 @@ export interface GameMenuProps {
 export function GameMenu(p: GameMenuProps) {
   const menu = p.menu;
   const own = menu === 'kingdoms' || menu === 'wars';
-  const tabs: WbTab[] = own ? [menu === 'wars' ? { id: 'wars', icon: 'swords', label: 'Wars' } : { id: 'kingdoms', icon: 'crown', label: 'Realms' }] : TABS;
+  const tabs: WbTab[] = own ? [menu === 'wars' ? { id: 'wars', icon: 'swords', label: 'Wars' } : { id: 'kingdoms', icon: 'crown', label: 'Kingdoms' }] : TABS;
   const [deleteNote, setDeleteNote] = useState('');
+  // the kingdom whose window is open, and the village shown in it
+  const [openKingdom, setOpenKingdom] = useState<number | null>(null);
+  const [openVillage, setOpenVillage] = useState<number | null>(null);
+  const groups = groupKingdoms(p.stats ? p.stats.list : []);
+  const selected = openKingdom === null ? null : groups.filter((g) => g.id === openKingdom)[0] || null;
+  const closeKingdom = () => {
+    setOpenKingdom(null);
+    setOpenVillage(null);
+  };
+  const close = () => {
+    closeKingdom();
+    p.onClose();
+  };
   // a slot is deleted only after the player agrees, and an empty slot is reported as empty
   const deleteSlot = (slot: string) => {
     getSave(slot).then(
@@ -67,8 +82,8 @@ export function GameMenu(p: GameMenuProps) {
   return (
     <>
       <style>{MENU_CSS}</style>
-      <div style={{ position: 'absolute', inset: 0, zIndex: 4, background: 'rgba(0,0,0,.45)' }} onClick={p.onClose} />
-      <WbWindow title={MENU_LABEL[menu]} titleIcons={menu === 'wars' ? ['swords'] : []} tabs={tabs} tab={menu} onTab={p.onTab} onClose={p.onClose}>
+      <div style={{ position: 'absolute', inset: 0, zIndex: 4, background: 'rgba(0,0,0,.45)' }} onClick={close} />
+      <WbWindow title={MENU_LABEL[menu]} titleIcons={menu === 'wars' ? ['swords'] : []} tabs={tabs} tab={menu} onTab={(t) => { closeKingdom(); p.onTab(t); }} onClose={close}>
         {menu === 'main' && (
           <div className="wb-group">
             <button className="wb-btn wide primary" onClick={p.onClose}>Resume</button>
@@ -86,7 +101,7 @@ export function GameMenu(p: GameMenuProps) {
             {p.note && <p className="wb-hint">{p.note}</p>}
           </div>
         )}
-        {menu === 'kingdoms' && <RealmList list={p.stats ? p.stats.list : []} onJump={p.onJump} />}
+        {menu === 'kingdoms' && <KingdomList groups={groups} onOpen={(id) => { setOpenKingdom(id); setOpenVillage(null); }} />}
         {menu === 'wars' && <WarsPanel stats={p.stats} onJump={p.onJump} onOp={p.onWarOp} />}
         {menu === 'history' && <HistoryList events={p.log} onJump={p.onJump} />}
         {menu === 'save' && (
@@ -110,6 +125,7 @@ export function GameMenu(p: GameMenuProps) {
         )}
         {menu === 'settings' && <MenuSettings settings={p.settings} onChange={p.onSettings} />}
       </WbWindow>
+      {menu === 'kingdoms' && selected && <KingdomWindow group={selected} village={openVillage} onVillage={setOpenVillage} onClose={closeKingdom} onJump={p.onJump} />}
     </>
   );
 }

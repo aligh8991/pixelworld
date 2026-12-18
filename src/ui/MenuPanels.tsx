@@ -1,12 +1,9 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { KINGDOM_COLORS } from '../shared/constants';
-import type { GameEvent, KingdomInfo } from '../shared/protocol';
+import type { GameEvent } from '../shared/protocol';
 import type { Settings, TimeMode } from '../save/settings';
 import { setWindTuning } from '../render/windTuning';
-import { PixelIcon } from './pixelIcons';
-import { Chip } from './wbWindow';
 
-// The inside of the menu windows (realms, history, settings and the pieces they are made of), in the colours of the theme.
+// The inside of the menu windows (history, settings and the pieces they are made of; the kingdoms are in KingdomsWindow.tsx), in the colours of the theme.
 // They sit in the frame of wbWindow.tsx, so they use the same spaces: 8 pixels inside a group, 16 between groups, and controls 48 pixels high.
 export const MENU_CSS = `
 .wb-sec{display:flex;flex-direction:column;gap:8px}
@@ -110,34 +107,6 @@ export function MenuSettings({ settings, onChange }: { settings: Settings; onCha
         <MToggle label="Sound" on={settings.sound} onClick={() => set('sound', !settings.sound)} hint="Sound effects arrive in a later milestone." />
       </MSection>
     </>
-  );
-}
-
-export function RealmList({ list, onJump }: { list: KingdomInfo[]; onJump: (x: number, y: number) => void }) {
-  const rows = list.slice().sort((a, b) => Number(b.alive) - Number(a.alive) || b.pop - a.pop);
-  if (rows.length === 0) return <p className="wb-hint">No kingdoms yet. Spawn a few people of one race close together and they will found one.</p>;
-  return (
-    <div className="wb-group">
-      {rows.map((k) => {
-        const col = KINGDOM_COLORS[k.color % KINGDOM_COLORS.length];
-        return (
-          <button key={k.id} className={'wb-rowbtn' + (k.alive ? '' : ' dead')} aria-label={k.name} onClick={() => onJump(k.x, k.y)}>
-            <div className="wb-rowtop">
-              <PixelIcon name="banner" size={18} color={col} />
-              <span className="name">{k.name}</span>
-              {!k.alive && <PixelIcon name="skull" size={18} />}
-            </div>
-            <div className="wb-rownums">
-              <Chip icon="person" value={k.pop} color={col} title="People" />
-              <Chip icon="shield" value={k.army || 0} color={col} title="Soldiers" />
-              <Chip icon="coin" value={k.wealth} title="Wealth" />
-              <Chip icon="heart" value={k.popularity} title="Popularity" />
-              <Chip icon="keep" value={k.stageDone + '/' + k.stage} title="Castle" />
-            </div>
-          </button>
-        );
-      })}
-    </div>
   );
 }
 

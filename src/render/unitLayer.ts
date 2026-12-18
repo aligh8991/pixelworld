@@ -3,6 +3,7 @@ import { TILE, MAX_UNITS, BUB } from '../shared/constants';
 import type { UnitFrame } from '../shared/protocol';
 import { unitKey, ROLE } from '../shared/look';
 import { getBubbleCanvas } from './sprites';
+import { getRankCanvas } from './rankMarks';
 import { UnitAtlas } from './unitAtlas';
 import { unitImage, UNIT_CELL_W, UNIT_CELL_H, NEUTRAL_COLOR } from './art/units';
 import { shipImg, kingdomHex, SHIP_W, SHIP_H, SHIP_AX, SHIP_AY } from './art/ships';
@@ -26,6 +27,9 @@ const FALL_MS = 450;
 const MAX_GHOSTS = 40;
 // the picture of an animal with its head moved (see animal in art/units.ts)
 const HEAD_FRAME = 4;
+// the bits of the flags of a unit that mark a ruler and a mayor (see UnitFrame)
+const FLAG_RULER = 16;
+const FLAG_MAYOR = 32;
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -57,6 +61,7 @@ interface Ghost {
 // Animals walk with the same cycle. Standing still, a sheep lowers its head to graze now and then, and a wolf or a bear lifts its head, for a moment (not on the low quality setting).
 // Ships rock a little on the water, each at its own pace, besides the flapping of the sail they already had (not on the low quality setting).
 // What a person carries and wears (the gear byte of the frame) is part of the picture, so every kind of outfit is drawn once and kept in the atlas.
+// A ruler has a gold crown over the head and a mayor a green badge (see rankMarks.ts), drawn with the unit, so they show as far out as the people do.
 export class UnitLayer {
   // what the water effects need to know about every ship in view this frame (see SHIP_FX_STRIDE in waterFx.ts)
   shipFx: number[] = [];
@@ -70,8 +75,10 @@ export class UnitLayer {
   private shipTex = new Map<number, Texture>();
   private shipResets = 0;
   private bubbleTex: Record<number, Texture> = {};
+  private markTex: Record<number, Texture> = {};
   private unitSprites: Sprite[] = [];
   private bubbleSprites: Sprite[] = [];
+  private markSprites: Sprite[] = [];
   private walkAcc = new Float32Array(MAX_UNITS);
   private lastRX = new Float32Array(MAX_UNITS);
   private lastRY = new Float32Array(MAX_UNITS);
@@ -106,6 +113,11 @@ export class UnitLayer {
       const t = Texture.from(getBubbleCanvas(code));
       t.source.scaleMode = 'nearest';
       this.bubbleTex[code] = t;
+    }
+    for (let kind = 1; kind <= 2; kind++) {
+      const t = Texture.from(getRankCanvas(kind));
+      t.source.scaleMode = 'nearest';
+      this.markTex[kind] = t;
     }
   }
 
@@ -236,6 +248,7 @@ export class UnitLayer {
     const t = Math.max(0, Math.min(1, (now - this.frameTime) / this.frameGap));
     let shown = 0;
     let bshown = 0;
+    let mshown = 0;
     this.shipFxN = 0;
     // units fade in with the middle stage, work bubbles with the near stage
     const unitAlpha = clamp01((zoom - 0.46) / 0.12);
@@ -351,6 +364,22 @@ export class UnitLayer {
         this.lastDrawY[id] = y;
         this.lastDrawAt[id] = now;
         shown++;
+        // the crown of a ruler and the badge of a mayor, over the head
+        const rank = flags & FLAG_RULER ? 1 : flags & FLAG_MAYOR ? 2 : 0;
+        if (rank > 0 && kind < 4) {
+          let m = this.markSprites[mshown];
+          if (!m) {
+            m = new Sprite();
+            m.anchor.set(0.5, 1);
+            this.unitLayer.addChild(m);
+            this.markSprites[mshown] = m;
+          }
+          m.texture = this.markTex[rank];
+          m.alpha = s.alpha;
+          m.visible = true;
+          m.position.set(x + lunge + shake, y - (f.stage[k] === 0 ? 9 : 13) + lift);
+          mshown++;
+        }
         if (showBubbles && bub > 0) {
           let b = this.bubbleSprites[bshown];
           if (!b) {
@@ -368,6 +397,7 @@ export class UnitLayer {
     }
     for (let i = shown; i < this.unitSprites.length; i++) this.unitSprites[i].visible = false;
     for (let i = bshown; i < this.bubbleSprites.length; i++) this.bubbleSprites[i].visible = false;
+    for (let i = mshown; i < this.markSprites.length; i++) this.markSprites[i].visible = false;
     this.updateGhosts(now);
     if (this.atlas.added) {
       this.atlas.added = false;

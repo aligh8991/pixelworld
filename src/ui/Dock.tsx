@@ -9,7 +9,7 @@ import { PixelIcon } from './pixelIcons';
 import { themeVars } from './theme';
 
 // The bottom dock, in the manner of WorldBox and without words, in the colours of the theme. A row of icon tabs along the bottom (the picked one is lifted and lit),
-// a row of icon tools above it that scrolls sideways, and at the right end of the tabs the two pages: the realms and the wars.
+// a row of icon tools above it that scrolls sideways, and at the right end of the tabs the two pages: the kingdoms and the wars.
 // Tapping the open tab again folds the tool row away (and tapping any tab opens it again); tapping the picked tool again deselects it, and then a tap on the map just inspects.
 // A tool's name is in its aria-label and its title, so a screen reader and a long press still tell it.
 // Sizes are on the 8-pixel grid: 48-pixel buttons with 8 pixels around them, so the tool row is 68 pixels high and the tab row 72 (plus the safe area of the phone).
@@ -111,7 +111,7 @@ export function Dock(p: DockProps) {
           </button>
         ))}
         <span className="dk-sep" />
-        <button className="dk-tab" aria-label="Realms" title="Realms" onClick={p.onRealms}>
+        <button className="dk-tab" aria-label="Kingdoms" title="Kingdoms" onClick={p.onRealms}>
           <PixelIcon name="crown" size={27} />
         </button>
         <button className="dk-tab" aria-label="Wars" title="Wars" onClick={p.onWars}>
