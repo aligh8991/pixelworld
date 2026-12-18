@@ -1,28 +1,21 @@
 import { Container, Sprite, Texture, Rectangle } from 'pixi.js';
-import { TILE, R, B, KINGDOM_COLORS, MAX_UNITS } from '../shared/constants';
+import { TILE, R, B, KINGDOM_COLORS } from '../shared/constants';
 import type { TileArrays } from '../shared/protocol';
 import { treeSpriteFor, flagSpotAt, FLAG_SPOT } from './art/chunk';
 import { imgToCanvas } from './art/dom';
 import { hash2 } from './art/color';
 import { swayOf, swayedImg, SWAY_PAD } from './art/sway';
 import { plantSprite } from './art/plants';
-import { UNIT_CELL_W } from './art/units';
 import { flagImg, FLAG_KINDS, FLAG_PAD, FLAG_LEVELS, FLAG_PHASES } from './art/flags';
 import { windAt } from './wind';
 import { windTuning } from './windTuning';
 import { SwayAtlas } from './swayAtlas';
 import { SWAY_ATLAS, EXTRA_SWAY, FLAG_FRAME_MS, plantsFor } from './rendererConfig';
-import { FEET } from './unitLayer';
 import type { QualityProfile } from './quality';
 import type { Img, Sprite as ArtSprite } from './art/img';
 
-// a tree whose box touches the box of a tree in front of it that is drawn over the people is drawn over them too, so it never lies on top of that tree
-const FRONT_REACH = 70;
-
 // The things on the map that move with the wind: trees (each its own sprite), flowers and tufts of grass, and the cloth of the kingdom flags.
 // It owns the atlas that holds every frame of them, and also hands out textures for the water effects, which share the atlas.
-// The trees are drawn under the people. A person who stands behind a tree (higher up on the screen than its foot) must be hidden by it,
-// so such a tree is drawn a second time in a layer above the people (frontLayer); it covers the person and nothing else changes.
 export class PlantLayers {
   private atlas = new SwayAtlas(SWAY_ATLAS);
   private atlasTex: Texture;
@@ -31,16 +24,6 @@ export class PlantLayers {
   private treeSprites: Sprite[] = [];
   private plantSprites: Sprite[] = [];
   private flagSprites: Sprite[] = [];
-  private frontLayer = new Container();
-  private frontReady = false;
-  private frontSprites: Sprite[] = [];
-  // the boxes (left, right, top, foot) of the trees drawn in front this frame
-  private frontRects: number[] = [];
-  // where people stand, tile by tile: the first person of a tile, the frame that tile was filled in, and the next person of the same tile
-  private feetHead = new Int32Array(0);
-  private feetStamp = new Uint32Array(0);
-  private feetNext = new Int32Array(MAX_UNITS);
-  private stamp = 0;
 
   constructor(private treeLayer: Container, private flowerLayer: Container, private flagLayer: Container) {
     this.atlasTex = Texture.from(this.atlas.canvas);
@@ -88,89 +71,11 @@ export class PlantLayers {
     s.visible = true;
   }
 
-  // the layer above the people is put right behind the layer of the people: they are neighbours in the map, the trees first
-  private attachFront(): void {
-    const parent = this.treeLayer.parent;
-    if (this.frontReady || !parent) return;
-    parent.addChildAt(this.frontLayer, parent.getChildIndex(this.treeLayer) + 2);
-    this.frontReady = true;
-  }
-
-  // files every person in view under the tile they stand on
-  private indexFeet(n: number): void {
-    if (this.feetHead.length !== n * n) {
-      this.feetHead = new Int32Array(n * n);
-      this.feetStamp = new Uint32Array(n * n);
-      this.stamp = 0;
-    }
-    this.stamp++;
-    for (let i = 0; i < FEET.n; i++) {
-      const tx = Math.min(n - 1, Math.max(0, Math.floor(FEET.x[i] / TILE)));
-      const ty = Math.min(n - 1, Math.max(0, Math.floor(FEET.y[i] / TILE)));
-      const c = ty * n + tx;
-      if (this.feetStamp[c] !== this.stamp) {
-        this.feetStamp[c] = this.stamp;
-        this.feetHead[c] = -1;
-      }
-      this.feetNext[i] = this.feetHead[c];
-      this.feetHead[c] = i;
-    }
-  }
-
-  // is somebody standing behind the tree (their feet higher on the screen than its foot) with their picture touching the tree's box?
-  private personBehind(n: number, x0: number, x1: number, y0: number, y1: number): boolean {
-    const half = UNIT_CELL_W / 2;
-    const cx0 = Math.max(0, Math.floor((x0 - half) / TILE));
-    const cx1 = Math.min(n - 1, Math.floor((x1 + half) / TILE));
-    const cy0 = Math.max(0, Math.floor((y0 - 2) / TILE));
-    const cy1 = Math.min(n - 1, Math.floor(y1 / TILE));
-    for (let cy = cy0; cy <= cy1; cy++) {
-      for (let cx = cx0; cx <= cx1; cx++) {
-        const c = cy * n + cx;
-        if (this.feetStamp[c] !== this.stamp) continue;
-        for (let i = this.feetHead[c]; i !== -1; i = this.feetNext[i]) {
-          const fy = FEET.y[i];
-          const fx = FEET.x[i];
-          if (fy < y1 && fy + 2 > y0 && fx + half > x0 && fx - half < x1) return true;
-        }
-      }
-    }
-    return false;
-  }
-
-  // does this tree have to be drawn over the people: somebody stands behind it, or it stands in front of a tree that is
-  private needsFront(n: number, art: ArtSprite, px: number, py: number): boolean {
-    if (FEET.n === 0) return false;
-    const x0 = px - art.ax;
-    const x1 = x0 + art.img.w;
-    const y0 = py - art.ay;
-    let front = this.personBehind(n, x0, x1, y0, py);
-    if (!front) {
-      const r = this.frontRects;
-      for (let k = r.length - 4; k >= 0; k -= 4) {
-        if (r[k + 3] < py - FRONT_REACH) break;
-        if (py >= r[k + 3] && x0 < r[k + 1] && x1 > r[k] && y0 < r[k + 3] && py > r[k + 2]) {
-          front = true;
-          break;
-        }
-      }
-    }
-    if (front) this.frontRects.push(x0, x1, y0, py);
-    return front;
-  }
-
   // every tree is its own sprite, so it can sway a little in the wind
   updateTrees(t: TileArrays, q: QualityProfile, vx0: number, vy0: number, vx1: number, vy1: number, wind: number): void {
     const n = t.size;
     let shown = 0;
-    let fshown = 0;
-    this.attachFront();
-    this.frontLayer.visible = this.treeLayer.visible;
-    this.frontLayer.alpha = this.treeLayer.alpha;
-    this.frontLayer.tint = this.treeLayer.tint;
     if (this.treeLayer.visible) {
-      this.indexFeet(n);
-      this.frontRects.length = 0;
       const x0 = Math.max(0, Math.floor(vx0 / TILE) - 2);
       const x1 = Math.min(n - 1, Math.floor(vx1 / TILE) + 2);
       const y0 = Math.max(0, Math.floor(vy0 / TILE) - 2);
@@ -188,28 +93,12 @@ export class PlantLayers {
             this.treeLayer.addChild(s);
             this.treeSprites[shown] = s;
           }
-          const px = x * TILE + 8 + ((h % 9) - 4);
-          const py = y * TILE + 14 + (((h >> 4) % 7) - 3);
-          this.placePlant(s, art, px, py, wind);
+          this.placePlant(s, art, x * TILE + 8 + ((h % 9) - 4), y * TILE + 14 + (((h >> 4) % 7) - 3), wind);
           shown++;
-          if (this.needsFront(n, art, px, py)) {
-            let f = this.frontSprites[fshown];
-            if (!f) {
-              f = new Sprite();
-              this.frontLayer.addChild(f);
-              this.frontSprites[fshown] = f;
-            }
-            f.texture = s.texture;
-            f.anchor.set(s.anchor.x, s.anchor.y);
-            f.position.set(px, py);
-            f.visible = true;
-            fshown++;
-          }
         }
       }
     }
     for (let i = shown; i < this.treeSprites.length; i++) this.treeSprites[i].visible = false;
-    for (let i = fshown; i < this.frontSprites.length; i++) this.frontSprites[i].visible = false;
   }
 
   // flowers and tufts of grass on free ground, swaying with the same wind as the trees; lower quality draws fewer of them

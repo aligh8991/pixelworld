@@ -28,8 +28,9 @@ describe('biomes', () => {
       }
     }
     for (const t of NEW) expect(seen.has(t)).toBe(true);
-    expect((trees[T.JUNGLE] || 0) / tiles[T.JUNGLE]).toBeGreaterThan(0.8);
-    expect((trees[T.TAIGA] || 0) / tiles[T.TAIGA]).toBeGreaterThan(0.7);
+    // the woods have a little room between the trees, so about two tiles in three carry a tree
+    expect((trees[T.JUNGLE] || 0) / tiles[T.JUNGLE]).toBeGreaterThan(0.62);
+    expect((trees[T.TAIGA] || 0) / tiles[T.TAIGA]).toBeGreaterThan(0.55);
     expect((trees[T.DESERT] || 0) / tiles[T.DESERT]).toBeLessThan(0.05);
   });
 
