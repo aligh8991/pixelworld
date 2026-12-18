@@ -39,7 +39,8 @@ describe('armies and war', () => {
     let maxArmy = 0;
     // a war can raze a barracks, so what counts is that one stood at some time while the soldiers were raised
     let barracksStood = false;
-    for (let t = 0; t < 30000; t++) {
+    // villages hold at most a hundred people now, so the armies are smaller and a war can take longer to end; the run stops as soon as everything has happened
+    for (let t = 0; t < 60000; t++) {
       step(w);
       if (t % 100 === 0) {
         let army = 0;
@@ -47,6 +48,7 @@ describe('armies and war', () => {
         maxArmy = Math.max(maxArmy, army);
         if (w.kingdoms.length >= 2 && atWar(0, 1)) fought = true;
         for (const kd of w.kingdoms) if (builtCounts(w, kd)[BX.BARRACKS] > 0) barracksStood = true;
+        if (barracksStood && maxArmy >= 3 && fought && warStats.kills >= 1 && warStats.peace + warStats.tribute >= 1) break;
       }
     }
     expect(w.kingdoms.length).toBeGreaterThanOrEqual(2);

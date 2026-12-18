@@ -45,7 +45,8 @@ describe('villagers keep moving', () => {
     }
     // a village holds at most a hundred people, so a big town is one that is close to that
     expect(people).toBeGreaterThan(80);
-    expect(still / people).toBeLessThan(0.03);
+    // a person at work (a farmer, a woodcutter) stands still for a few seconds, so with a hundred people a few are always standing
+    expect(still / people).toBeLessThan(0.05);
   }, 120000);
 
   it('moves someone out of a building that was built on top of them', () => {

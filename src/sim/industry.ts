@@ -49,6 +49,10 @@ const COST: Record<number, number[]> = {
 const FOOD_ROOM = 150;
 const GRANARY_ROOM = 250;
 
+// A village has one field for every ten people (see kingdom.ts), so each farmer has to feed more mouths than before.
+// On top of what a harvest gives (3 food for a field, 5 for fertile ground, in units.ts) every farmer at work brings in this much food a second.
+export const FARM_FOOD_PER_SECOND = 0.55;
+
 // Ore in the treasury. A market sells gold above a reserve of 5 pieces, one piece a second at most, and each piece buys food, wood and stone.
 // Gold and gems in the treasury make people prouder of their kingdom, up to 6 points of popularity. A smithy without iron makes tools from copper, a bit less well.
 export const GOLD_RESERVE = 5;
@@ -236,6 +240,7 @@ export function updateIndustry(w: World): void {
     kd.wood += 0.2 * kd.workers[JOB.WOOD] * copies(built[BX.SAWMILL]) * eff[BX.SAWMILL] * tools;
     kd.stone += 0.15 * kd.workers[JOB.STONE] * copies(built[BX.QUARRY]) * eff[BX.QUARRY] * tools;
     kd.iron += 0.1 * copies(built[BX.MINE]) * eff[BX.MINE];
+    kd.food += FARM_FOOD_PER_SECOND * kd.workers[JOB.FARM];
     kd.food += 0.15 * kd.workers[JOB.FARM] * copies(built[BX.WINDMILL]) * eff[BX.WINDMILL];
     if (built[BX.MARKET] > 0 && kd.pop >= 40) {
       kd.wood += 0.4 * eff[BX.MARKET];
