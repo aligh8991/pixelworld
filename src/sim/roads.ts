@@ -8,10 +8,10 @@ import type { World, Kingdom } from './world';
 export const ROAD = { NONE: 0, DIRT: 1, STONE: 2 };
 
 // What the streets cost a village, a little for every tile, and the stock it keeps back for building houses and walls before it spends on roads
-export const ROAD_WOOD = 0.5;
-export const ROAD_STONE = 1;
+const ROAD_WOOD = 0.5;
+const ROAD_STONE = 1;
 export const STREET_WOOD_RESERVE = 30;
-export const STREET_STONE_RESERVE = 25;
+const STREET_STONE_RESERVE = 25;
 
 function roadGround(w: World, idx: number): boolean {
   const t = w.type[idx];
