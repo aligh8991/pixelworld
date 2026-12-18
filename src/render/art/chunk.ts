@@ -5,6 +5,7 @@ import { blit } from './img';
 import type { Img, Sprite } from './img';
 import { hash2, hexc, mix, dark, rgb } from './color';
 import { paintTerrain, PX, terrainBaseColor } from './terrain';
+import { paintRoads } from './roads';
 import { treeSprite, pineSprite, boulderSprite, wheatSprite, hopsSprite, stockpileSprite, wallSprite, gateSprite, keepSprite, rubbleSprite } from './objects';
 import { oreSprite } from './ores';
 import { birchSprite, cactusSprite, palmSprite, acaciaSprite, baobabSprite, jungleTreeSprite, spruceSprite, tundraTreeSprite, frostShrubSprite, dryShrubSprite, deadTreeSprite, autumnTreeSprite } from './trees';
@@ -201,8 +202,10 @@ export const OV = 4;
 // x, y and radius in world pixels, and the kind. A building lists its light only in the chunk that holds its anchor tile;
 // lava has one glow over every second tile in both directions.
 // Hills and mountains have no sprites: they are part of the ground, with their own colours and cliff faces (see paintTerrain).
+// Roads are painted into the ground, under the buildings (see roads.ts).
 export function paintChunk(out: Uint32Array, tiles: TileArrays, cx: number, cy: number, kmeta: Int8Array, lights: number[] | null = null): void {
   paintTerrain(tiles, cx, cy, kmeta, out);
+  paintRoads(out, tiles, cx, cy);
   const n = tiles.size;
   const { res, bld, bvar, owner } = tiles;
   const x0 = cx * CHUNK;
