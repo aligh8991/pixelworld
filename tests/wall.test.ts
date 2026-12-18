@@ -78,12 +78,11 @@ describe('wall design', () => {
 });
 
 describe('gates', () => {
-  it('are two to four for every wall: two for a village, three from 70 people, three for a city and four for a big city', () => {
+  it('are two to four for every wall: two for a village, three from 70 people, and four for a city', () => {
     expect(gatesFor(settlement(false, 6))).toBe(2);
     expect(gatesFor(settlement(false, 50))).toBe(2);
     expect(gatesFor(settlement(false, 100))).toBe(3);
-    expect(gatesFor(settlement(true, 120))).toBe(3);
-    expect(gatesFor(settlement(true, 150))).toBe(4);
+    expect(gatesFor(settlement(true, 90))).toBe(4);
     expect(gatesFor(settlement(true, 400))).toBe(4);
   });
 

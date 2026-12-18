@@ -2,6 +2,7 @@ import { T, R, B, KIND_NAMES, BUILDING_NAMES, JOB_NAMES, KIND, ST, isForestLike 
 import { FX } from '../shared/fx';
 import { updateUnit, spawnUnit, killUnit } from './units';
 import { foundingScan, updateKingdoms } from './kingdom';
+import { updateExpansion } from './expand';
 import { updatePorts, updateBoat } from './ports';
 import { updateIndustry } from './industry';
 import { updateWar, isSoldier, armySize } from './war';
@@ -55,6 +56,8 @@ export function step(w: World): void {
     updateIndustry(w);
     updateWar(w);
     updatePolitics(w);
+    // full villages found daughter villages of the same kingdom, and join into cities
+    updateExpansion(w);
   }
   if (w.tick % 20 === 5) foundingScan(w);
   updateWeather(w);
