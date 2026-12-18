@@ -175,10 +175,10 @@ export function gateAxis(w: World, ring: Set<number>, idx: number): number {
   return 0;
 }
 
-// How many gates a wall has: every wall has two to four. A village has two, three from 70 people, a city three, and a big city (150 people or more) four.
+// How many gates a wall has: every wall has two to four. A village has two, three from 70 people; a city has four, one on every avenue.
 // The outer wall of a settlement gets a gate on every avenue where the inner wall has one (see planOuterWall).
 export function gatesFor(kd: Kingdom): number {
-  if (kd.city) return kd.pop >= 150 ? 4 : 3;
+  if (kd.city) return 4;
   return kd.pop >= 70 ? 3 : 2;
 }
 
@@ -222,6 +222,16 @@ function gateTileFor(w: World, set: Set<number>, tiles: number[], radii: number[
   return gd < 1e9 ? gi : fallback;
 }
 
+// how good the ground outside the wall is on an avenue: the number of tiles a wall can stand on in a five by five patch four tiles beyond it
+function outsideScore(w: World, radii: number[], cx: number, cy: number, ray: number): number {
+  const a = (ray / RAYS) * Math.PI * 2;
+  const px = Math.round(cx + Math.cos(a) * (radii[ray] + 4));
+  const py = Math.round(cy + Math.sin(a) * (radii[ray] + 4));
+  let score = 0;
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (wallable(w, px + dx, py + dy)) score++;
+  return score;
+}
+
 // The gates stand where the avenues (east, south, west, north of the village center) meet the wall, on the sides with the best ground outside, so the main road runs out through them.
 // The first one is the main gate, and a gate on the opposite side of a gate already chosen is preferred, as the gates of a town were. If only is given, the gates are chosen
 // among those avenues (rays) only. If a spot is not a straight stretch of wall, the nearest straight stretch is used.
@@ -229,14 +239,7 @@ export function pickGates(w: World, radii: number[], cx: number, cy: number, til
   if (tiles.length === 0) return [];
   const rays = only && only.length > 0 ? only : [0, RAYS / 4, RAYS / 2, (RAYS * 3) / 4];
   const cand: number[][] = [];
-  for (const i of rays) {
-    const a = (i / RAYS) * Math.PI * 2;
-    const px = Math.round(cx + Math.cos(a) * (radii[i] + 4));
-    const py = Math.round(cy + Math.sin(a) * (radii[i] + 4));
-    let score = rng.next() * 2;
-    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (wallable(w, px + dx, py + dy)) score++;
-    cand.push([score, i]);
-  }
+  for (const i of rays) cand.push([rng.next() * 2 + outsideScore(w, radii, cx, cy, i), i]);
   const set = new Set(tiles);
   const want = Math.min(4, Math.max(1, count), cand.length);
   const chosen: number[] = [];
@@ -286,24 +289,10 @@ function nearestStraight(w: World, kd: Kingdom, set: Set<number>, gate: number, 
   return best;
 }
 
-// moves one gate to a new wall tile: the old gate becomes wall again, the new one becomes a gate (built if the wall is already up)
-function moveGate(w: World, kd: Kingdom, gate: number, best: number): void {
+// makes a wall tile a gate: its plan item becomes a gate item, and if the wall is already up the gate is built in it at once
+function setGate(w: World, kd: Kingdom, best: number): void {
   const n = w.size;
-  const gx = gate % n;
-  const gy = (gate - gx) / n;
   const stone = kd.stage >= 2;
-  const wallType = stone ? B.WALL : B.PALISADE;
-  for (const p of kd.plan) {
-    if (p.x === gx && p.y === gy && p.t === B.GATE) {
-      p.t = wallType;
-      p.v = 0;
-    }
-  }
-  if (w.bld[gate] === B.GATE) {
-    w.bld[gate] = w.bvar[gate] === 1 ? B.WALL : B.PALISADE;
-    w.bvar[gate] = 0;
-  }
-  touch(w, gate);
   const bx = best % n;
   const by = (best - bx) / n;
   const built = w.bld[best];
@@ -319,6 +308,26 @@ function moveGate(w: World, kd: Kingdom, gate: number, best: number): void {
     w.bvar[best] = built === B.WALL ? 1 : 0;
   }
   touch(w, best);
+}
+
+// moves one gate to a new wall tile: the old gate becomes wall again, the new one becomes a gate (built if the wall is already up)
+function moveGate(w: World, kd: Kingdom, gate: number, best: number): void {
+  const n = w.size;
+  const gx = gate % n;
+  const gy = (gate - gx) / n;
+  const wallType = kd.stage >= 2 ? B.WALL : B.PALISADE;
+  for (const p of kd.plan) {
+    if (p.x === gx && p.y === gy && p.t === B.GATE) {
+      p.t = wallType;
+      p.v = 0;
+    }
+  }
+  if (w.bld[gate] === B.GATE) {
+    w.bld[gate] = w.bvar[gate] === 1 ? B.WALL : B.PALISADE;
+    w.bvar[gate] = 0;
+  }
+  touch(w, gate);
+  setGate(w, kd, best);
 }
 
 // A gate on a corner seals the whole village. If a kingdom has one, move the gate to the nearest straight stretch of wall. This is done for every gate of a city.
@@ -343,6 +352,28 @@ export function ensureGate(w: World, kd: Kingdom): void {
   }
   kd.gates = fixed;
   kd.gate = fixed[0];
+}
+
+// Opens more gates in a wall that already stands (or is planned), up to the number its settlement is due (a village that has become a city gets four).
+// The new gates are on the avenues that have none, the ones with the best ground outside first.
+export function openGates(w: World, kd: Kingdom): void {
+  if (kd.ring.length === 0 || !kd.radii) return;
+  const gates = gatesOf(kd).slice();
+  const want = gatesFor(kd);
+  if (gates.length >= want) return;
+  const set = new Set(kd.ring);
+  const used = gates.map((g) => avenueRay(kd, w.size, g));
+  const free = [0, RAYS / 4, RAYS / 2, (RAYS * 3) / 4].filter((r) => used.indexOf(r) < 0);
+  free.sort((a, b) => outsideScore(w, kd.radii as number[], kd.cx, kd.cy, b) - outsideScore(w, kd.radii as number[], kd.cx, kd.cy, a));
+  for (const r of free) {
+    if (gates.length >= want) break;
+    const tile = gateTileFor(w, set, kd.ring, kd.radii, kd.cx, kd.cy, r);
+    if (gates.indexOf(tile) >= 0 || gateAxis(w, set, tile) === 0) continue;
+    setGate(w, kd, tile);
+    gates.push(tile);
+  }
+  kd.gates = gates;
+  kd.gate = gates[0];
 }
 
 // A house now holds ten people, so the house counts that start the stone castle and the outer wall are lower than they were; the villages that trigger them are the same size as before.

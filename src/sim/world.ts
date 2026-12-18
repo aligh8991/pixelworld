@@ -18,6 +18,7 @@ export interface PlanItem {
   gen: boolean;
 }
 
+// A Kingdom in the code is one settlement: a village or a city with its own wall, streets and people. A kingdom of several settlements is a realm (see realm.ts).
 export interface Kingdom {
   id: number;
   name: string;
@@ -41,11 +42,16 @@ export interface Kingdom {
   plan: PlanItem[];
   radii: number[] | null;
   ring: number[];
-  // the main gate of the wall; a city has more gates, all of them listed in gates (the main one first). A village, and a save from before gates were listed, has no gates list.
+  // the main gate of the wall; every wall has two to four gates, all of them listed in gates (the main one first). A save from before gates were listed has no gates list.
   gate: number;
   gates?: number[];
-  // true for a city (see castle.ts: a city has more gates than a village)
+  // true for a city: two full villages of one kingdom that joined (see expand.ts); a city has four gates, and both settlements are called by cityName
   city?: boolean;
+  cityName?: string;
+  // the number of the settlement that the kingdom of this settlement began with; none means the settlement is a realm of its own (see realm.ts)
+  realm?: number;
+  // the tick before which a full village does not send out settlers again
+  expandAt?: number;
   workers: number[];
   score: number[];
   pop: number;
