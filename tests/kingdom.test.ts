@@ -3,7 +3,7 @@ import { T, R, B, KIND } from '../src/shared/constants';
 import { emptyWorld } from '../src/sim/world';
 import type { World } from '../src/sim/world';
 import { step, applyBrush } from '../src/sim/step';
-import { insideRing } from '../src/sim/castle';
+import { houseLots, MAX_HOUSES, VILLAGE_POP_CAP } from '../src/sim/kingdom';
 
 function hash(x: number, y: number): number {
   let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263);
@@ -42,6 +42,8 @@ interface Run {
   w: World;
   popAt10: number;
   maxOver: number;
+  maxPop: number;
+  maxLots: number;
 }
 
 // one long run shared by the tests below, because simulating half an hour is slow
@@ -51,14 +53,18 @@ function grownVillage(): Run {
   const w = village();
   founders(w);
   let maxOver = -99;
+  let maxPop = 0;
+  let maxLots = 0;
   let popAt10 = 0;
   for (let t = 1; t <= 14000; t++) {
     step(w);
     const k = w.kingdoms[0];
     if (k && k.pop - k.housing > maxOver) maxOver = k.pop - k.housing;
+    if (k && k.pop > maxPop) maxPop = k.pop;
+    if (k && houseLots(k) > maxLots) maxLots = houseLots(k);
     if (t === 6000) popAt10 = k.pop;
   }
-  shared = { w, popAt10, maxOver };
+  shared = { w, popAt10, maxOver, maxPop, maxLots };
   return shared;
 }
 
@@ -83,16 +89,16 @@ describe('families', () => {
 });
 
 describe('a growing village', () => {
-  it('grows at a natural pace, never past its housing', () => {
+  it('grows at a natural pace, never past its housing or the village limit', () => {
     const r = grownVillage();
     const k = r.w.kingdoms[0];
     expect(k.alive).toBe(true);
     // after ten minutes a village of six has grown, but is still small
     expect(r.popAt10).toBeGreaterThanOrEqual(7);
-    expect(r.popAt10).toBeLessThanOrEqual(120);
+    expect(r.popAt10).toBeLessThanOrEqual(VILLAGE_POP_CAP);
     // after about 23 minutes it is a town, not an explosion
     expect(k.pop).toBeGreaterThan(40);
-    expect(k.pop).toBeLessThan(600);
+    expect(r.maxPop).toBeLessThanOrEqual(VILLAGE_POP_CAP);
     expect(r.maxOver).toBeLessThanOrEqual(2);
     expect(k.stageDone).toBeGreaterThanOrEqual(1);
   }, 120000);
@@ -135,19 +141,12 @@ describe('a growing village', () => {
     expect(problems).toBe(0);
   }, 120000);
 
-  it('spills into a suburb outside the wall and upgrades houses when the wall is full', () => {
-    const w = grownVillage().w;
-    const k = w.kingdoms[0];
-    expect(k.radii).not.toBeNull();
-    const radii = k.radii as number[];
-    let outside = 0;
-    let upgraded = 0;
-    for (const p of k.plan) {
-      if (p.t !== B.HOUSE || p.v === 255 || (p.v & 3) !== 0 || p.st !== 2) continue;
-      if (!insideRing(radii, k.cx, k.cy, p.x + 1, p.y + 1, 0)) outside++;
-      if (w.bvar[p.y * w.size + p.x] >> 2 >= 2) upgraded++;
-    }
-    expect(outside).toBeGreaterThan(0);
-    expect(upgraded).toBeGreaterThan(0);
+  it('never has more than ten house lots, and every house holds ten people', () => {
+    const r = grownVillage();
+    const k = r.w.kingdoms[0];
+    expect(r.maxLots).toBeLessThanOrEqual(MAX_HOUSES);
+    expect(k.houses).toBeGreaterThan(0);
+    expect(k.houses).toBeLessThanOrEqual(MAX_HOUSES);
+    expect(k.housing).toBe(k.houses * 10);
   }, 120000);
 });

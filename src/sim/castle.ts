@@ -214,13 +214,14 @@ export function ensureGate(w: World, kd: Kingdom): void {
   kd.gate = best;
 }
 
+// A house now holds ten people, so the house counts that start the stone castle and the outer wall are lower than they were; the villages that trigger them are the same size as before.
 export function stageTrigger(stage: number, stageDone: number, pop: number, houses: number, wood: number, stone: number, attacked: boolean): number {
   if (stage === 0 && pop >= 6 && houses >= 1 && wood >= 12) return 1;
   if (stage === 1 && stageDone === 1) {
-    if ((pop >= 14 && houses >= 3 && stone >= 15) || (attacked && stone >= 10)) return 2;
+    if ((pop >= 14 && houses >= 2 && stone >= 15) || (attacked && stone >= 10)) return 2;
   }
   // a big village that has finished its castle builds a second, wider wall around its suburbs
-  if (stage === 2 && stageDone === 2 && pop >= 40 && houses >= 8 && stone >= 40) return 3;
+  if (stage === 2 && stageDone === 2 && pop >= 40 && houses >= 4 && stone >= 40) return 3;
   return 0;
 }
 

@@ -7,8 +7,14 @@ import { queryNear, touch, pushEvent, tileOf } from './world';
 import { popularityBonus } from './bonus';
 import type { World, Kingdom, PlanItem } from './world';
 
-// people a house holds per tier: tent, hut, house, stone house, manor
-export const TIER_CAP = [2, 3, 4, 6, 8];
+// Every house holds ten people from the start, and a village has at most ten houses, so at most a hundred people.
+// The tier of a house (tent, hut, house, stone house, manor) only changes how it looks; every tier holds the same.
+export const HOUSE_CAPACITY = 10;
+export const MAX_HOUSES = 10;
+export const VILLAGE_POP_CAP = HOUSE_CAPACITY * MAX_HOUSES;
+// until the first house is finished the founders sleep under the open sky, with room for a few more
+const CAMP_CAPACITY = 4;
+export const TIER_CAP = [HOUSE_CAPACITY, HOUSE_CAPACITY, HOUSE_CAPACITY, HOUSE_CAPACITY, HOUSE_CAPACITY];
 const UP_WOOD = [4, 8, 4, 6];
 const UP_STONE = [0, 0, 12, 20];
 
@@ -16,6 +22,11 @@ const UP_STONE = [0, 0, 12, 20];
 export const PREGNANCY_SEC = [7, 10];
 export const BIRTH_COOLDOWN_SEC = [55, 80];
 export const CONCEIVE_CHANCE = 0.03;
+
+// how many more people the village can take: births stop at the housing or at the village limit, and start again when someone dies
+function roomOf(kd: Kingdom): number {
+  return Math.min(kd.housing, VILLAGE_POP_CAP);
+}
 
 export function createKingdom(w: World, race: number, cx: number, cy: number): Kingdom {
   const used: Record<number, boolean> = {};
@@ -50,7 +61,7 @@ export function createKingdom(w: World, race: number, cx: number, cy: number): K
     workers: [0, 0, 0, 0, 0, 0, 0, 0],
     score: [0, 0, 0, 0, 0, 0, 0, 0],
     pop: 0,
-    housing: 4,
+    housing: CAMP_CAPACITY,
     houses: 0,
     farms: 0,
     claimR: 7,
@@ -237,7 +248,15 @@ function pickFarmSpot(w: World, kd: Kingdom, pm: Record<number, number>): number
   return best;
 }
 
+// the house lots a village has: built, being built or queued (a lot that was given up does not count)
+export function houseLots(kd: Kingdom): number {
+  let n = 0;
+  for (const p of kd.plan) if (p.t === B.HOUSE && p.v !== UPGRADE && (p.v & 3) === 0 && p.st < 3) n++;
+  return n;
+}
+
 function addHouse(w: World, kd: Kingdom): boolean {
+  if (houseLots(kd) >= MAX_HOUSES) return false;
   const pm = planMap(w, kd);
   const spot = pickHouseSpot(w, kd, pm);
   if (spot < 0) return false;
@@ -449,20 +468,20 @@ export function updateKingdoms(w: World): void {
     kd.econTicks++;
     let houses = 0;
     let farms = 0;
-    let cap = 4;
+    let cap = 0;
     for (const p of kd.plan) {
       if (p.st !== 2) continue;
       const idx = p.y * w.size + p.x;
       const b = w.bld[idx];
       if (p.t === B.HOUSE && p.v !== UPGRADE && (p.v & 3) === 0 && b === B.HOUSE) {
         houses++;
-        cap += TIER_CAP[Math.min(4, w.bvar[idx] >> 2)] + (kd.race === KIND.ORC ? 1 : 0);
+        cap += TIER_CAP[Math.min(4, w.bvar[idx] >> 2)];
       }
       if (p.t === B.FARM && b === B.FARM) farms++;
     }
     kd.houses = houses;
     kd.farms = farms;
-    kd.housing = cap;
+    kd.housing = houses === 0 ? CAMP_CAPACITY : cap;
     const starving = kd.food < 1;
     kd.popularity = Math.min(100, calcPopularity({ foodPerPop: kd.food / kd.pop, housed: kd.pop <= kd.housing, racialBonus: POP_BONUS[kd.race], starving }) + (popularityBonus[kd.id] || 0));
     if (starving && kd.pop > 3 && w.tick - kd.lastWarn > 600) {
@@ -477,7 +496,8 @@ export function updateKingdoms(w: World): void {
     }
   }
 
-  // births: an adult woman and at least one adult man in the same kingdom, room in the houses, food and good spirits
+  // births: an adult woman and at least one adult man in the same kingdom, room in the houses, food and good spirits.
+  // At the limit of the village nobody is born, and a woman who is already with child waits, until someone dies and makes room.
   for (let i = 0; i < u.count; i++) {
     if (u.alive[i] === 0 || u.kind[i] > KIND.DWARF || u.sex[i] !== 1) continue;
     const k = u.kingdom[i];
@@ -488,11 +508,11 @@ export function updateKingdoms(w: World): void {
     if (u.tx[i] > 0) {
       u.tx[i] -= 1;
       if (u.tx[i] <= 0) {
-        if (kd.pop < kd.housing + 2 && totalPersons < 1500) {
+        if (kd.pop < roomOf(kd) && totalPersons < 1500) {
           spawnUnit(w, kd.race, u.x[i], u.y[i], kd.id, 0);
           kd.pop++;
           totalPersons++;
-          if (w.rng.chance(0.05) && kd.pop < kd.housing + 2) {
+          if (w.rng.chance(0.05) && kd.pop < roomOf(kd)) {
             spawnUnit(w, kd.race, u.x[i], u.y[i], kd.id, 0);
             kd.pop++;
             totalPersons++;
@@ -509,7 +529,7 @@ export function updateKingdoms(w: World): void {
       u.ty[i] -= 1;
       continue;
     }
-    if (men[k] > 0 && kd.pop < kd.housing && kd.food >= kd.pop * 1.2 && kd.popularity >= 35 && w.rng.chance(CONCEIVE_CHANCE * (kd.popularity >= 70 ? 1.3 : 1))) {
+    if (men[k] > 0 && kd.pop < roomOf(kd) && kd.food >= kd.pop * 1.2 && kd.popularity >= 35 && w.rng.chance(CONCEIVE_CHANCE * (kd.popularity >= 70 ? 1.3 : 1))) {
       u.tx[i] = w.rng.range(PREGNANCY_SEC[0], PREGNANCY_SEC[1]);
     }
   }
