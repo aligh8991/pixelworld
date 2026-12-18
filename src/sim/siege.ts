@@ -2,7 +2,7 @@ import { FX } from '../shared/fx';
 import { BX } from '../shared/buildings';
 import { pushEvent } from './world';
 import type { World, Kingdom } from './world';
-import { isWalkable } from './pathfind';
+import { isWalkable, findPath } from './pathfind';
 import { wreck } from './rebuild';
 import { pushFx } from './fx';
 import { builtCounts } from './industry';
@@ -13,6 +13,9 @@ import { enemiesOf, armySize, armyGathered, isSoldier, warStats } from './war';
 //   A kingdom has at most one of each, and builds it at its barracks.
 // - What they do: they roll toward the enemy village. The ram goes for walls and gates and hits what is next to it every three seconds; a building needs several blows
 //   (a wall three, a gate four, anything else two). The catapult stops eight tiles away, goes for towers first, and throws a stone every five seconds that lands after a moment (a tower needs three, anything else two).
+// - How they find the way: an engine searches for a path (the same search the people use) to a spot from which it can work on its target: a tile next to the target for a ram,
+//   a tile between five and a bit under eight tiles away for a catapult. It goes round walls, houses and water, and through open gates. A path it cannot find means the target is given up and another is chosen;
+//   an engine that finds no way to anything for a while is given up. A new path is searched when the target changes or when something blocks the way. Only one search is made in a tick.
 // - What stops them: enemy soldiers next to an engine hurt it (a ram has 80 health, a catapult 50). They are gone when the war ends. Engines are not saved with the world.
 export const ENGINE = { RAM: 0, CATAPULT: 1 };
 // the numbers of one engine in a frame: id, x, y, kind, kingdom, flags, health (0 to 1), and the x and y of what it is aiming at
@@ -35,6 +38,11 @@ interface Engine {
   face: number;
   working: boolean;
   skip: Set<number>;
+  // the tiles of the way to the target (not the one it stands on), and how far along it is; null when a way has to be found
+  path: Int32Array | null;
+  pathI: number;
+  // no new target is chosen before this tick
+  idleUntil: number;
 }
 
 interface Store {
@@ -51,6 +59,9 @@ const STATS = [
 
 // a stone thrown by a catapult lands this many ticks after it is thrown
 const FLIGHT = 6;
+// how many tiles one search for a way may look at, and how many spots to try as the goal
+const PATH_NODES = 6000;
+const GOAL_TRIES = 4;
 
 const stores = new WeakMap<World, Store>();
 
@@ -99,7 +110,7 @@ function build(w: World): void {
       kd.wood -= s.wood;
       kd.stone -= s.stone;
       const st = storeOf(w);
-      list.push({ id: st.nextId++, kind, kingdom: kd.id, x: at[0], y: at[1], hp: s.hp, target: -1, retarget: 0, next: 0, hitIdx: -1, hitAt: 0, strikeUntil: 0, stuck: 0, face: 0, working: false, skip: new Set<number>() });
+      list.push({ id: st.nextId++, kind, kingdom: kd.id, x: at[0], y: at[1], hp: s.hp, target: -1, retarget: 0, next: 0, hitIdx: -1, hitAt: 0, strikeUntil: 0, stuck: 0, face: 0, working: false, skip: new Set<number>(), path: null, pathI: 0, idleUntil: 0 });
       pushEvent(w, 'war', kd.name + ' built a ' + s.name, Math.floor(at[0]), Math.floor(at[1]), kd.id);
       break;
     }
@@ -173,6 +184,41 @@ function blow(w: World, st: Store, idx: number): number {
   return 2;
 }
 
+// Looks for a way to a spot from which the engine can work on its target. The spots are the walkable tiles at the right distance from the target (a tile next to it for a ram,
+// five to about eight tiles away for a catapult). A few of them are tried, spread over the list sorted by distance from the engine, so that one spot inside a closed pocket does not decide everything.
+// Returns the tiles to walk through, or null when none of the spots can be reached.
+function planPath(w: World, e: Engine): Int32Array | null {
+  const n = w.size;
+  const S = STATS[e.kind];
+  const tx = e.target % n;
+  const ty = Math.floor(e.target / n);
+  const lo = e.kind === ENGINE.RAM ? 0 : 4.5;
+  const hi = e.kind === ENGINE.RAM ? 1.6 : S.reach - 0.4;
+  const r = Math.ceil(hi);
+  const spots: number[][] = [];
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const d = Math.hypot(dx, dy);
+      if (d < lo || d > hi) continue;
+      const x = tx + dx;
+      const y = ty + dy;
+      if (!walk(w, x + 0.5, y + 0.5)) continue;
+      spots.push([x, y, Math.hypot(x + 0.5 - e.x, y + 0.5 - e.y)]);
+    }
+  }
+  if (spots.length === 0) return null;
+  spots.sort((a, b) => a[2] - b[2]);
+  const sx = Math.floor(e.x);
+  const sy = Math.floor(e.y);
+  const tries = Math.min(GOAL_TRIES, spots.length);
+  for (let k = 0; k < tries; k++) {
+    const s = spots[Math.floor((k * spots.length) / tries)];
+    const p = findPath(w, sx, sy, s[0], s[1], false, PATH_NODES);
+    if (p) return p;
+  }
+  return null;
+}
+
 // Called every tick: builds, moves and works the engines.
 export function updateSiege(w: World): void {
   const st = storeOf(w);
@@ -182,6 +228,8 @@ export function updateSiege(w: World): void {
   if (st.hits.size > 300) st.hits.clear();
   const n = w.size;
   const u = w.units;
+  // only one search for a way a tick, so a war with many engines does not slow the game
+  let searches = 1;
   for (let i = list.length - 1; i >= 0; i--) {
     const e = list[i];
     const S = STATS[e.kind];
@@ -213,13 +261,20 @@ export function updateSiege(w: World): void {
       if (r !== 0 && e.target === e.hitIdx) e.target = -1;
       e.hitIdx = -1;
     }
+    if (w.tick < e.idleUntil) {
+      e.working = false;
+      continue;
+    }
     if (e.target < 0 || w.bld[e.target] === 0 || w.tick >= e.retarget) {
+      const old = e.target;
       e.target = pickTarget(w, e, foes);
       e.retarget = w.tick + 200;
-      e.stuck = 0;
+      // the way is kept when the target stays the same
+      if (e.target !== old) e.path = null;
     }
     if (e.target < 0) {
       e.working = false;
+      e.path = null;
       continue;
     }
     const tx = (e.target % n) + 0.5;
@@ -245,22 +300,53 @@ export function updateSiege(w: World): void {
       continue;
     }
     e.working = false;
-    const sx = (dx / dist) * S.speed;
-    const sy = (dy / dist) * S.speed;
-    if (walk(w, e.x + sx, e.y + sy)) {
-      e.x += sx;
-      e.y += sy;
-      e.stuck = 0;
-    } else if (walk(w, e.x + sx, e.y)) e.x += sx;
-    else if (walk(w, e.x, e.y + sy)) e.y += sy;
-    else {
-      e.stuck++;
-      // an engine that cannot get through looks for another target, and is given up after a while
-      if (e.stuck > 40) {
+    // find the way when there is none yet
+    if (!e.path) {
+      if (searches <= 0) continue;
+      searches--;
+      const p = planPath(w, e);
+      if (!p) {
+        // no way to this target: give it up, pick another soon; an engine that finds no way to anything for a while is given up
         e.skip.add(e.target);
         e.target = -1;
+        e.idleUntil = w.tick + 10;
+        e.stuck += 25;
+        if (e.stuck > 300) list.splice(i, 1);
+        continue;
       }
+      e.path = p;
+      e.pathI = 0;
+      e.stuck = 0;
+    }
+    // follow the way, tile by tile
+    if (e.pathI >= e.path.length) {
+      // the end of the way and still not in reach: look again
+      e.path = null;
+      e.stuck += 5;
       if (e.stuck > 300) list.splice(i, 1);
+      continue;
+    }
+    const wp = e.path[e.pathI];
+    const wx = (wp % n) + 0.5;
+    const wy = Math.floor(wp / n) + 0.5;
+    if (!walk(w, wx, wy)) {
+      // something was built on the way: look for another
+      e.path = null;
+      e.stuck += 5;
+      if (e.stuck > 300) list.splice(i, 1);
+      continue;
+    }
+    const mx = wx - e.x;
+    const my = wy - e.y;
+    const md = Math.hypot(mx, my);
+    if (md <= S.speed * 1.2) {
+      e.x = wx;
+      e.y = wy;
+      e.pathI++;
+    } else {
+      e.x += (mx / md) * S.speed;
+      e.y += (my / md) * S.speed;
+      e.face = mx < 0 ? 1 : 0;
     }
   }
 }
