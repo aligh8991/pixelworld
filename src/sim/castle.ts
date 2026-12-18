@@ -224,11 +224,6 @@ export function stageTrigger(stage: number, stageDone: number, pop: number, hous
   return 0;
 }
 
-export function planHas(kd: Kingdom, x: number, y: number): boolean {
-  for (const p of kd.plan) if (p.st < 2 && p.x === x && p.y === y) return true;
-  return false;
-}
-
 // house plan items carry the footprint piece (0-3) in the low bits and the tier above it; 255 means upgrade
 export const UPGRADE = 255;
 

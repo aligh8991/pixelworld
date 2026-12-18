@@ -11,7 +11,6 @@ registerMenuIcons();
 
 // The menu is a pop-up window in the frame of the game: its tabs are the game menu, the history, the saves, the laws and the settings.
 // The realms list and the wars page have their own buttons on the dock, so they are windows of their own with a single tab.
-export const MENU_TABS = ['main', 'history', 'save', 'laws', 'settings'];
 const TABS: WbTab[] = [
   { id: 'main', icon: 'door', label: 'Menu' },
   { id: 'history', icon: 'book', label: 'History' },
