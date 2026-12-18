@@ -27,10 +27,6 @@ const MAX_GHOSTS = 40;
 // the picture of an animal with its head moved (see animal in art/units.ts)
 const HEAD_FRAME = 4;
 
-// Where the feet of every person and animal drawn this frame are (ships are left out), in map pixels. The trees use it to cover
-// whoever stands behind them (see plantLayers.ts). It is filled by UnitLayer.update, which runs before the trees are placed.
-export const FEET = { x: new Float32Array(MAX_UNITS), y: new Float32Array(MAX_UNITS), n: 0 };
-
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
@@ -241,7 +237,6 @@ export class UnitLayer {
     let shown = 0;
     let bshown = 0;
     this.shipFxN = 0;
-    FEET.n = 0;
     // units fade in with the middle stage, work bubbles with the near stage
     const unitAlpha = clamp01((zoom - 0.46) / 0.12);
     const bubbleAlpha = clamp01((zoom - (NEAR_ZOOM - 0.1)) / 0.2);
@@ -355,9 +350,6 @@ export class UnitLayer {
         this.lastDrawX[id] = x;
         this.lastDrawY[id] = y;
         this.lastDrawAt[id] = now;
-        FEET.x[FEET.n] = x;
-        FEET.y[FEET.n] = y;
-        FEET.n++;
         shown++;
         if (showBubbles && bub > 0) {
           let b = this.bubbleSprites[bshown];

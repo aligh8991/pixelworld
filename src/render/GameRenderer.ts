@@ -128,8 +128,9 @@ export class GameRenderer {
     this.root.addChild(this.chunkLayer);
     this.root.addChild(this.flowerLayer);
     this.root.addChild(this.flagLayer);
-    this.root.addChild(this.treeLayer);
+    // the people are drawn first and the trees over them, so a person who walks between trees always goes behind them
     this.root.addChild(this.unitLayer);
+    this.root.addChild(this.treeLayer);
     this.root.addChild(this.smokeLayer);
     this.root.addChild(this.weatherLayer);
     this.root.addChild(this.lightLayer);
