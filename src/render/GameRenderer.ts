@@ -277,6 +277,10 @@ export class GameRenderer {
       t.bld[idx] = patches[i + 3];
       t.bvar[idx] = patches[i + 4];
       t.owner[idx] = patches[i + 5];
+      // the road of the tile rides above the lowest eight bits of the variant (see FromWorker in shared/protocol.ts)
+      const road = patches[i + 4] >> 8;
+      if (road !== 0 && !t.road) t.road = new Uint8Array(n * n);
+      if (t.road) t.road[idx] = road;
       const x = idx % n;
       const y = (idx - x) / n;
       const c0 = Math.max(0, Math.floor((x - 18) / CHUNK));
