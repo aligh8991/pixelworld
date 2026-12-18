@@ -24,6 +24,8 @@ const FADE_IN_MS = 400;
 // someone who dies falls over and fades away in this long
 const FALL_MS = 450;
 const MAX_GHOSTS = 40;
+// the picture of an animal with its head moved (see animal in art/units.ts)
+const HEAD_FRAME = 4;
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -52,6 +54,8 @@ interface Ghost {
 // People walk with a cycle that advances with the distance walked, and bob up a pixel on every step; standing still they bob gently now and then; at work they swing their tool and sink a pixel with the blow;
 // in a fight they swing it much faster, lunge at the enemy, and shake and flash red as the blow lands. New units fade in. Someone who dies falls over where they stood and fades away
 // (the blood and the body that stay behind are drawn by combatFx.ts). The gentle bob and the falling are left out on the low quality setting.
+// Animals walk with the same cycle. Standing still, a sheep lowers its head to graze now and then, and a wolf or a bear lifts its head, for a moment (not on the low quality setting).
+// Ships rock a little on the water, each at its own pace, besides the flapping of the sail they already had (not on the low quality setting).
 // What a person carries and wears (the gear byte of the frame) is part of the picture, so every kind of outfit is drawn once and kept in the atlas.
 export class UnitLayer {
   // what the water effects need to know about every ship in view this frame (see SHIP_FX_STRIDE in waterFx.ts)
@@ -267,12 +271,15 @@ export class UnitLayer {
           const heading = Math.abs(dy) > Math.abs(dx) * 1.4 && Math.abs(dy) > 0.01 ? (dy < 0 ? 1 : 2) : 0;
           const shipFrame = (Math.floor(now / 320) + id) & 1;
           const flip = heading === 0 && flags & 1 ? 1 : 0;
+          // a ship rocks on the swell: up a pixel and down again, slowly, every ship at its own pace
+          const rock = fancy ? Math.round(Math.sin(now / 520 + id * 1.9)) : 0;
           s.texture = this.shipTexture(kind, race, shipColor, heading, shipFrame);
           s.anchor.set(SHIP_AX / SHIP_W, SHIP_AY / SHIP_H);
           s.scale.x = flip ? -1 : 1;
           s.tint = 0xffffff;
           s.alpha = 1;
-          s.position.set(x, y);
+          s.position.set(x, y + rock);
+          s.rotation = 0;
           s.visible = true;
           shown++;
           const o = this.shipFxN * SHIP_FX_STRIDE;
@@ -319,6 +326,10 @@ export class UnitLayer {
           this.walkAcc[id] += d;
           frame = Math.floor(this.walkAcc[id] / STRIDE) & 3;
           if (frame & 1) lift = -1;
+        } else if (fancy && kind >= 4) {
+          // an animal standing still: a sheep lowers its head to graze a quarter of the time, a wolf or a bear lifts its head one time in eight, each out of step with the others
+          const slot = (Math.floor(now / 700) + id * 5) & 7;
+          if (kind === 4 ? slot <= 1 : slot === 0) frame = HEAD_FRAME;
         } else if (fancy && ((Math.floor(now / 520) + id * 3) & 7) === 0) {
           // standing still: a gentle bob, a pixel up, now and then, and never at the same time as the neighbours
           lift = -1;

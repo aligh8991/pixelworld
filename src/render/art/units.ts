@@ -463,6 +463,23 @@ function edgeShade(img: Img): void {
   }
 }
 
+// The head of an animal moves while it stands still. The front of the picture (the head and the neck, to the right: the animal faces right) is moved d pixels down against the rest (d > 0:
+// a sheep grazing) or up (d < 0: a wolf lifting its head to howl, a bear raising its nose). The new picture is two pixels taller.
+const HEAD_PART = 0.62;
+function headPose(img: Img, d: number): Img {
+  const out = newImg(img.w, img.h + 2);
+  const cut = Math.floor(img.w * HEAD_PART);
+  for (let y = 0; y < img.h; y++) {
+    for (let x = 0; x < img.w; x++) {
+      const c = img.px[y * img.w + x];
+      if (c === 0) continue;
+      const dy = x >= cut ? (d > 0 ? d : 0) : d > 0 ? 0 : -d;
+      out.px[(y + dy) * img.w + x] = c;
+    }
+  }
+  return out;
+}
+
 function animal(s: UnitSpec): Img {
   const pal = s.look & 3;
   let rows: string[];
@@ -484,7 +501,7 @@ function animal(s: UnitSpec): Img {
     belly = body;
     face = hexc('#2a1f2d');
   }
-  const sprite = rowsToImg(rows, body, belly, face);
+  let sprite = rowsToImg(rows, body, belly, face);
   if (s.kind === KIND.SHEEP && s.sex === 0) {
     const horn = hexc('#e8dcc0');
     setPx(sprite, 9, 1, horn);
@@ -496,11 +513,19 @@ function animal(s: UnitSpec): Img {
   while (last > 0 && !sprite.px.slice(last * sprite.w, (last + 1) * sprite.w).some((c) => c !== 0)) last--;
   if (s.frame === 2) for (let x = 0; x < Math.floor(sprite.w / 2); x++) sprite.px[last * sprite.w + x] = 0;
   if (s.frame === 3) for (let x = Math.floor(sprite.w / 2); x < sprite.w; x++) sprite.px[last * sprite.w + x] = 0;
+  // the row the feet stand on, counted from the top of the picture, which moves down when the head is raised
+  let feet = sprite.h;
+  // pose 4, for an animal that stands still: a sheep lowers its head to graze, a wolf and a bear raise theirs
+  if (s.frame === 4) {
+    const d = s.kind === KIND.SHEEP ? 2 : -2;
+    sprite = headPose(sprite, d);
+    if (d < 0) feet += 2;
+  }
   edgeShade(sprite);
   const out = newImg(UNIT_CELL_W, UNIT_CELL_H);
   const bobY = s.frame === 1 || s.frame === 3 ? 1 : 0;
   const ox = Math.floor((UNIT_CELL_W - sprite.w) / 2);
-  const oy = YB + 1 - sprite.h - bobY;
+  const oy = YB + 1 - feet - bobY;
   for (let y = 0; y < sprite.h; y++) for (let x = 0; x < sprite.w; x++) if (sprite.px[y * sprite.w + x] !== 0) setPx(out, ox + x, oy + y, sprite.px[y * sprite.w + x]);
   outlineImg(out, 0.4);
   shadowEllipse(out, UNIT_CELL_W / 2, YB + 1, sprite.w / 2, 1.2, 70);
