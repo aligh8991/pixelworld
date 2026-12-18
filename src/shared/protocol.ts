@@ -1,5 +1,6 @@
 import type { TerrainStyle } from './constants';
 
+// road is the road layer (0 none, 1 dirt, 2 stone); tiles from older code and tests have none
 export interface TileArrays {
   size: number;
   type: Uint8Array;
@@ -7,6 +8,7 @@ export interface TileArrays {
   bld: Uint8Array;
   bvar: Uint8Array;
   owner: Int16Array;
+  road?: Uint8Array;
 }
 
 export interface GameEvent {
@@ -127,7 +129,7 @@ export interface InspectInfo {
   building?: number;
 }
 
-// extras (save version 2 and later) holds what the world remembers besides its land, units and kingdoms: relations, wars, rulers, families, knowledge and more (see sim/extras.ts)
+// extras (save version 2 and later) holds what the world remembers besides its land, units and kingdoms: relations, wars, rulers, families, knowledge, roads and more (see sim/extras.ts)
 export interface SaveData {
   version: number;
   seed: number;
@@ -209,6 +211,8 @@ export type ToWorker =
   | { type: 'laws'; laws: Partial<Laws> }
   | { type: 'save'; slot: string };
 
+// patches: six numbers per changed tile: its number, ground, resource, building, building variant and owner.
+// The road of the tile travels in the bits of the variant above the lowest eight (variant + 256 * road), which a byte array drops by itself, so code that does not know about roads still reads the variant right.
 // clouds: six numbers per cloud: x, y, radius (tiles), thickness (0 to 1), an id and the kind (0 rain, 1 snow, 2 heat wave)
 // fires: an x and a y tile per burning tile; bolts: x, y (tiles) and age (ticks) per lightning bolt
 // effects: six numbers per meteor or earthquake: kind (0 meteor, 1 quake), x, y (tiles), radius (tiles), age and life (ticks)

@@ -41,8 +41,8 @@ function kmeta(w: World): Int8Array {
 }
 
 function sendReady(w: World): void {
-  const tiles: TileArrays = { size: w.size, type: w.type.slice(), res: w.res.slice(), bld: w.bld.slice(), bvar: w.bvar.slice(), owner: w.owner.slice() };
-  post({ type: 'ready', tiles, kmeta: kmeta(w), seed: w.seed, style: w.style }, [tiles.type.buffer, tiles.res.buffer, tiles.bld.buffer, tiles.bvar.buffer, tiles.owner.buffer]);
+  const tiles: TileArrays = { size: w.size, type: w.type.slice(), res: w.res.slice(), bld: w.bld.slice(), bvar: w.bvar.slice(), owner: w.owner.slice(), road: w.road.slice() };
+  post({ type: 'ready', tiles, kmeta: kmeta(w), seed: w.seed, style: w.style }, [tiles.type.buffer, tiles.res.buffer, tiles.bld.buffer, tiles.bvar.buffer, tiles.owner.buffer, (tiles.road as Uint8Array).buffer]);
   w.dirty = [];
   w.dirtyMark.fill(0);
   forceFrame = true;
@@ -131,7 +131,8 @@ function sendFrame(w: World): void {
     patches[i * 6 + 1] = w.type[idx];
     patches[i * 6 + 2] = w.res[idx];
     patches[i * 6 + 3] = w.bld[idx];
-    patches[i * 6 + 4] = w.bvar[idx];
+    // the road of the tile rides in the bits above the variant's lowest eight
+    patches[i * 6 + 4] = w.bvar[idx] + 256 * w.road[idx];
     patches[i * 6 + 5] = w.owner[idx];
     w.dirtyMark[idx] = 0;
   }
