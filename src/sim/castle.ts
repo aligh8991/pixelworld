@@ -236,6 +236,12 @@ export function pickGates(w: World, radii: number[], cx: number, cy: number, til
   return out;
 }
 
+// the single main gate of a wall, or -1 when the wall has no tiles
+export function pickGate(w: World, radii: number[], cx: number, cy: number, tiles: number[], rng: Rng): number {
+  const gates = pickGates(w, radii, cx, cy, tiles, rng, 1);
+  return gates.length > 0 ? gates[0] : -1;
+}
+
 // the nearest straight stretch of wall to a gate that stands on a corner, other than the tiles in skip; -1 if there is none
 function nearestStraight(w: World, kd: Kingdom, set: Set<number>, gate: number, skip: number[]): number {
   const n = w.size;
