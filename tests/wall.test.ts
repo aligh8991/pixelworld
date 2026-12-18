@@ -11,8 +11,8 @@ function flat(): World {
   return emptyWorld(2, size, 'continents', new Uint8Array(n).fill(T.GRASS), new Uint8Array(n), new Uint8Array(n), new Uint8Array(n), new Int16Array(n).fill(-1));
 }
 
-function settlement(city: boolean, pop: number): Kingdom {
-  return { id: 0, cx: 45, cy: 45, plan: [], pop, city, ring: [], radii: null, gate: -1, stage: 1 } as unknown as Kingdom;
+function village(pop: number): Kingdom {
+  return { id: 0, cx: 45, cy: 45, plan: [], pop, ring: [], radii: null, gate: -1, stage: 1 } as unknown as Kingdom;
 }
 
 // which avenue a gate stands on: E, W, S or N
@@ -78,18 +78,17 @@ describe('wall design', () => {
 });
 
 describe('gates', () => {
-  it('are two to four for every wall: two for a village, three from 70 people, and four for a city', () => {
-    expect(gatesFor(settlement(false, 6))).toBe(2);
-    expect(gatesFor(settlement(false, 50))).toBe(2);
-    expect(gatesFor(settlement(false, 100))).toBe(3);
-    expect(gatesFor(settlement(true, 90))).toBe(4);
-    expect(gatesFor(settlement(true, 400))).toBe(4);
+  it('are two for a village, and three from 70 people', () => {
+    expect(gatesFor(village(6))).toBe(2);
+    expect(gatesFor(village(50))).toBe(2);
+    expect(gatesFor(village(69))).toBe(2);
+    expect(gatesFor(village(70))).toBe(3);
+    expect(gatesFor(village(100))).toBe(3);
   });
 
   it('stand on different avenues, each on a straight stretch of wall, and are planned as gates', () => {
-    for (const kd0 of [settlement(false, 50), settlement(false, 100), settlement(true, 120), settlement(true, 200)]) {
+    for (const kd of [village(50), village(100)]) {
       const w = flat();
-      const kd = kd0;
       planPalisade(w, kd);
       const gates = kd.gates as number[];
       expect(gates.length).toBe(gatesFor(kd));
@@ -117,7 +116,7 @@ describe('gates', () => {
     for (let seed = 1; seed <= 8; seed++) {
       const w = flat();
       w.rng = createRng(seed);
-      const kd = settlement(false, 30);
+      const kd = village(30);
       planPalisade(w, kd);
       const dirs = (kd.gates as number[]).map((g) => side(g, w.size)).sort().join('');
       expect(dirs === 'EW' || dirs === 'NS').toBe(true);
@@ -125,7 +124,7 @@ describe('gates', () => {
   });
 
   it('of the outer wall stand on the same avenues as the gates of the inner wall', () => {
-    for (const kd of [settlement(false, 50), settlement(true, 130)]) {
+    for (const kd of [village(50), village(100)]) {
       const w = flat();
       planPalisade(w, kd);
       const n = w.size;
@@ -141,7 +140,7 @@ describe('gates', () => {
   });
 
   it('count only the main gate when the list of gates is stale', () => {
-    const kd = settlement(true, 120);
+    const kd = village(120);
     kd.gate = 500;
     kd.gates = [900, 901, 902];
     expect(gatesOf(kd)).toEqual([500]);
