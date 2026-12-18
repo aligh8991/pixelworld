@@ -19,6 +19,8 @@ import { updatePolitics, politicsLines } from './politics';
 import { updateCulture } from './culture';
 import { personTitle, personLines, animalLines, kingdomLines } from './portrait';
 import { rebuildGrid, touch, yearOf, queryNear, tileOf, countKind } from './world';
+import { roadWalk } from './roadwalk';
+import { removeRoad } from './roads';
 import type { World } from './world';
 import type { Brush, InspectInfo, Stats, KingdomInfo } from '../shared/protocol';
 import { isWalkable } from './pathfind';
@@ -37,6 +39,8 @@ export function step(w: World): void {
     if (u.kind[i] >= KIND.FISHBOAT) updateBoat(w, i);
     else updateUnit(w, i);
   }
+  // people on a road go a little further than they walked this tick
+  roadWalk(w);
   // the better armour of copper and iron gives back part of the damage taken in the blows of this tick
   applyArmour(w);
   updateMagnet(w);
@@ -106,6 +110,7 @@ function paintResource(w: World, res: number, x: number, y: number, radius: numb
 
 // Changes the ground of one tile. A building cannot stand on water, lava or a mountain, so it is destroyed like a wreck and its kingdom plans around it;
 // the village center cannot be destroyed, so the ground under it stays. On other ground a building stays and nothing grows under it.
+// A road cannot lie on water, lava or a mountain either, so it is taken away there.
 // Snow keeps the height of the ground it is painted on: on a mountain (or lava, or snow already on a mountain) it gets a 1 in bvar and on a hill a 2, so the painter
 // draws it as high as the ground around it and not as a hollow (see levelOfTile in render/art/terrain.ts). Any other ground clears the mark.
 function setTerrain(w: World, tx: number, ty: number, t: number): void {
@@ -129,6 +134,7 @@ function setTerrain(w: World, tx: number, ty: number, t: number): void {
       return;
     }
   }
+  if (t <= T.OCEAN || t === T.LAVA || t === T.MOUNTAIN) removeRoad(w, idx);
   w.bvar[idx] = t === T.SNOW ? (wasHigh ? 1 : wasHill ? 2 : 0) : 0;
   decorate(w, idx, t);
   touch(w, idx);
