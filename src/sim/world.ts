@@ -104,6 +104,8 @@ export interface World {
   bld: Uint8Array;
   bvar: Uint8Array;
   owner: Int16Array;
+  // roads: 0 none, 1 dirt, 2 stone (see roads.ts)
+  road: Uint8Array;
   reserved: Uint8Array;
   units: Units;
   kingdoms: Kingdom[];
@@ -162,6 +164,7 @@ export function emptyWorld(seed: number, size: number, style: TerrainStyle, type
     bld,
     bvar,
     owner,
+    road: new Uint8Array(size * size),
     reserved: new Uint8Array(size * size),
     units: createUnits(MAX_UNITS),
     kingdoms: [],
