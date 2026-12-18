@@ -46,11 +46,6 @@ export function getFireData(): Int32Array {
   return fireData;
 }
 
-// the meteors and earthquakes of the latest frame (six numbers each, see FromWorker in shared/protocol.ts), for the cracks in the ground (see quakeFx.ts)
-export function getEffectData(): Float32Array {
-  return effectData;
-}
-
 function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void): Texture {
   const c = document.createElement('canvas');
   c.width = w;
