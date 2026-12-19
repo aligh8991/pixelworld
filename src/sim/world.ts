@@ -81,6 +81,10 @@ export interface Units {
   kind: Uint8Array;
   sex: Uint8Array;
   look: Uint8Array;
+  // The person number: given once when the person is born or placed, and never given to anyone else, even when their place in these lists is used again. See World.nextPid.
+  pid: Int32Array;
+  // what the name of the person is worked out from (see personName in culture.ts); it stays with the person, and not with the place in these lists
+  nameSeed: Int32Array;
   x: Float32Array;
   y: Float32Array;
   hp: Float32Array;
@@ -129,6 +133,8 @@ export interface World {
   dirtyMark: Uint8Array;
   grid: Grid;
   pathBudget: number;
+  // the next person number to give out; it only ever goes up, and it is saved with the world
+  nextPid: number;
 }
 
 export function createUnits(cap: number): Units {
@@ -140,6 +146,8 @@ export function createUnits(cap: number): Units {
     kind: new Uint8Array(cap),
     sex: new Uint8Array(cap),
     look: new Uint8Array(cap),
+    pid: new Int32Array(cap),
+    nameSeed: new Int32Array(cap),
     x: new Float32Array(cap),
     y: new Float32Array(cap),
     hp: new Float32Array(cap),
@@ -188,6 +196,7 @@ export function emptyWorld(seed: number, size: number, style: TerrainStyle, type
     dirtyMark: new Uint8Array(size * size),
     grid: createGrid(size, MAX_UNITS),
     pathBudget: 0,
+    nextPid: 1,
   };
 }
 
@@ -220,6 +229,9 @@ export function initUnit(w: World, i: number, kind: number, x: number, y: number
   const u = w.units;
   u.alive[i] = 1;
   u.kind[i] = kind;
+  // a new person, a new number: the name is worked out from it, so a place that is used again does not bring back the name of the one who died there
+  u.pid[i] = w.nextPid++;
+  u.nameSeed[i] = u.pid[i];
   // sex and look come from a hash, not from the simulation rng, so adding them does not change how a world plays out
   let hsh = Math.imul(i + 1, 2654435761) ^ Math.imul(w.tick + 7, 40503) ^ Math.imul(w.seed | 0, 2246822519) ^ Math.imul(kind + 3, 374761393);
   hsh = Math.imul(hsh ^ (hsh >>> 15), 2246822519);

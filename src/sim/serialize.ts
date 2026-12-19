@@ -5,14 +5,14 @@ import { createRng } from './rng';
 import { MAX_UNITS } from '../shared/constants';
 import { exportExtras, importExtras } from './extras';
 
-const FIELDS = ['alive', 'kind', 'sex', 'look', 'x', 'y', 'hp', 'hunger', 'age', 'maxAge', 'state', 'job', 'kingdom', 'timer', 'target', 'tx', 'ty', 'bubble', 'face', 'moving', 'pathI'];
+const FIELDS = ['alive', 'kind', 'sex', 'look', 'pid', 'nameSeed', 'x', 'y', 'hp', 'hunger', 'age', 'maxAge', 'state', 'job', 'kingdom', 'timer', 'target', 'tx', 'ty', 'bubble', 'face', 'moving', 'pathI'];
 
-// Save versions: 1 had the land, the units and the kingdoms. 2 adds extras (see extras.ts). Both load.
-export const SAVE_VERSION = 2;
+// Save versions: 1 had the land, the units and the kingdoms. 2 adds extras (see extras.ts). 3 adds the person numbers, the name seeds and the next person number. All of them load.
+export const SAVE_VERSION = 3;
 
 export function serializeWorld(w: World): SaveData {
   const u = w.units;
-  const units: Record<string, any> = { count: u.count, free: u.free.slice() };
+  const units: Record<string, any> = { count: u.count, free: u.free.slice(), nextPid: w.nextPid };
   for (const f of FIELDS) units[f] = (u as any)[f].slice();
   return {
     version: SAVE_VERSION,
@@ -51,6 +51,17 @@ export function deserializeWorld(d: SaveData): World {
       u.look[i] = (i * 37 + 11) & 255;
     }
   }
+  // A save from before person numbers: everyone gets a number now, and their name seed is the place they have in the list, because that is what their name was worked out from. So everyone keeps their name.
+  if (!d.units.pid) {
+    for (let i = 0; i < u.count; i++) {
+      u.pid[i] = i + 1;
+      u.nameSeed[i] = i;
+    }
+  }
+  // the next number is above every number in use and above the one that was saved, so a number is never given out twice
+  let top = 0;
+  for (let i = 0; i < u.count; i++) if (u.pid[i] > top) top = u.pid[i];
+  w.nextPid = Math.max(d.units.nextPid || 1, top + 1);
   w.kingdoms = JSON.parse(JSON.stringify(d.kingdoms));
   for (const kd of w.kingdoms) {
     kd.workers = [0, 0, 0, 0, 0, 0, 0, 0];

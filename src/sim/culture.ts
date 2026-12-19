@@ -70,9 +70,9 @@ function raceOfUnit(w: World, unit: number): number {
   return kind < 4 ? kind : 0;
 }
 
-// the name of a person, in the language of their race, or of an animal from the names of its kind
+// the name of a person, in the language of their race, or of an animal from the names of its kind; it is worked out from the name seed that stays with the person (see Units.nameSeed in world.ts)
 export function personName(w: World, unit: number): string {
-  const h = mix(unit, w.seed, w.units.look[unit] + 17);
+  const h = mix(w.units.nameSeed[unit], w.seed, w.units.look[unit] + 17);
   const kind = w.units.kind[unit];
   if (isAnimal(kind)) {
     const names = ANIMAL_NAMES[kind - KIND.SHEEP];
