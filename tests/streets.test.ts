@@ -1,18 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { T, R, B, KIND, TILE, CHUNK } from '../src/shared/constants';
-import { emptyWorld } from '../src/sim/world';
 import type { World, Kingdom } from '../src/sim/world';
 import { step, applyBrush } from '../src/sim/step';
 import { streetPlan, streetReach, isStreetTile, isAlley, STREET_RADIUS } from '../src/sim/layout';
 import { layStreets, layRoad, ROAD, STREET_WOOD_RESERVE } from '../src/sim/roads';
 import { paintRoads } from '../src/render/art/roads';
 import { PX } from '../src/render/art/terrain';
+import { flatWorld } from './helpers';
 
 function flat(size: number, trees: boolean): World {
-  const n = size * size;
-  const res = new Uint8Array(n);
-  if (trees) for (let i = 0; i < n; i++) if ((Math.imul(i, 2654435761) >>> 0) % 100 < 15) res[i] = R.TREE;
-  return emptyWorld(6, size, 'continents', new Uint8Array(n).fill(T.GRASS), res, new Uint8Array(n), new Uint8Array(n), new Int16Array(n).fill(-1));
+  const w = flatWorld(size, 6);
+  if (trees) for (let i = 0; i < w.res.length; i++) if ((Math.imul(i, 2654435761) >>> 0) % 100 < 15) w.res[i] = R.TREE;
+  return w;
 }
 
 function village(w: World, cx: number = 40, cy: number = 40): Kingdom {

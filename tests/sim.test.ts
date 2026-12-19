@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { T, B, KIND } from '../src/shared/constants';
 import { createRng } from '../src/sim/rng';
 import { generateWorld } from '../src/sim/worldgen';
-import { emptyWorld, createWorld, countKind } from '../src/sim/world';
+import { createWorld, countKind } from '../src/sim/world';
 import { findPath } from '../src/sim/pathfind';
 import { computeRingRadii, ringTiles, insideRing, pickGate, stageTrigger, RAYS } from '../src/sim/castle';
 import { calcPopularity } from '../src/sim/economy';
@@ -10,11 +10,7 @@ import { spawnUnit } from '../src/sim/units';
 import { step, applyBrush } from '../src/sim/step';
 import { serializeWorld, deserializeWorld } from '../src/sim/serialize';
 import { allRowSets } from '../src/render/spriteData';
-
-function flatWorld(size: number) {
-  const n = size * size;
-  return emptyWorld(1, size, 'continents', new Uint8Array(n).fill(T.GRASS), new Uint8Array(n), new Uint8Array(n), new Uint8Array(n), new Int16Array(n).fill(-1));
-}
+import { flatWorld } from './helpers';
 
 describe('rng', () => {
   it('is deterministic for a seed', () => {
