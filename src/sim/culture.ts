@@ -183,6 +183,17 @@ export function fatherOf(w: World, i: number): number {
   return valid(w, f.father[i]) ? f.father[i] : -1;
 }
 
+// The mother and the father of a person as they were recorded, also when they have died, so that kin can be followed through people who are gone (see lineOf in ruler.ts).
+// A parent is born before the child; a number that was given to someone born after the child, once the parent had died, is not the parent, and is left out.
+export function parentsOf(w: World, i: number): number[] {
+  const f = familyOf(w);
+  const out: number[] = [];
+  for (const p of [f.mother[i], f.father[i]]) {
+    if (p >= 0 && p < MAX_UNITS && f.stamp[p] !== 0 && f.stamp[p] < f.stamp[i]) out.push(p);
+  }
+  return out;
+}
+
 export function childrenOf(w: World, i: number): number {
   const f = familyOf(w);
   const u = w.units;
