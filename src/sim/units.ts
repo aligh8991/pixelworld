@@ -9,6 +9,7 @@ import { canBuildAt, UPGRADE } from './castle';
 import { initUnit, touch, pushEvent, tileOf, queryNear } from './world';
 import { pushFx } from './fx';
 import { gainTrait, chanceOf } from './culture';
+import { modsOf } from './traits';
 import type { World, Kingdom } from './world';
 
 // where each person was the last time we checked, to notice anyone who has stopped moving
@@ -282,15 +283,17 @@ function tryAssign(w: World, i: number, kd: Kingdom, job: number): boolean {
 function startWork(w: World, i: number): void {
   const u = w.units;
   const job = u.job[i];
+  // a person's traits and genes make the work quicker or slower (see modsOf in traits.ts)
+  const pace = modsOf(w, i).work;
   u.state[i] = ST.WORK;
   u.path[i] = null;
   u.moving[i] = 0;
   if (job === JOB.BUILD) {
     const kd = w.kingdoms[u.kingdom[i]];
     const it = kd.plan[u.target[i]];
-    u.timer[i] = it ? it.work : 3;
+    u.timer[i] = (it ? it.work : 3) / pace;
   } else {
-    u.timer[i] = jobDuration(job);
+    u.timer[i] = jobDuration(job) / pace;
   }
 }
 
@@ -669,7 +672,7 @@ function updatePerson(w: World, i: number): void {
       u.timer[i] = 0.2;
       return;
     }
-    if (moveAlong(w, i, KIND_SPEED[u.kind[i]])) {
+    if (moveAlong(w, i, KIND_SPEED[u.kind[i]] * modsOf(w, i).speed)) {
       const job = u.job[i];
       if (job >= JOB.WOOD && job <= JOB.BUILD) startWork(w, i);
       else if (job === JOB.WANDER && u.target[i] <= -2) {
@@ -747,13 +750,22 @@ function guard(w: World, i: number): number {
   return k >= 0 && generalOf(k) === i ? 0.7 : 1;
 }
 
+// how hard a person hits and how much it takes to bring them down, from their traits and genes (see modsOf in traits.ts); animals have neither
+function power(w: World, i: number): number {
+  return w.units.kind[i] < 4 ? modsOf(w, i).damage : 1;
+}
+
+function toughness(w: World, i: number): number {
+  return w.units.kind[i] < 4 ? modsOf(w, i).health : 1;
+}
+
 function hit(w: World, a: number, b: number): void {
   const u = w.units;
   // soldiers hit harder and take less damage; a general and the soldiers near him hit harder still
   const ca = soldier[a] === 1 ? commandBonus(w, a) : 1;
   const cb = soldier[b] === 1 ? commandBonus(w, b) : 1;
-  u.hp[b] -= KIND_DMG[u.kind[a]] * (soldier[a] === 1 ? 2.2 : 1) * (soldier[b] === 1 ? 0.6 : 1) * ca * guard(w, b) * DT;
-  u.hp[a] -= KIND_DMG[u.kind[b]] * (soldier[b] === 1 ? 2.2 : 1) * (soldier[a] === 1 ? 0.6 : 1) * cb * guard(w, a) * DT * 0.8;
+  u.hp[b] -= (KIND_DMG[u.kind[a]] * (soldier[a] === 1 ? 2.2 : 1) * (soldier[b] === 1 ? 0.6 : 1) * ca * guard(w, b) * DT * power(w, a)) / toughness(w, b);
+  u.hp[a] -= (KIND_DMG[u.kind[b]] * (soldier[b] === 1 ? 2.2 : 1) * (soldier[a] === 1 ? 0.6 : 1) * cb * guard(w, a) * DT * 0.8 * power(w, b)) / toughness(w, a);
   u.bubble[a] = BUB.FIGHT;
   u.bubble[b] = BUB.FIGHT;
   // the attacker turns to face the one it hits

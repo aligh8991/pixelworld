@@ -8,6 +8,7 @@ import { kingdomName } from './names';
 import { claimArea, spawnUnit } from './units';
 import { queryNear, touch, pushEvent, tileOf } from './world';
 import { popularityBonus } from './bonus';
+import { modsOf } from './traits';
 import type { World, Kingdom, PlanItem } from './world';
 
 // WHICH FILE IS WHICH: this file (kingdom.ts, without an s) is about ONE VILLAGE: founding it (createKingdom, foundKingdom, foundingScan), its houses, fields and upgrades,
@@ -434,7 +435,7 @@ export function healBorders(w: World): void {
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
           if ((dx === 0 && dy === 0) || x + dx < 0 || y + dy < 0 || x + dx >= n || y + dy >= n) continue;
-          const o = w.owner[(y + dy) * n + x + dx];
+          const o = w.owner[(y + dy) * n + (x + dx)];
           if (o >= 0 && o !== kd.id) count[o] = (count[o] || 0) + 1;
         }
       }
@@ -530,6 +531,7 @@ export function updateKingdoms(w: World): void {
 
   // births: an adult woman and at least one adult man in the same kingdom, room in the houses, food and good spirits.
   // At the limit of the village nobody is born, and a woman who is already with child waits, until someone dies and makes room.
+  // The traits and genes of the woman make the chance of a child greater or smaller (see modsOf in traits.ts).
   for (let i = 0; i < u.count; i++) {
     if (u.alive[i] === 0 || u.kind[i] > KIND.DWARF || u.sex[i] !== 1) continue;
     const k = u.kingdom[i];
@@ -561,7 +563,7 @@ export function updateKingdoms(w: World): void {
       u.ty[i] -= 1;
       continue;
     }
-    if (men[k] > 0 && kd.pop < roomOf(kd) && kd.food >= kd.pop * 1.2 && kd.popularity >= 35 && w.rng.chance(CONCEIVE_CHANCE * (kd.popularity >= 70 ? 1.3 : 1))) {
+    if (men[k] > 0 && kd.pop < roomOf(kd) && kd.food >= kd.pop * 1.2 && kd.popularity >= 35 && w.rng.chance(CONCEIVE_CHANCE * (kd.popularity >= 70 ? 1.3 : 1) * modsOf(w, i).fertility)) {
       u.tx[i] = w.rng.range(PREGNANCY_SEC[0], PREGNANCY_SEC[1]);
     }
   }
