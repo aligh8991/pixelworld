@@ -33,11 +33,12 @@ const TOAST_KINDS = ['found', 'fall', 'starve', 'stage', 'predator', 'war', 'pea
 const TIME_NEXT: Record<TimeMode, TimeMode> = { auto: 'day', day: 'night', night: 'auto' };
 const TIME_NAME: Record<TimeMode, string> = { auto: 'Auto', day: 'Always day', night: 'Always night' };
 
-// Text and icons in the windows are drawn without smoothing, so the pixel art stays sharp. The label of a button that was just pressed fades out under the top bar.
+// Text and icons in the windows are drawn without smoothing, so the pixel art stays sharp. The font of the windows is set by the windows themselves (see wbWindow.tsx and type.ts).
+// The label of a button that was just pressed fades out under the top bar.
 const UI_CSS = `
-.wb-win,.wb-win *,.ub-wrap,.ub-wrap *{-webkit-font-smoothing:none;font-smooth:never;text-rendering:optimizeSpeed;font-family:'Courier New',monospace}
+.wb-win,.wb-win *,.ub-wrap,.ub-wrap *{-webkit-font-smoothing:none;font-smooth:never;text-rendering:optimizeSpeed}
 .wb-win svg,.wb-win img,.ub-wrap svg,.ub-wrap img{image-rendering:pixelated}
-.btn-tip{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 80px);transform:translateX(-50%);z-index:30;padding:4px 16px;background:#3a2414;border:4px solid #7a5434;color:#f0c75e;font:bold 14px 'Courier New',monospace;white-space:nowrap;pointer-events:none;animation:btntip 1.5s steps(8,end) forwards}
+.btn-tip{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 80px);transform:translateX(-50%);z-index:30;padding:4px 16px;background:#3a2414;border:4px solid #7a5434;color:#f0c75e;font-weight:bold;font-size:var(--fs-m,14px);font-family:var(--font-body,'Courier New',monospace);white-space:nowrap;pointer-events:none;animation:btntip 1.5s steps(8,end) forwards}
 @keyframes btntip{0%{opacity:0}10%{opacity:1}75%{opacity:1}100%{opacity:0}}
 `;
 
@@ -270,7 +271,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     return () => clearInterval(id);
   }, [localSettings.showFps]);
 
-  // kingdom name labels: shown on the far map, fading out as you zoom in
+  // kingdom name labels: shown on the far map, fading out as you zoom in (in the pixel font of the page, see type.ts)
   useEffect(() => {
     if (!ready) return;
     let raf = 0;
@@ -294,7 +295,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
           let el = els.get(k.id);
           if (!el) {
             el = document.createElement('div');
-            el.style.cssText = 'position:absolute;left:0;top:0;padding:2px 6px;border:2px solid #fff;background:rgba(42,31,45,.8);color:#fff;font:bold 11px "Courier New",monospace;white-space:nowrap;pointer-events:none';
+            el.style.cssText = 'position:absolute;left:0;top:0;padding:2px 6px;border:2px solid #fff;background:rgba(42,31,45,.8);color:#fff;font-weight:bold;font-size:var(--fs-s,11px);font-family:var(--font-body,"Courier New",monospace);white-space:nowrap;pointer-events:none';
             box.appendChild(el);
             els.set(k.id, el);
           }
