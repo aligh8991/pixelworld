@@ -5,13 +5,14 @@ import { setWindTuning } from '../render/windTuning';
 
 // The inside of the menu windows (history, settings and the pieces they are made of; the kingdoms are in KingdomsWindow.tsx), in the colours of the theme.
 // They sit in the frame of wbWindow.tsx, so they use the same spaces: 8 pixels inside a group, 16 between groups, and controls 48 pixels high.
+// The text sizes are those of type.ts (--fs-s for hints, --fs-m for everything else).
 export const MENU_CSS = `
 .wb-sec{display:flex;flex-direction:column;gap:8px}
-.wb-sec h3{margin:0;padding:8px 12px;background:var(--wb-wood);color:var(--wb-title);font-size:14px}
+.wb-sec h3{margin:0;padding:8px 12px;background:var(--wb-wood);color:var(--wb-title);font-size:var(--fs-m,16px)}
 .wb-seg{display:flex;gap:4px}
-.wb-segb{flex:1;min-width:0;height:48px;padding:0 4px;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);color:var(--wb-ink);font:bold 14px 'Courier New',monospace;cursor:pointer}
+.wb-segb{flex:1;min-width:0;height:48px;padding:0 4px;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);color:var(--wb-ink);font-weight:bold;font-size:var(--fs-m,16px);font-family:inherit;cursor:pointer}
 .wb-segb.on{background:var(--wb-accent);border-color:var(--wb-wood-dark);color:#fff}
-.wb-hint{margin:0;font-size:12px;line-height:1.3;opacity:.75}
+.wb-hint{margin:0;font-size:var(--fs-s,12px);line-height:1.3;opacity:.75}
 .wb-sltop{display:flex;justify-content:space-between;gap:8px;font-weight:bold}
 .wb-range{width:100%;height:32px;margin:0;accent-color:var(--wb-accent)}
 .wb-rowbtn{display:flex;flex-direction:column;gap:8px;width:100%;padding:8px;text-align:left;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);color:var(--wb-ink);font:inherit;cursor:pointer}
@@ -21,7 +22,7 @@ export const MENU_CSS = `
 .wb-rownums{display:flex;flex-wrap:wrap;gap:8px 16px;color:var(--wb-num);font-weight:bold}
 .wb-log{display:flex;gap:8px;width:100%;min-height:48px;padding:8px;align-items:center;text-align:left;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);color:var(--wb-ink);font:inherit;cursor:pointer}
 .wb-log .yr{flex:none;color:var(--wb-accent);font-weight:bold}
-.wb-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:48px;padding:8px 12px;text-align:left;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);color:var(--wb-ink);font:bold 14px 'Courier New',monospace;cursor:pointer}
+.wb-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:48px;padding:8px 12px;text-align:left;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);color:var(--wb-ink);font-weight:bold;font-size:var(--fs-m,16px);font-family:inherit;cursor:pointer}
 .wb-toggle .on{color:var(--wb-ok)}
 .wb-toggle .off{color:var(--wb-danger)}
 .wb-btn.primary{background:var(--wb-ok);color:#fff}

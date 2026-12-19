@@ -52,8 +52,8 @@ function tile(color: string, on: boolean, dim: boolean): CSSProperties {
     cursor: 'pointer',
     color: 'var(--wb-num)',
     fontWeight: 'bold',
-    fontSize: 12,
-    fontFamily: "'Courier New',monospace",
+    fontSize: 'var(--fs-s, 12px)',
+    fontFamily: "var(--font-label, 'Courier New', monospace)",
   };
 }
 

@@ -6,7 +6,7 @@ import { PixelIcon } from './pixelIcons';
 // The Wars page, in the colours of the theme. Every war going on is a card with the two kingdoms on either side of crossed swords, and under each the dead and the soldiers left;
 // the clock shows how long the war has lasted, and a bar under a kingdom fills in the colour of the enemy as that enemy takes its village.
 // Every war being plotted is a card with a dagger and a bar that fills until the war is declared.
-// Tapping a kingdom flies you to it. A white flag ends a war and a cross stops a plot.
+// Tapping a kingdom flies you to it. A white flag ends a war and a cross stops a plot. The text sizes are those of type.ts.
 export interface WarsPanelProps {
   stats: Stats | null;
   onJump: (x: number, y: number) => void;
@@ -31,8 +31,8 @@ function clock(seconds: number): string {
 const card: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 8 };
 const row: CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 };
 const side: CSSProperties = { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4, textAlign: 'left', background: 'none', border: 'none', color: 'inherit', font: 'inherit', padding: 4, cursor: 'pointer' };
-const stat: CSSProperties = { display: 'flex', alignItems: 'center', gap: 4, fontSize: 14, color: 'var(--wb-num)', fontWeight: 'bold' };
-const nameStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, fontWeight: 'bold', fontSize: 14, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' };
+const stat: CSSProperties = { display: 'flex', alignItems: 'center', gap: 4, fontSize: 'var(--fs-s, 12px)', color: 'var(--wb-num)', fontWeight: 'bold' };
+const nameStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, fontWeight: 'bold', fontSize: 'var(--fs-m, 16px)', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' };
 const barBack: CSSProperties = { display: 'block', width: '100%', height: 8, background: 'var(--wb-paper-line)' };
 
 interface SideProps {
