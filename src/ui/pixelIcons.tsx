@@ -2,7 +2,9 @@
 // Each icon is rows of letters: a dot is empty, every other letter is a colour of the icon's palette.
 // An icon can take one colour of its own (a kingdom's colour on a banner) through the letter c.
 // Every pixel of an icon is drawn a whole number of screen pixels wide (the size asked for is rounded to the nearest whole scale), so no icon is ever blurred.
+// The icons of the traits and the genes are in traitIcons.ts.
 import type { ReactElement } from 'react';
+import { TRAIT_ICONS } from './traitIcons';
 
 interface IconArt {
   rows: string[];
@@ -130,6 +132,7 @@ export const ICONS: Record<string, IconArt> = {
     rows: ['..rr.rr..', '...rrr...', 'bbbbrbbbb', 'bbbbrbbbb', 'rrrrrrrrr', 'bbbbrbbbb', 'bbbbrbbbb', 'bbbbrbbbb'],
     palette: { b: '#5a7ab8', r: '#d23a3a' },
   },
+  ...TRAIT_ICONS,
 };
 
 export function PixelIcon(p: { name: string; size?: number; color?: string }): ReactElement | null {
