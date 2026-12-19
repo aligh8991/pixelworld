@@ -1,12 +1,14 @@
 import { DT, YEAR_SEC, ADULT_AGE, T, R, B, ST, JOB, BUB, KIND, KIND_SPEED, KIND_DMG, KIND_HUNGER, WOOD_MUL, STONE_MUL, SOLID, MAX_UNITS, ORES } from '../shared/constants';
 import { FX } from '../shared/fx';
 import { BX } from '../shared/buildings';
+import { TRAIT } from '../shared/traits';
 import { rebuildReady, rebuildFirst } from './rebuild';
 import { soldier, warStats, enemiesOf, generalOf, commandBonus, armyGathered, isRouting, noteDeath } from './war';
 import { findPath, isWalkable } from './pathfind';
 import { canBuildAt, UPGRADE } from './castle';
 import { initUnit, touch, pushEvent, tileOf, queryNear } from './world';
 import { pushFx } from './fx';
+import { gainTrait, chanceOf } from './culture';
 import type { World, Kingdom } from './world';
 
 // where each person was the last time we checked, to notice anyone who has stopped moving
@@ -772,6 +774,8 @@ function hit(w: World, a: number, b: number): void {
   if (u.hp[b] <= 0) {
     const cause = u.kind[a] === KIND.WOLF ? 'wolf' : u.kind[a] === KIND.BEAR ? 'bear' : u.kind[a] < 4 ? 'war' : 'wounds';
     killUnit(w, b, cause);
+    // a person who kills a person in battle may be hardened by it
+    if (u.kind[a] < 4 && u.kind[b] < 4 && chanceOf(w, a, 19, 0.1)) gainTrait(w, a, TRAIT.BRAVE, 'in battle');
     u.hunger[a] = Math.max(0, u.hunger[a] - 60);
     u.state[a] = ST.IDLE;
     u.target[a] = -1;
