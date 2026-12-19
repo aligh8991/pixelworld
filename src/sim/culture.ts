@@ -1,7 +1,9 @@
 import { KIND, YEAR_SEC, DT, ADULT_AGE, MAX_UNITS } from '../shared/constants';
+import { TRAIT, TRAITS } from '../shared/traits';
 import { lawsOf } from './laws';
 import { addOpinion } from './relations';
-import { inheritFrom } from './traits';
+import { inheritFrom, giveTrait } from './traits';
+import { record } from './chronicle';
 import type { World, Kingdom } from './world';
 
 // Culture: names, languages, traits, families, clans, faiths and the cultures of kingdoms. Animals have names, traits and mothers too.
@@ -101,6 +103,21 @@ export function kingdomCulture(w: World, id: number): string {
 
 export function kingdomTongue(w: World, kd: Kingdom): string {
   return DIALECTS[mix(kd.id, w.seed, 3) % DIALECTS.length] + ' ' + TONGUES[kd.race].name;
+}
+
+// ---- life events ----
+
+// Whether a thing with this chance happens to this person at this moment. It is worked out from the person's number and the tick, so it never touches the random numbers of the world.
+// Different things use different salts, so they do not happen to the same people at the same moments.
+export function chanceOf(w: World, i: number, salt: number, p: number): boolean {
+  return mix(w.units.pid[i], w.seed, (salt * 7919) ^ w.tick) / 4294967296 < p;
+}
+
+// A person takes on a trait because of something that happened to them (a person who held the opposite trait loses it). The chronicle says so. Returns false when they had the trait already.
+export function gainTrait(w: World, i: number, t: number, why: string): boolean {
+  if (!giveTrait(w, i, t)) return false;
+  record(w, 'life', personName(w, i) + ' became ' + TRAITS[t].name.toLowerCase() + ' ' + why, w.units.kingdom[i], w.units.pid[i], 0, false);
+  return true;
 }
 
 // ---- families and clans ----
@@ -313,6 +330,16 @@ function assignParents(w: World, f: Family, i: number): void {
   if (parent >= 0) f.clan[i] = clanOf(w, parent);
 }
 
+// The death of a child is felt by the parents who are alive: a grieving parent may turn to faith.
+function mourn(w: World, i: number): void {
+  const k = kinOf(w).get(w.units.pid[i]);
+  if (!k) return;
+  for (const p of [k[0], k[1]]) {
+    const j = livingSlot(w, p);
+    if (j >= 0 && w.units.kind[j] < 4 && chanceOf(w, j, 13, 0.25)) gainTrait(w, j, TRAIT.PIOUS, 'in grief for a lost child');
+  }
+}
+
 // Lets go of the kin records of the dead whom nobody alive is within four generations of. The records of the living are always kept.
 function pruneKin(w: World): void {
   const kin = kinOf(w);
@@ -344,13 +371,24 @@ function pruneKin(w: World): void {
   for (const p of drop) kin.delete(p);
 }
 
-// Called every second of game time: finds the babies that were just born and gives them parents; with the culture law on, shared and different faiths change what kingdoms think of each other.
+// Called every second of game time: finds the babies that were just born and gives them parents, notices the children who have died since the last second, and lets the starving harden;
+// with the culture law on, shared and different faiths change what kingdoms think of each other.
 export function updateCulture(w: World): void {
   const u = w.units;
   const f = familyOf(w);
   for (let i = 0; i < u.count; i++) {
-    if (u.alive[i] !== 1 || u.kind[i] > KIND.BEAR) continue;
+    if (u.kind[i] > KIND.BEAR) continue;
+    if (u.alive[i] !== 1) {
+      // someone who has died since the last second (a place that was used again by someone new before this second is not noticed)
+      if (f.owner[i] !== 0) {
+        if (f.owner[i] === u.pid[i] && u.kind[i] < 4 && u.age[i] < ADULT_AGE) mourn(w, i);
+        f.owner[i] = 0;
+      }
+      continue;
+    }
     if (fresh(w, f, i) && u.age[i] < 1.5 && (u.kingdom[i] >= 0 || isAnimal(u.kind[i]))) assignParents(w, f, i);
+    // a person who is starving may be hardened by it
+    if (u.kind[i] < 4 && u.hunger[i] > 75 && chanceOf(w, i, 17, 0.01)) gainTrait(w, i, TRAIT.TOUGH, 'after surviving a famine');
   }
   // every two minutes of game time
   if (w.tick % 1200 === 0) pruneKin(w);
