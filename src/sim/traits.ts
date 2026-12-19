@@ -74,6 +74,56 @@ export function rollFounder(w: World, i: number): void {
   rollGenes(w, i);
 }
 
+const ALL_TRAITS = (1 << TRAIT_COUNT) - 1;
+
+// the chance that a gene changes by one level at a birth, before the mutagenic gene of the parents is counted
+const MUTATION = 0.03;
+
+// A child of two parents (or of one, when the other is unknown: pass -1). Each gene comes from one parent or the other, and may change by one level, more often when a parent has the mutagenic gene.
+// A trait of a parent is passed on more often when both parents have it, and less often the more traits the child has already; there is also a small chance of a trait that neither parent has.
+// Opposite traits never meet in a child. With no parent at all the person is left as the roll of rollFounder made them.
+export function inheritFrom(w: World, i: number, a: number, b: number): void {
+  if (a < 0 && b < 0) return;
+  const u = w.units;
+  const pa = a >= 0 ? a : b;
+  const pb = b >= 0 ? b : a;
+  const next = stream(w, i, 7000);
+  const mutagen = GENES[GENE.MUTAGENIC].steps;
+  const mutate = MUTATION + Math.max(mutagen[geneLevel(w, pa, GENE.MUTAGENIC)], mutagen[geneLevel(w, pb, GENE.MUTAGENIC)]) / 100;
+  u.genes[i] = 0;
+  for (let g = 0; g < GENE_COUNT; g++) {
+    const from = next() < 0.5 ? pa : pb;
+    let level = geneLevel(w, from, g);
+    const changes = next() < mutate;
+    const up = next() < 0.5;
+    if (changes) level += up ? 1 : -1;
+    setGene(w, i, g, level);
+  }
+  u.traits[i] = 0;
+  const both = a >= 0 && b >= 0;
+  const bitsA = u.traits[pa] & ALL_TRAITS;
+  const bitsB = u.traits[pb] & ALL_TRAITS;
+  const start = Math.floor(next() * TRAIT_COUNT);
+  let have = 0;
+  for (let k = 0; k < TRAIT_COUNT; k++) {
+    const t = (start + k) % TRAIT_COUNT;
+    const inA = (bitsA >> t) & 1;
+    const inB = (bitsB >> t) & 1;
+    if (!inA && !inB) continue;
+    const p = (both && inA && inB ? 0.55 : 0.35) * Math.pow(0.7, have);
+    const roll = next();
+    const opp = TRAITS[t].opposite;
+    if (roll < p && !(opp >= 0 && hasTrait(w, i, opp))) {
+      giveTrait(w, i, t);
+      have++;
+    }
+  }
+  const luck = next();
+  const pick = Math.floor(next() * TRAIT_COUNT);
+  const pickOpp = TRAITS[pick].opposite;
+  if (luck < 0.2 * Math.pow(0.7, have) && !hasTrait(w, i, pick) && !(pickOpp >= 0 && hasTrait(w, i, pickOpp))) giveTrait(w, i, pick);
+}
+
 // what a person's traits and genes add up to: multipliers for the percentage stats (1 is the plain value) and points for happy, aura and luck
 export type Mods = Record<StatKey, number>;
 

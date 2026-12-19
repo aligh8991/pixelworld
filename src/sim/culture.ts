@@ -1,6 +1,7 @@
 import { KIND, YEAR_SEC, DT, ADULT_AGE, MAX_UNITS } from '../shared/constants';
 import { lawsOf } from './laws';
 import { addOpinion } from './relations';
+import { inheritFrom } from './traits';
 import type { World, Kingdom } from './world';
 
 // Culture: names, languages, traits, families, clans, faiths and the cultures of kingdoms. Animals have names, traits and mothers too.
@@ -270,7 +271,7 @@ export function herdAround(w: World, i: number, radius: number): number {
   return c;
 }
 
-// A baby person gets the nearest grown woman who has just given birth as its mother, the nearest grown man of its kingdom as its father, and its father's clan.
+// A baby person gets the nearest grown woman who has just given birth as its mother, the nearest grown man of its kingdom as its father, and its father's clan; its genes and traits come from them (see inheritFrom in traits.ts).
 // A baby animal gets the nearest grown animal of its kind as its mother.
 function assignParents(w: World, f: Family, i: number): void {
   const u = w.units;
@@ -304,7 +305,10 @@ function assignParents(w: World, f: Family, i: number): void {
       dad = j;
     }
   }
-  if (mom >= 0 || dad >= 0) kin.set(u.pid[i], [mom >= 0 ? u.pid[mom] : 0, dad >= 0 ? u.pid[dad] : 0, birthTick(w, i)]);
+  if (mom >= 0 || dad >= 0) {
+    kin.set(u.pid[i], [mom >= 0 ? u.pid[mom] : 0, dad >= 0 ? u.pid[dad] : 0, birthTick(w, i)]);
+    inheritFrom(w, i, mom, dad);
+  }
   const parent = dad >= 0 ? dad : mom;
   if (parent >= 0) f.clan[i] = clanOf(w, parent);
 }
