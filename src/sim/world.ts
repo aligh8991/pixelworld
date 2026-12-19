@@ -1,7 +1,7 @@
 import { createRng } from './rng';
 import type { Rng } from './rng';
 import { generateWorld } from './worldgen';
-import { rollFounder } from './traits';
+import { rollFounder, modsOf } from './traits';
 import { record } from './chronicle';
 import { MAX_UNITS, DT, YEAR_SEC, T, KIND_HP } from '../shared/constants';
 import type { TerrainStyle } from '../shared/constants';
@@ -256,6 +256,8 @@ export function initUnit(w: World, i: number, kind: number, x: number, y: number
   u.hunger[i] = w.rng.range(0, 30);
   u.age[i] = age;
   u.maxAge[i] = kind < 4 ? w.rng.range(60, 90) : w.rng.range(40, 70);
+  // the traits and genes of a person make their life shorter or longer
+  if (kind < 4) u.maxAge[i] *= modsOf(w, i).lifespan;
   u.state[i] = 0;
   u.job[i] = 0;
   u.kingdom[i] = kingdom;

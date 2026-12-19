@@ -20,8 +20,17 @@ function stream(w: World, i: number, salt: number): () => number {
   return () => mix(pid, w.seed, salt + k++ * 101) / 4294967296;
 }
 
+const ALL_TRAITS = (1 << TRAIT_COUNT) - 1;
+
 export function hasTrait(w: World, i: number, t: number): boolean {
   return (w.units.traits[i] & (1 << t)) !== 0;
+}
+
+// the names of the traits a person has, in the order of the catalog, in small letters
+export function traitNames(w: World, i: number): string[] {
+  const out: string[] = [];
+  for (const t of TRAITS) if (hasTrait(w, i, t.id)) out.push(t.name.toLowerCase());
+  return out;
 }
 
 // Gives a trait. A person who holds the opposite trait loses it and takes this one instead. Returns false when they had the trait already.
@@ -74,17 +83,17 @@ export function rollFounder(w: World, i: number): void {
   rollGenes(w, i);
 }
 
-const ALL_TRAITS = (1 << TRAIT_COUNT) - 1;
-
 // the chance that a gene changes by one level at a birth, before the mutagenic gene of the parents is counted
 const MUTATION = 0.03;
 
 // A child of two parents (or of one, when the other is unknown: pass -1). Each gene comes from one parent or the other, and may change by one level, more often when a parent has the mutagenic gene.
 // A trait of a parent is passed on more often when both parents have it, and less often the more traits the child has already; there is also a small chance of a trait that neither parent has.
 // Opposite traits never meet in a child. With no parent at all the person is left as the roll of rollFounder made them.
+// The lifespan of the child follows its new traits and genes.
 export function inheritFrom(w: World, i: number, a: number, b: number): void {
   if (a < 0 && b < 0) return;
   const u = w.units;
+  const lifeBefore = modsOf(w, i).lifespan;
   const pa = a >= 0 ? a : b;
   const pb = b >= 0 ? b : a;
   const next = stream(w, i, 7000);
@@ -122,14 +131,14 @@ export function inheritFrom(w: World, i: number, a: number, b: number): void {
   const pick = Math.floor(next() * TRAIT_COUNT);
   const pickOpp = TRAITS[pick].opposite;
   if (luck < 0.2 * Math.pow(0.7, have) && !hasTrait(w, i, pick) && !(pickOpp >= 0 && hasTrait(w, i, pickOpp))) giveTrait(w, i, pick);
+  u.maxAge[i] = (u.maxAge[i] / lifeBefore) * modsOf(w, i).lifespan;
 }
 
 // what a person's traits and genes add up to: multipliers for the percentage stats (1 is the plain value) and points for happy, aura and luck
 export type Mods = Record<StatKey, number>;
 
-export function modsOf(w: World, i: number): Mods {
+function addUp(bits: number, genes: number): Mods {
   const sum: Mods = { damage: 0, speed: 0, health: 0, lifespan: 0, fertility: 0, work: 0, learn: 0, rule: 0, diplomacy: 0, happy: 0, aura: 0, luck: 0 };
-  const bits = w.units.traits[i];
   for (let t = 0; t < TRAIT_COUNT; t++) {
     if ((bits & (1 << t)) === 0) continue;
     const fx = TRAITS[t].effects;
@@ -138,10 +147,10 @@ export function modsOf(w: World, i: number): Mods {
     });
   }
   // a harmful gene dulls the effect of all the others
-  const dull = 1 - GENES[GENE.HARMFUL].steps[geneLevel(w, i, GENE.HARMFUL)] / 100;
+  const dull = 1 - GENES[GENE.HARMFUL].steps[(genes >> (2 * GENE.HARMFUL)) & 3] / 100;
   for (let g = 0; g < GENE.MUTAGENIC; g++) {
     const stat = GENES[g].stat;
-    if (stat !== null) sum[stat] += GENES[g].steps[geneLevel(w, i, g)] * dull;
+    if (stat !== null) sum[stat] += GENES[g].steps[(genes >> (2 * g)) & 3] * dull;
   }
   const out: Mods = { damage: 1, speed: 1, health: 1, lifespan: 1, fertility: 1, work: 1, learn: 1, rule: 1, diplomacy: 1, happy: 0, aura: 0, luck: 0 };
   (Object.keys(out) as StatKey[]).forEach((k) => {
@@ -150,4 +159,20 @@ export function modsOf(w: World, i: number): Mods {
     out[k] = Math.max(lim[0], Math.min(lim[1], v));
   });
   return out;
+}
+
+// The sums are kept for every combination of traits and genes that has come up, because the fighting and the walking ask for them again and again. The numbers that come back are shared, so nobody may change them.
+const memo = new Map<number, Mods>();
+
+export function modsOf(w: World, i: number): Mods {
+  const bits = w.units.traits[i] & ALL_TRAITS;
+  const genes = w.units.genes[i];
+  const key = bits * 65536 + genes;
+  let m = memo.get(key);
+  if (!m) {
+    if (memo.size > 4000) memo.clear();
+    m = addUp(bits, genes);
+    memo.set(key, m);
+  }
+  return m;
 }

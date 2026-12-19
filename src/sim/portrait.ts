@@ -2,6 +2,7 @@ import { KIND_NAMES } from '../shared/constants';
 import { knowledgeLines } from './knowledge';
 import { carriedText } from './gear';
 import { CLAN_NAMES, personName, personTraits, clanOf, motherOf, fatherOf, childrenOf, herdAround, kingdomFaith, kingdomCulture, kingdomTongue, moodWord } from './culture';
+import { traitNames } from './traits';
 import type { World, Kingdom } from './world';
 
 // What the inspect window says about people, animals and kingdoms: names, clans, traits, moods, faith, family, what they carry and what a kingdom knows.
@@ -26,7 +27,9 @@ export function personLines(w: World, i: number): string[] {
   const u = w.units;
   const k = u.kingdom[i];
   const out: string[] = [];
-  out.push('Clan ' + CLAN_NAMES[clanOf(w, i)] + ', ' + personTraits(w, i).join(' and '));
+  // a person has the traits that come from the catalog of traits (see shared/traits.ts)
+  const traits = traitNames(w, i);
+  out.push('Clan ' + CLAN_NAMES[clanOf(w, i)] + ', ' + (traits.length > 0 ? traits.join(', ') : 'no marked traits'));
   out.push('Mood: ' + moodWord(w, i));
   out.push('Lifespan: ' + Math.floor(u.maxAge[i]) + ' years');
   if (k >= 0 && w.kingdoms[k] && w.kingdoms[k].alive) out.push('Faith: ' + kingdomFaith(w, k).name);

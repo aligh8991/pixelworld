@@ -5,7 +5,7 @@ import { createRng } from './rng';
 import { MAX_UNITS } from '../shared/constants';
 import { TRAIT, TRAIT_FOUNDER_FLAG } from '../shared/traits';
 import { personTraits } from './culture';
-import { giveTrait, rollGenes } from './traits';
+import { giveTrait, rollGenes, modsOf } from './traits';
 import { exportExtras, importExtras } from './extras';
 
 const FIELDS = ['alive', 'kind', 'sex', 'look', 'pid', 'nameSeed', 'traits', 'genes', 'x', 'y', 'hp', 'hunger', 'age', 'maxAge', 'state', 'job', 'kingdom', 'timer', 'target', 'tx', 'ty', 'bubble', 'face', 'moving', 'pathI'];
@@ -76,7 +76,7 @@ export function deserializeWorld(d: SaveData): World {
   let top = 0;
   for (let i = 0; i < u.count; i++) if (u.pid[i] > top) top = u.pid[i];
   w.nextPid = Math.max(d.units.nextPid || 1, top + 1);
-  // A save from before traits and genes: every person keeps the old traits that have a match among the new ones, gets genes rolled from their number, and is marked as having no known ancestry.
+  // A save from before traits and genes: every person keeps the old traits that have a match among the new ones, gets genes rolled from their number, and is marked as having no known ancestry. Their lifespan follows.
   if (!d.units.traits) {
     for (let i = 0; i < u.count; i++) {
       if (u.kind[i] >= 4) continue;
@@ -86,6 +86,7 @@ export function deserializeWorld(d: SaveData): World {
         if (t !== undefined) giveTrait(w, i, t);
       }
       rollGenes(w, i);
+      u.maxAge[i] *= modsOf(w, i).lifespan;
     }
   }
   w.kingdoms = JSON.parse(JSON.stringify(d.kingdoms));
