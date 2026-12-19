@@ -20,7 +20,7 @@ function advance(w: World, years: number): void {
 }
 
 describe('the crown', () => {
-  it('passes to the eldest grown child, and not to the oldest grown-up', () => {
+  it('passes to the eldest grown child, then to a brother or a sister, and not to the oldest grown-up', () => {
     const w = world();
     const a = createKingdom(w, KIND.HUMAN, 40, 50);
     const u = w.units;
@@ -44,12 +44,10 @@ describe('the crown', () => {
     killUnit(w, father, 'old age');
     updateRulers(w);
     expect((rulerOf(w, a.id) as { unit: number }).unit).toBe(elder);
-    // and when the eldest dies, the younger child is next
+    // the eldest dies as well: the younger child is next, and the oldest grown-up is passed over again
     killUnit(w, elder, 'old age');
     updateRulers(w);
-    expect(younger).toBeGreaterThanOrEqual(0);
-    const next = rulerOf(w, a.id);
-    expect(next).toBeDefined();
+    expect((rulerOf(w, a.id) as { unit: number }).unit).toBe(younger);
   });
 
   it('goes to the oldest grown-up of the capital when the ruler had no family', () => {

@@ -209,6 +209,8 @@ export function updateRulers(w: World): void {
     }
     const r: Ruler = { unit: heir, name: rulerName(w, heir), trait: traitFor(w, heir), crowned: w.tick };
     rulers.set(kid, r);
+    // the line of the new ruler is worked out at once, so that it is ready if they die before the next second
+    lines.set(kid, lineOf(w, heir, cap));
     pushEvent(w, 'ruler', rulerTitle(capital.race, u.sex[heir] === 1) + ' ' + r.name + (inherited ? ' inherits the crown of ' : ' now rules ') + capital.name, capital.cx, capital.cy, cap);
     // the crowning is shown on the map as a golden flash where the new ruler stands
     pushFx(w, FX.CROWN, u.x[heir], u.y[heir], capital.color, 0);
