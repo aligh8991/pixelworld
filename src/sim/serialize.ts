@@ -3,12 +3,26 @@ import type { World } from './world';
 import type { SaveData } from '../shared/protocol';
 import { createRng } from './rng';
 import { MAX_UNITS } from '../shared/constants';
+import { TRAIT, TRAIT_FOUNDER_FLAG } from '../shared/traits';
+import { personTraits } from './culture';
+import { giveTrait, rollGenes } from './traits';
 import { exportExtras, importExtras } from './extras';
 
-const FIELDS = ['alive', 'kind', 'sex', 'look', 'pid', 'nameSeed', 'x', 'y', 'hp', 'hunger', 'age', 'maxAge', 'state', 'job', 'kingdom', 'timer', 'target', 'tx', 'ty', 'bubble', 'face', 'moving', 'pathI'];
+const FIELDS = ['alive', 'kind', 'sex', 'look', 'pid', 'nameSeed', 'traits', 'genes', 'x', 'y', 'hp', 'hunger', 'age', 'maxAge', 'state', 'job', 'kingdom', 'timer', 'target', 'tx', 'ty', 'bubble', 'face', 'moving', 'pathI'];
 
-// Save versions: 1 had the land, the units and the kingdoms. 2 adds extras (see extras.ts). 3 adds the person numbers, the name seeds and the next person number. All of them load.
+// Save versions: 1 had the land, the units and the kingdoms. 2 adds extras (see extras.ts). 3 adds the person numbers, the name seeds and the next person number, and the traits and genes of people. All of them load.
 export const SAVE_VERSION = 3;
+
+// the old traits that a person from a save from before the new traits keeps: greedy has no match and is dropped
+const OLD_TRAITS: Record<string, number> = {
+  brave: TRAIT.BRAVE,
+  timid: TRAIT.COWARDLY,
+  kind: TRAIT.KIND,
+  clever: TRAIT.CLEVER,
+  strong: TRAIT.STRONG,
+  lazy: TRAIT.LAZY,
+  hardy: TRAIT.TOUGH,
+};
 
 export function serializeWorld(w: World): SaveData {
   const u = w.units;
@@ -62,6 +76,18 @@ export function deserializeWorld(d: SaveData): World {
   let top = 0;
   for (let i = 0; i < u.count; i++) if (u.pid[i] > top) top = u.pid[i];
   w.nextPid = Math.max(d.units.nextPid || 1, top + 1);
+  // A save from before traits and genes: every person keeps the old traits that have a match among the new ones, gets genes rolled from their number, and is marked as having no known ancestry.
+  if (!d.units.traits) {
+    for (let i = 0; i < u.count; i++) {
+      if (u.kind[i] >= 4) continue;
+      u.traits[i] = TRAIT_FOUNDER_FLAG;
+      for (const name of personTraits(w, i)) {
+        const t = OLD_TRAITS[name];
+        if (t !== undefined) giveTrait(w, i, t);
+      }
+      rollGenes(w, i);
+    }
+  }
   w.kingdoms = JSON.parse(JSON.stringify(d.kingdoms));
   for (const kd of w.kingdoms) {
     kd.workers = [0, 0, 0, 0, 0, 0, 0, 0];

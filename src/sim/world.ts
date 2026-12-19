@@ -1,6 +1,7 @@
 import { createRng } from './rng';
 import type { Rng } from './rng';
 import { generateWorld } from './worldgen';
+import { rollFounder } from './traits';
 import { MAX_UNITS, DT, YEAR_SEC, T, KIND_HP } from '../shared/constants';
 import type { TerrainStyle } from '../shared/constants';
 import type { GameEvent, GenOptions } from '../shared/protocol';
@@ -85,6 +86,9 @@ export interface Units {
   pid: Int32Array;
   // what the name of the person is worked out from (see personName in culture.ts); it stays with the person, and not with the place in these lists
   nameSeed: Int32Array;
+  // the traits of a person, one bit each, and the genes, two bits each (see shared/traits.ts and traits.ts); animals have none
+  traits: Int32Array;
+  genes: Uint16Array;
   x: Float32Array;
   y: Float32Array;
   hp: Float32Array;
@@ -148,6 +152,8 @@ export function createUnits(cap: number): Units {
     look: new Uint8Array(cap),
     pid: new Int32Array(cap),
     nameSeed: new Int32Array(cap),
+    traits: new Int32Array(cap),
+    genes: new Uint16Array(cap),
     x: new Float32Array(cap),
     y: new Float32Array(cap),
     hp: new Float32Array(cap),
@@ -232,6 +238,10 @@ export function initUnit(w: World, i: number, kind: number, x: number, y: number
   // a new person, a new number: the name is worked out from it, so a place that is used again does not bring back the name of the one who died there
   u.pid[i] = w.nextPid++;
   u.nameSeed[i] = u.pid[i];
+  // people get traits and genes rolled from their number (a child is given its parents' later, see culture.ts); animals have none
+  u.traits[i] = 0;
+  u.genes[i] = 0;
+  if (kind < 4) rollFounder(w, i);
   // sex and look come from a hash, not from the simulation rng, so adding them does not change how a world plays out
   let hsh = Math.imul(i + 1, 2654435761) ^ Math.imul(w.tick + 7, 40503) ^ Math.imul(w.seed | 0, 2246822519) ^ Math.imul(kind + 3, 374761393);
   hsh = Math.imul(hsh ^ (hsh >>> 15), 2246822519);
