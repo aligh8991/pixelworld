@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { T, KIND } from '../src/shared/constants';
-import { emptyWorld } from '../src/sim/world';
+import { KIND } from '../src/shared/constants';
 import type { World, Village } from '../src/sim/world';
 import { createKingdom } from '../src/sim/kingdom';
 import { spawnUnit, claimArea, killUnit } from '../src/sim/units';
@@ -9,13 +8,12 @@ import { declareWar, plotWar, atWar, warList } from '../src/sim/war';
 import { kingdomOf, sameKingdom, kingdomVillages, capitalOf } from '../src/sim/kingdoms';
 import { updateExpansion, villageLimit, loyaltyOf } from '../src/sim/expand';
 import { updateRulers, rulerOf, mayorOf, rulesKingdom } from '../src/sim/ruler';
+import { flatWorld } from './helpers';
 
 // The wars are kept outside the world (see war.ts) and are cleared when the war code first meets a different world, so a new test world is shown to it at once:
 // otherwise the wars of the test before would still be going on.
 function world(): World {
-  const size = 140;
-  const n = size * size;
-  const w = emptyWorld(9, size, 'continents', new Uint8Array(n).fill(T.GRASS), new Uint8Array(n), new Uint8Array(n), new Uint8Array(n), new Int16Array(n).fill(-1));
+  const w = flatWorld(140, 9);
   warList(w);
   return w;
 }

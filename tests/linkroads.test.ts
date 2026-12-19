@@ -1,15 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { T, B, KIND } from '../src/shared/constants';
-import { emptyWorld } from '../src/sim/world';
 import type { World } from '../src/sim/world';
 import { createKingdom } from '../src/sim/kingdom';
 import { layLinkRoads, roadPath, linkEnd, roughness } from '../src/sim/linkroads';
 import { ROAD } from '../src/sim/roads';
+import { flatWorld } from './helpers';
 
 function world(): World {
-  const size = 140;
-  const n = size * size;
-  return emptyWorld(4, size, 'continents', new Uint8Array(n).fill(T.GRASS), new Uint8Array(n), new Uint8Array(n), new Uint8Array(n), new Int16Array(n).fill(-1));
+  return flatWorld(140, 4);
 }
 
 // whether the road tiles join side by side from one tile to another
