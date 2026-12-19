@@ -15,6 +15,7 @@ import { putSave } from '../save/storage';
 import { resolutionCap, saveSettings } from '../save/settings';
 import type { Settings, TimeMode } from '../save/settings';
 import { InspectPanel } from './InspectPanel';
+import { UnitBar } from './UnitBar';
 import { GameMenu } from './GameMenu';
 import { Dock } from './Dock';
 import { Hud } from './Hud';
@@ -34,8 +35,8 @@ const TIME_NAME: Record<TimeMode, string> = { auto: 'Auto', day: 'Always day', n
 
 // Text and icons in the windows are drawn without smoothing, so the pixel art stays sharp. The label of a button that was just pressed fades out under the top bar.
 const UI_CSS = `
-.wb-win,.wb-win *{-webkit-font-smoothing:none;font-smooth:never;text-rendering:optimizeSpeed;font-family:'Courier New',monospace}
-.wb-win svg,.wb-win img{image-rendering:pixelated}
+.wb-win,.wb-win *,.ub-wrap,.ub-wrap *{-webkit-font-smoothing:none;font-smooth:never;text-rendering:optimizeSpeed;font-family:'Courier New',monospace}
+.wb-win svg,.wb-win img,.ub-wrap svg,.ub-wrap img{image-rendering:pixelated}
 .btn-tip{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 80px);transform:translateX(-50%);z-index:30;padding:4px 16px;background:#3a2414;border:4px solid #7a5434;color:#f0c75e;font:bold 14px 'Courier New',monospace;white-space:nowrap;pointer-events:none;animation:btntip 1.5s steps(8,end) forwards}
 @keyframes btntip{0%{opacity:0}10%{opacity:1}75%{opacity:1}100%{opacity:0}}
 `;
@@ -66,6 +67,9 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   const [log, setLog] = useState<GameEvent[]>([]);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [info, setInfo] = useState<InspectInfo | null>(null);
+  // the creature whose full window is open (-1 for none): a tap on a creature shows its bar first, and the window opens from the bar
+  const [openId, setOpenId] = useState(-1);
+  const [following, setFollowing] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
   const [confirmQuit, setConfirmQuit] = useState(false);
   const [note, setNote] = useState('');
@@ -81,6 +85,11 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   const toastId = useRef(1);
   const hudTimer = useRef(0);
   const tipTimer = useRef(0);
+  // the creature that is shown (for the answers of the simulation to be matched with), the one the camera follows, and the one that was last asked about
+  const infoRef = useRef<InspectInfo | null>(null);
+  infoRef.current = info;
+  const followRef = useRef(-1);
+  const polled = useRef(-1);
 
   const post = useCallback((m: Parameters<SimClient['post']>[0]) => sim.current?.post(m), []);
 
@@ -99,6 +108,9 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     let dead = false;
     const r = new GameRenderer({
       onTap: (x, y) => {
+        // a tap on the map ends the following of a creature
+        followRef.current = -1;
+        setFollowing(false);
         post({ type: 'inspect', x, y, req: 1 });
       },
       onStroke: (x, y, first) => {
@@ -128,6 +140,23 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
         r.applyFrame(m.units);
         r.setClouds(m.clouds);
         setFireData(m.fires, m.bolts, m.effects);
+        // the camera stays on the creature that is followed; when it is not in the frame any more (it died), the following ends
+        const f = followRef.current;
+        if (f >= 0) {
+          let at = -1;
+          for (let q = 0; q < m.units.n; q++) {
+            if (m.units.id[q] === f) {
+              at = q;
+              break;
+            }
+          }
+          if (at >= 0) {
+            r.centerOn(m.units.x[at], m.units.y[at]);
+          } else {
+            followRef.current = -1;
+            setFollowing(false);
+          }
+        }
         if (combat.current) {
           combat.current.setUnits(m.units, m.kmeta);
           combat.current.addEvents(m.fx);
@@ -150,7 +179,13 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
           }
         }
       } else if (m.type === 'inspect') {
-        setInfo(m.info);
+        if (m.req === 2) {
+          // the refresh of the creature that is shown: it counts only while that creature is still the one on the screen, and an empty answer means it has died
+          const cur = infoRef.current;
+          if (cur && cur.unit >= 0 && cur.unit === polled.current) setInfo(m.info);
+        } else {
+          setInfo(m.info);
+        }
       } else if (m.type === 'saved') {
         // leave the game only after the save is really stored; if the browser refuses it, stay and say so
         putSave(m.slot, m.meta, m.data).then(
@@ -194,6 +229,27 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
       rend.current = null;
     };
   }, []);
+
+  // While a creature is shown, it is asked about twice a second, so its task, bars and mood stay true. The answer is matched to the creature (see the handler above).
+  const unitShown = info && info.unit >= 0 ? info.unit : -1;
+  useEffect(() => {
+    if (unitShown < 0) return;
+    const id = setInterval(() => {
+      const cur = infoRef.current;
+      if (!cur || cur.unit !== unitShown) return;
+      polled.current = unitShown;
+      post({ type: 'inspect', x: cur.x, y: cur.y, req: 2, unit: unitShown });
+    }, 500);
+    return () => clearInterval(id);
+  }, [unitShown, post]);
+
+  // another creature on the screen (or none) ends the following of the one before
+  useEffect(() => {
+    if (followRef.current !== unitShown) {
+      followRef.current = -1;
+      setFollowing(false);
+    }
+  }, [unitShown]);
 
   // the time of day on the top bar follows the sky on the map
   useEffect(() => {
@@ -283,6 +339,23 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     setMenu(null);
     setConfirmQuit(false);
   };
+  // closes whatever a tap opened (the bar, the window or the building), and stops following
+  const closeInfo = () => {
+    setInfo(null);
+    setOpenId(-1);
+    followRef.current = -1;
+    setFollowing(false);
+  };
+  const toggleFollow = () => {
+    if (!info || info.unit < 0) return;
+    if (followRef.current === info.unit) {
+      followRef.current = -1;
+      setFollowing(false);
+    } else {
+      followRef.current = info.unit;
+      setFollowing(true);
+    }
+  };
   const sendSpeed = (isPaused: boolean, idx: number) => post({ type: 'speed', value: isPaused ? 0 : RUN_SPEEDS[idx] });
   const togglePause = () => {
     const p = !paused;
@@ -324,7 +397,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     }
     setCat(c);
     setToolId(id);
-    if (c === 'god') setInfo(null);
+    if (c === 'god') closeInfo();
   };
   // The buttons of the information windows change the creature or the kingdom that was inspected, then the window is refreshed.
   // A creature is asked for by its number, a building by its tile alone (-2), so the window never jumps to a neighbour and keeps its tab.
@@ -362,6 +435,8 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   };
   // a red dot on the Wars button while a war is going on or being plotted
   const warring = !!(stats && ((stats.wars && stats.wars.length > 0) || (stats.plots && stats.plots.length > 0)));
+  // a creature that was just tapped is shown as a bar at the bottom; its window is open only after Open was pressed
+  const barOnly = !!info && info.unit >= 0 && !!info.view && openId !== info.unit;
 
   return (
     <div className="game" onClickCapture={flashLabel}>
@@ -388,7 +463,8 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
 
       <Toasts toasts={toasts} kingdoms={stats ? stats.list : []} onJump={jump} />
 
-      {info && <InspectPanel info={info} stats={stats} onClose={() => setInfo(null)} onEdit={(op) => edit(op)} onRename={rename} onJump={jump} />}
+      {info && info.view && barOnly && <UnitBar info={info} view={info.view} following={following} onOpen={() => setOpenId(info.unit)} onFollow={toggleFollow} onClose={closeInfo} />}
+      {info && !barOnly && <InspectPanel info={info} stats={stats} onClose={closeInfo} onEdit={(op) => edit(op)} onRename={rename} onJump={jump} />}
 
       {menu && (
         <GameMenu

@@ -14,6 +14,7 @@ import { TraitsTab } from './TraitsTab';
 // The overview has the portrait (its frame gold for a king and silver for a general, with the banner of its kingdom), a bar for health and one for hunger, and six numbers in boxes.
 // The portrait wears and carries what the creature does on the map (its weapon, crown or tool).
 // The window keeps its tab when the creature is edited: it is refreshed by the creature's number.
+// A tap on a creature opens the bar at the bottom of the screen first (see UnitBar.tsx), and the window opens from there.
 interface Props {
   info: InspectInfo;
   view: UnitView;
@@ -27,7 +28,7 @@ interface Props {
 const SCALE = 4;
 
 // the portrait of the creature, drawn by the same code as the map and enlarged without blurring
-function portraitUrl(v: UnitView): string {
+export function portraitUrl(v: UnitView): string {
   const img = unitImage({ kind: v.kind, sex: v.sex, stage: v.stage, role: v.role, look: v.look, color: v.color, frame: 0, gear: v.gear || 0 });
   const c = document.createElement('canvas');
   c.width = img.w;
@@ -52,7 +53,7 @@ function frameStyle(v: UnitView): CSSProperties {
   return { boxSizing: 'content-box', width: 18 * SCALE, height: 20 * SCALE, padding: 8, background: 'linear-gradient(#5d8a4a, #3f6a38)', border: '4px solid ' + rim, position: 'relative', flex: 'none' };
 }
 
-function hungerColor(h: number): string {
+export function hungerColor(h: number): string {
   return h > 75 ? '#c2392b' : h > 50 ? '#d98a2b' : '#4f8a2f';
 }
 
