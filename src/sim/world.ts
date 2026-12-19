@@ -2,6 +2,7 @@ import { createRng } from './rng';
 import type { Rng } from './rng';
 import { generateWorld } from './worldgen';
 import { rollFounder } from './traits';
+import { record } from './chronicle';
 import { MAX_UNITS, DT, YEAR_SEC, T, KIND_HP } from '../shared/constants';
 import type { TerrainStyle } from '../shared/constants';
 import type { GameEvent, GenOptions } from '../shared/protocol';
@@ -278,8 +279,10 @@ export function yearOf(w: World): number {
   return Math.floor((w.tick * DT) / YEAR_SEC);
 }
 
+// an event is shown to the player, and is also written in the chronicle (see chronicle.ts)
 export function pushEvent(w: World, kind: string, text: string, x: number, y: number, kingdom: number): void {
   w.events.push({ tick: w.tick, year: yearOf(w), kind, text, x, y, kingdom });
+  record(w, kind, text, kingdom, 0, 0);
 }
 
 export function tileOf(w: World, x: number, y: number): number {

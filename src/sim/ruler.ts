@@ -1,9 +1,10 @@
 import { ADULT_AGE, KIND } from '../shared/constants';
 import { FX } from '../shared/fx';
+import { TRAIT } from '../shared/traits';
 import { pushEvent } from './world';
 import type { World } from './world';
 import { pushFx } from './fx';
-import { personName } from './culture';
+import { personName, gainTrait, chanceOf } from './culture';
 import { kingdomOf, capitalOf } from './kingdoms';
 import { noteLine, takeHeir, bringToCapital } from './succession';
 
@@ -12,6 +13,7 @@ import { noteLine, takeHeir, bringToCapital } from './succession';
 // The history says which it was. The first ruler of a kingdom is the oldest grown-up of its capital. The screen shows a golden flash where a new ruler stands.
 // A ruler has a trait. With the rulers law on (see court.ts) the trait shapes the economy of all the villages of the kingdom: a wise ruler makes more food,
 // an industrious one more wood and stone, a greedy one taxes the people heavily and a kind one lightly. Rulers and mayors are saved with the world (see extras.ts).
+// A ruler who is crowned may become charismatic (see gainTrait in culture.ts).
 export type Trait = 'wise' | 'industrious' | 'greedy' | 'kind';
 export const TRAITS: Trait[] = ['wise', 'industrious', 'greedy', 'kind'];
 
@@ -170,6 +172,8 @@ export function updateRulers(w: World): void {
     pushEvent(w, 'ruler', rulerTitle(capital.race, u.sex[heir] === 1) + (inherited ? ' ' + r.name + ' inherits the crown of ' : ' ' + r.name + ' now rules ') + capital.name, capital.cx, capital.cy, cap);
     // the crowning is shown on the map as a golden flash where the new ruler stands
     pushFx(w, FX.CROWN, u.x[heir], u.y[heir], capital.color, 0);
+    // being crowned can make a person charismatic
+    if (chanceOf(w, heir, 11, 0.3)) gainTrait(w, heir, TRAIT.CHARISMATIC, 'after being crowned');
   }
   // the mayors, one for every village: the oldest grown-up who is not the ruler
   for (const v of w.kingdoms) {

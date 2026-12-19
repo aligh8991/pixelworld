@@ -6,9 +6,10 @@ import { exportFamilies, importFamilies } from './culture';
 import { exportKnowledge, importKnowledge } from './knowledge';
 import { exportRebellions, importRebellions } from './politics';
 import { exportRoads, importRoads } from './roads';
+import { exportChronicle, importChronicle } from './chronicle';
 import type { World } from './world';
 
-// Everything a world remembers outside its units and kingdoms: what kingdoms think of each other, wars and soldiers, rulers and mayors, tax orders, families, knowledge, rebellions and roads.
+// Everything a world remembers outside its units and kingdoms: what kingdoms think of each other, wars and soldiers, rulers and mayors, tax orders, families, knowledge, rebellions, roads and the chronicle.
 // It is plain numbers and text, so it goes into a save as it is. A save from before these were saved has none of it, and the world starts them fresh.
 // Not saved, because they only last a moment: clouds, fires, bolts, meteors and quakes, the magnet, and the world laws (the game sends them again from the player's choices).
 export type Extras = Record<string, any>;
@@ -24,6 +25,7 @@ export function exportExtras(w: World): Extras {
     knowledge: exportKnowledge(w),
     rebellions: exportRebellions(w),
     roads: exportRoads(w),
+    chronicle: exportChronicle(w),
   };
 }
 
@@ -38,4 +40,5 @@ export function importExtras(w: World, e: Extras): void {
   if (e.knowledge) importKnowledge(w, e.knowledge);
   if (e.rebellions) importRebellions(w, e.rebellions);
   if (e.roads) importRoads(w, e.roads);
+  importChronicle(w, e.chronicle || []);
 }
