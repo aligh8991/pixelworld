@@ -1,5 +1,8 @@
 import type { World, Kingdom } from './world';
 
+// WHICH FILE IS WHICH: this file (kingdoms.ts, with an s) is about a KINGDOM as a whole: which villages belong together under one ruler, which village is the capital.
+// kingdom.ts (without an s) is about ONE VILLAGE: founding it, its houses and fields, its walls, its people and their births, its economy once a second.
+//
 // A kingdom is one or more villages under one ruler. In the code a village (type Village, which is the Kingdom type of world.ts, the name it had when a kingdom was always one village)
 // has its own wall, streets, army and people. The villages of a kingdom share its number, which is the number of the village the kingdom began with, its first village.
 // A village that has no kingdom number of its own belongs to the kingdom of its own number, so a lone village is a kingdom of one.

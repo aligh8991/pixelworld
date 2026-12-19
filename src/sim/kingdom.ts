@@ -10,6 +10,11 @@ import { queryNear, touch, pushEvent, tileOf } from './world';
 import { popularityBonus } from './bonus';
 import type { World, Kingdom, PlanItem } from './world';
 
+// WHICH FILE IS WHICH: this file (kingdom.ts, without an s) is about ONE VILLAGE: founding it (createKingdom, foundKingdom, foundingScan), its houses, fields and upgrades,
+// its walls and stages, its work scores, its people and their births, and the economy of every village once a second (updateKingdoms). The type of a village is Kingdom in world.ts
+// (also called Village), the name it had when a kingdom was always one village.
+// kingdoms.ts (with an s) is about a KINGDOM as a whole: which villages belong together under one ruler, and which village is the capital (kingdomOf, sameKingdom, kingdomVillages, capitalOf).
+
 // Every house holds ten people from the start, and a village has at most ten houses, so at most a hundred people.
 // The tier of a house (tent, hut, house, stone house, manor) only changes how it looks; every tier holds the same.
 export const HOUSE_CAPACITY = 10;
