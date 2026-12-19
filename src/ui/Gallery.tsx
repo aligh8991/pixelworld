@@ -9,7 +9,6 @@ import { menuIcon, pauseIcon, playIcon, sunIcon, moonIcon, autoIcon, smiteIcon, 
 // so each one can be judged on the phone before it is accepted. It is not part of the game: open the game address with #gallery after it.
 
 const PARCH = '#f3e6c4';
-const PARCH_MID = '#e6d3a3';
 const OAK_PAPER = THEMES.oak.paper;
 const WOOD_DARK = '#3a2414';
 const INK = '#2a1d14';
@@ -72,6 +71,8 @@ function problems(a: Art): string[] {
   if (!dark) out.push('no ink outline');
   return out;
 }
+
+const tabStyle: CSSProperties = { minHeight: 48, padding: '0 16px', border: '2px solid #1f1620', color: PARCH, background: '#7a5434', fontWeight: 700, fontSize: 14, fontFamily: "'Courier New',monospace", cursor: 'pointer' };
 
 function Pad({ bg, children }: { bg: string; children: ReactNode }) {
   return <div style={{ background: bg, padding: 8, border: '2px solid #1f1620', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 24, minHeight: 24 }}>{children}</div>;
@@ -267,8 +268,6 @@ function ControlsTab() {
     </div>
   );
 }
-
-const tabStyle: CSSProperties = { minHeight: 48, padding: '0 16px', border: '2px solid #1f1620', color: PARCH, background: '#7a5434', fontWeight: 700, fontSize: 14, fontFamily: "'Courier New',monospace", cursor: 'pointer' };
 
 export function Gallery({ onBack }: { onBack: () => void }) {
   const [tab, setTab] = useState('fonts');
