@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { typeVars } from './type';
 
 // The colours of the information windows. Every colour in the windows comes from here, so the whole look can be changed by choosing another theme.
 // The game uses 'oak' (oak wood with parchment). The other three are kept so they can be tried again: add ?theme=a, b, c or d to the address once,
@@ -54,12 +55,12 @@ export function currentThemeId(): string {
   return DEFAULT_THEME;
 }
 
-// the colours as CSS variables (--wb-wood, --wb-wood-dark and so on) for the root of a window
+// the colours as CSS variables (--wb-wood, --wb-wood-dark and so on) for the root of a window, together with the type variables of type.ts (--fs-m, --font-body and so on)
 export function themeVars(id: string = currentThemeId()): CSSProperties {
   const t = THEMES[id] || THEMES[DEFAULT_THEME];
   const out: Record<string, string> = {};
   (Object.keys(t) as (keyof Theme)[]).forEach((k) => {
     out['--wb-' + k.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())] = t[k];
   });
-  return out as CSSProperties;
+  return { ...(out as CSSProperties), ...typeVars() };
 }

@@ -4,30 +4,33 @@ import { themeVars } from './theme';
 
 // Every information window is built from this one frame, so they all look and measure the same.
 // A centered pop-up on an 8-pixel grid (spaces of 4, 8, 16 and 24, boxes and buttons of 48 and 64): a 48-pixel title bar with the name and the close button,
-// a row of equal tabs under it, and a body with 16 pixels of padding and 16 pixels between its groups. The colours come from theme.ts.
+// a row of equal tabs under it, and a body with 16 pixels of padding and 16 pixels between its groups. The colours come from theme.ts, the type from type.ts.
 // It sits between the top bar (72 pixels) and the dock, with 8 pixels of air on each side. The dock tells the screen its own height as --dk-h (the value after the comma
 // is the unfolded dock, used until it has measured itself), so the window uses the room a folded dock gives back.
 // The style is shared (WB_CSS), so the bar that shows a creature at the bottom of the screen (UnitBar.tsx) is made of the same boxes, bars and buttons.
+// The text is in Pixelify Sans, the numbers on the bars in Silkscreen, at the sizes of type.ts; the selectors that set the font are two classes deep so they win over the older rule of the screen.
 export const WB_CSS = `
 .wb-win{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:calc(80px + env(safe-area-inset-top,0px)) 16px calc(var(--dk-h,calc(140px + env(safe-area-inset-bottom,0px))) + 8px);pointer-events:none;font-family:'Courier New',monospace}
 .wb-card{pointer-events:auto;width:100%;max-width:416px;max-height:100%;display:flex;flex-direction:column;background:var(--wb-paper);border:4px solid var(--wb-wood-dark);box-shadow:0 0 0 4px var(--wb-wood),0 8px 0 4px rgba(0,0,0,.35);color:var(--wb-ink)}
-.wb-head{flex:none;height:48px;display:flex;align-items:center;gap:8px;padding:0 4px 0 16px;background:var(--wb-wood);border-bottom:4px solid var(--wb-wood-dark);color:var(--wb-title);font-weight:bold;font-size:18px}
+.wb-card,.wb-card *{font-family:var(--font-body,'Courier New',monospace);font-kerning:none;font-synthesis:none}
+.wb-card .wb-bartext,.wb-card .ub-name small{font-family:var(--font-label,'Courier New',monospace)}
+.wb-head{flex:none;height:48px;display:flex;align-items:center;gap:8px;padding:0 4px 0 16px;background:var(--wb-wood);border-bottom:4px solid var(--wb-wood-dark);color:var(--wb-title);font-weight:bold;font-size:var(--fs-l,20px)}
 .wb-head span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wb-x{flex:none;width:44px;height:40px;padding:0;background:var(--wb-accent);border:4px solid var(--wb-wood-dark);color:#fff;font:bold 20px/1 'Courier New',monospace;cursor:pointer}
+.wb-x{flex:none;width:44px;height:40px;padding:0;background:var(--wb-accent);border:4px solid var(--wb-wood-dark);color:#fff;font-weight:bold;font-size:var(--fs-l,20px);line-height:1;cursor:pointer}
 .wb-tabs{flex:none;display:flex;gap:4px;padding:4px 4px 0;background:var(--wb-wood-dark)}
 .wb-tab{flex:1;min-width:44px;height:48px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--wb-wood-light);border:0;border-top:4px solid var(--wb-wood-light);cursor:pointer}
 .wb-tab.on{background:var(--wb-paper);border-top-color:var(--wb-accent)}
-.wb-body{flex:1;min-height:0;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:16px;font-size:14px}
+.wb-body{flex:1;min-height:0;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:16px;font-size:var(--fs-m,16px)}
 .wb-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.wb-slot{height:64px;min-width:0;padding:0 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);font-weight:bold;font-size:16px;color:var(--wb-num)}
+.wb-slot{height:64px;min-width:0;padding:0 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);font-weight:bold;font-size:var(--fs-m,16px);color:var(--wb-num)}
 .wb-slot span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wb-row{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);font-weight:bold;color:var(--wb-num)}
 .wb-row .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--wb-ink)}
 .wb-chip{display:flex;align-items:center;gap:4px}
 .wb-bar{position:relative;flex:1;height:24px;background:var(--wb-paper-line);border:2px solid var(--wb-wood-dark)}
-.wb-bartext{position:absolute;left:0;right:0;top:0;text-align:center;font-size:14px;line-height:20px;font-weight:bold;color:#fff;text-shadow:1px 1px 0 var(--wb-wood-dark)}
+.wb-bartext{position:absolute;left:0;right:0;top:0;text-align:center;font-size:var(--fs-s,12px);line-height:20px;font-weight:bold;color:#fff;text-shadow:1px 1px 0 var(--wb-wood-dark)}
 .wb-btnrow{display:flex;flex-wrap:wrap;gap:8px}
-.wb-btn{min-width:48px;height:48px;padding:0 12px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--wb-wood);border:2px solid var(--wb-wood-dark);box-shadow:inset 0 -4px 0 rgba(0,0,0,.25);color:var(--wb-title);font-weight:bold;font-size:14px;cursor:pointer}
+.wb-btn{min-width:48px;height:48px;padding:0 12px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--wb-wood);border:2px solid var(--wb-wood-dark);box-shadow:inset 0 -4px 0 rgba(0,0,0,.25);color:var(--wb-title);font-weight:bold;font-size:var(--fs-m,16px);cursor:pointer}
 .wb-btn:active{transform:translateY(2px)}
 .wb-btn.danger{background:var(--wb-danger);color:#fff}
 .wb-btn.wide{width:100%;justify-content:flex-start}
