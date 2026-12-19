@@ -139,8 +139,13 @@ describe('village streets', () => {
   it('are laid by a growing village on its alleys only, never under a house', () => {
     const w = flat(80, true);
     applyBrush(w, { kind: 'spawn', unit: KIND.HUMAN }, 40.5, 40.5, 3);
-    for (let t = 0; t < 12000; t++) step(w);
-    expect(w.kingdoms.length).toBeGreaterThanOrEqual(1);
+    for (let t = 0; t < 12000; t++) {
+      step(w);
+      // this village founds no daughters: the road to a daughter village runs where the people walk, not along the alleys (see linkroads.test.ts)
+      if (w.kingdoms[0]) w.kingdoms[0].expandAt = 1e9;
+    }
+    const kd = w.kingdoms[0];
+    expect(w.kingdoms.length).toBe(1);
     const n = w.size;
     let roads = 0;
     for (let i = 0; i < w.road.length; i++) {
@@ -148,11 +153,9 @@ describe('village streets', () => {
       roads++;
       const x = i % n;
       const y = (i - x) / n;
-      // a road lies on land of the village that laid it, and on that village's own alleys (a daughter village has its own lattice)
-      const village = w.kingdoms[w.owner[i]];
-      expect(village).toBeDefined();
-      expect(isAlley(village, x, y)).toBe(true);
+      expect(isAlley(kd, x, y)).toBe(true);
       expect(w.bld[i] === B.HOUSE).toBe(false);
+      expect(w.owner[i]).toBe(kd.id);
     }
     expect(roads).toBeGreaterThanOrEqual(1);
   }, 120000);

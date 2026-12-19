@@ -105,11 +105,11 @@ describe('a growing village', () => {
 
   it('builds 2x2 houses with clear ground around them and keeps fields away from them', () => {
     const w = grownVillage().w;
-    const k = w.kingdoms[0];
     const n = w.size;
     let houseTiles = 0;
     let problems = 0;
-    const queued = (x: number, y: number): boolean => k.plan.some((p) => p.t === B.HOUSE && p.st < 2 && p.x === x && p.y === y);
+    // the houses of every village of the world are checked, so a piece that is still queued may be queued by any of them
+    const queued = (x: number, y: number): boolean => w.kingdoms.some((v) => v.plan.some((p) => p.t === B.HOUSE && p.st < 2 && p.x === x && p.y === y));
     for (let y = 1; y < n - 1; y++) {
       for (let x = 1; x < n - 1; x++) {
         const i = y * n + x;
