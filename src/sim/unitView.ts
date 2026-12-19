@@ -1,10 +1,12 @@
 import { KIND_HP, KIND_DMG, KIND_SPEED, ST } from '../shared/constants';
 import { stageOf, ROLE } from '../shared/look';
+import { TRAITS, GENE_COUNT, TRAIT_FOUNDER_FLAG } from '../shared/traits';
 import type { UnitView } from '../shared/protocol';
 import { isSoldier, generalOf } from './war';
 import { rulesKingdom } from './ruler';
 import { frameGear, baseRole, gearBits } from './gear';
 import { attackOf, takenOf } from './arms';
+import { hasTrait, geneLevel } from './traits';
 import type { World } from './world';
 
 // the colour number that means no kingdom (see NEUTRAL_COLOR in render/art/units.ts)
@@ -12,7 +14,7 @@ const NO_KINGDOM = 8;
 
 // What the creature window needs about one person or animal. The damage and armour are what the fighting code really uses:
 // a soldier hits 2.2 times as hard as a villager, by his weapon and the metal of his kingdom (see arms.ts), and takes 0.6 of a blow in wood, 0.54 in copper and 0.46 in iron;
-// a general hits 30% harder again and takes 30% less than a soldier.
+// a general hits 30% harder again and takes 30% less than a soldier. A person also comes with their traits and genes (see shared/traits.ts).
 export function buildUnitView(w: World, i: number): UnitView {
   const u = w.units;
   const kind = u.kind[i];
@@ -25,7 +27,7 @@ export function buildUnitView(w: World, i: number): UnitView {
   const hp = Math.max(0, Math.ceil(u.hp[i]));
   const damage = KIND_DMG[kind] * (soldier ? 2.2 * attackOf(w, i) : 1) * (general ? 1.3 : 1);
   const armor = soldier ? Math.round((1 - takenOf(w, i) * (general ? 0.7 : 1)) * 100) : 0;
-  return {
+  const view: UnitView = {
     kind,
     sex: u.sex[i],
     stage: stageOf(kind, u.age[i], u.maxAge[i]),
@@ -46,4 +48,11 @@ export function buildUnitView(w: World, i: number): UnitView {
     king: person && rulesKingdom(w, i) >= 0,
     fighting: u.state[i] === ST.FIGHT,
   };
+  if (person) {
+    view.traits = TRAITS.filter((t) => hasTrait(w, i, t.id)).map((t) => t.id);
+    view.genes = [];
+    for (let g = 0; g < GENE_COUNT; g++) view.genes.push(geneLevel(w, i, g));
+    view.founder = (u.traits[i] & TRAIT_FOUNDER_FLAG) !== 0;
+  }
+  return view;
 }

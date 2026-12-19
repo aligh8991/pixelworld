@@ -8,8 +8,9 @@ import { PixelIcon } from './pixelIcons';
 import { WbWindow, Slot, Bar, IconButton } from './wbWindow';
 import type { WbTab } from './wbWindow';
 import { KingdomPanel, colorOfKingdom } from './KingdomPanel';
+import { TraitsTab } from './TraitsTab';
 
-// The creature window: tabs for the overview, the details, the powers and, for someone who belongs to a kingdom, the kingdom.
+// The creature window: tabs for the overview, the details, the traits and genes (for a person), the powers and, for someone who belongs to a kingdom, the kingdom.
 // The overview has the portrait (its frame gold for a king and silver for a general, with the banner of its kingdom), a bar for health and one for hunger, and six numbers in boxes.
 // The portrait wears and carries what the creature does on the map (its weapon, crown or tool).
 // The window keeps its tab when the creature is edited: it is refreshed by the creature's number.
@@ -66,8 +67,10 @@ export function UnitWindow({ info, view, stats, onClose, onEdit, onRename, onJum
   const tabs: WbTab[] = [
     { id: 'overview', icon: 'eye', label: 'Overview' },
     { id: 'details', icon: 'scroll', label: 'Details' },
-    { id: 'powers', icon: 'bolt', label: 'Powers' },
   ];
+  // a person has traits and genes, an animal does not
+  if (person && view.traits) tabs.push({ id: 'traits', icon: 'dna', label: 'Traits and genes' });
+  tabs.push({ id: 'powers', icon: 'bolt', label: 'Powers' });
   if (info.kingdom >= 0) tabs.push({ id: 'kingdom', icon: 'banner', label: 'Kingdom' });
   // a tab that no longer exists (the creature left its kingdom) falls back to the overview
   const shown = tabs.some((t) => t.id === tab) ? tab : 'overview';
@@ -120,6 +123,8 @@ export function UnitWindow({ info, view, stats, onClose, onEdit, onRename, onJum
           {info.lines.map((line, i) => <div key={i} className="wb-text">{line}</div>)}
         </div>
       )}
+
+      {shown === 'traits' && person && <TraitsTab view={view} />}
 
       {shown === 'powers' && (
         <div className="wb-btnrow">

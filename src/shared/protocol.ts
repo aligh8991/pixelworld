@@ -108,6 +108,8 @@ export interface UnitFrame {
 
 // What the creature window shows about a person or an animal: how to draw the portrait (kind, sex, stage, role, gear, look and the kingdom colour, 8 for none),
 // and the numbers: age and lifespan in years, health, hunger in per cent, damage per second, armour in per cent and speed in tiles per second.
+// For a person, traits is the list of the numbers of its traits and genes the level (0 to 3) of each of the eight genes (see shared/traits.ts);
+// founder says that they were rolled by the world (a person the god placed, or from an old save) and not inherited. An animal has none of the three.
 export interface UnitView {
   kind: number;
   sex: number;
@@ -128,6 +130,9 @@ export interface UnitView {
   general: boolean;
   king: boolean;
   fighting: boolean;
+  traits?: number[];
+  genes?: number[];
+  founder?: boolean;
 }
 
 // unit is the id of the person or animal that was inspected, or -1 when it was a building or a ship; view is there only for a person or an animal;
