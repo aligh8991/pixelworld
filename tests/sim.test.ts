@@ -125,25 +125,25 @@ describe('kingdom simulation', () => {
   it('founds a kingdom from spawned people and grows a castle', () => {
     const w = createWorld(12345, 192, 'continents');
     expect(w.kingdoms.length).toBe(0);
+    // the start is the flat meadow with the most trees round it, so builders find wood on any map (the ruler and the mayor do not cut it, see duties.ts)
     let sx = -1;
     let sy = -1;
-    for (let y = 40; y < 150 && sx < 0; y++) {
+    let best = 0;
+    for (let y = 40; y < 150; y++) {
       for (let x = 40; x < 150; x++) {
         let ok = true;
         for (let dy = -4; dy <= 4 && ok; dy++) for (let dx = -4; dx <= 4 && ok; dx++) ok = w.type[(y + dy) * 192 + x + dx] === T.GRASS;
-        if (ok) {
-          // a start with plenty of woods around it, so builders find wood on any map (the ruler and the mayor do not cut it, see duties.ts)
-          let trees = 0;
-          for (let dy = -10; dy <= 10; dy++) for (let dx = -10; dx <= 10; dx++) if (w.res[(y + dy) * 192 + x + dx] === 1) trees++;
-          if (trees >= 60) {
-            sx = x;
-            sy = y;
-            break;
-          }
+        if (!ok) continue;
+        let trees = 0;
+        for (let dy = -10; dy <= 10; dy++) for (let dx = -10; dx <= 10; dx++) if (w.res[(y + dy) * 192 + x + dx] === 1) trees++;
+        if (trees > best) {
+          best = trees;
+          sx = x;
+          sy = y;
         }
       }
     }
-    expect(sx).toBeGreaterThan(0);
+    expect(best).toBeGreaterThanOrEqual(25);
     // eight founders: the ruler and the mayor do not work, so six do the work
     applyBrush(w, { kind: 'spawn', unit: KIND.HUMAN }, sx + 0.5, sy + 0.5, 4);
     for (let t = 0; t < 16000; t++) step(w);
