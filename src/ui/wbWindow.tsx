@@ -7,7 +7,8 @@ import { themeVars } from './theme';
 // a row of equal tabs under it, and a body with 16 pixels of padding and 16 pixels between its groups. The colours come from theme.ts.
 // It sits between the top bar (72 pixels) and the dock, with 8 pixels of air on each side. The dock tells the screen its own height as --dk-h (the value after the comma
 // is the unfolded dock, used until it has measured itself), so the window uses the room a folded dock gives back.
-const CSS = `
+// The style is shared (WB_CSS), so the bar that shows a creature at the bottom of the screen (UnitBar.tsx) is made of the same boxes, bars and buttons.
+export const WB_CSS = `
 .wb-win{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:calc(80px + env(safe-area-inset-top,0px)) 16px calc(var(--dk-h,calc(140px + env(safe-area-inset-bottom,0px))) + 8px);pointer-events:none;font-family:'Courier New',monospace}
 .wb-card{pointer-events:auto;width:100%;max-width:416px;max-height:100%;display:flex;flex-direction:column;background:var(--wb-paper);border:4px solid var(--wb-wood-dark);box-shadow:0 0 0 4px var(--wb-wood),0 8px 0 4px rgba(0,0,0,.35);color:var(--wb-ink)}
 .wb-head{flex:none;height:48px;display:flex;align-items:center;gap:8px;padding:0 4px 0 16px;background:var(--wb-wood);border-bottom:4px solid var(--wb-wood-dark);color:var(--wb-title);font-weight:bold;font-size:18px}
@@ -54,7 +55,7 @@ export interface WbWindowProps {
 export function WbWindow(p: WbWindowProps) {
   return (
     <div className="wb-win" style={themeVars()}>
-      <style>{CSS}</style>
+      <style>{WB_CSS}</style>
       <div className="wb-card">
         <div className="wb-head">
           {p.titleIcons && p.titleIcons.map((n) => <PixelIcon key={n} name={n} size={18} />)}
