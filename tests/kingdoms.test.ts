@@ -125,14 +125,14 @@ describe('daughter villages', () => {
   function bigVillage(w: World): Village {
     const kd = createKingdom(w, KIND.HUMAN, 40, 70);
     claimArea(w, kd, 40, 70, 7);
-    populate(w, kd, new Array(40).fill(22));
-    kd.pop = 40;
+    populate(w, kd, new Array(50).fill(22));
+    kd.pop = 50;
     kd.food = 100;
     kd.wood = 100;
     return kd;
   }
 
-  it('are founded by a village of more than thirty people under a ruler, with settlers and a share of the stores', () => {
+  it('are founded by a village of more than 45 people under a ruler, with settlers and a share of the stores', () => {
     const w = world();
     const kd = bigVillage(w);
     updateRulers(w);
@@ -143,7 +143,9 @@ describe('daughter villages', () => {
     expect(d.kingdomId).toBe(kd.id);
     expect(d.parent).toBe(kd.id);
     expect(d.color).toBe(kd.color);
-    expect(Math.hypot(d.cx - kd.cx, d.cy - kd.cy)).toBeGreaterThanOrEqual(34);
+    const dist = Math.hypot(d.cx - kd.cx, d.cy - kd.cy);
+    expect(dist).toBeGreaterThanOrEqual(34);
+    expect(dist).toBeLessThanOrEqual(70);
     const u = w.units;
     let settlers = 0;
     for (let i = 0; i < u.count; i++) {
@@ -162,14 +164,27 @@ describe('daughter villages', () => {
     expect(w.kingdoms.length).toBe(2);
   });
 
-  it('are not founded by a village of thirty people or fewer, or without a ruler', () => {
+  it('do not take the ruler or the mayor with the settlers', () => {
+    const w = world();
+    const kd = bigVillage(w);
+    updateRulers(w);
+    const ruler = (rulerOf(w, kd.id) as { unit: number }).unit;
+    const mayor = (mayorOf(w, kd.id) as { unit: number }).unit;
+    w.tick = 20;
+    updateExpansion(w);
+    expect(w.kingdoms.length).toBe(2);
+    expect(w.units.kingdom[ruler]).toBe(kd.id);
+    expect(w.units.kingdom[mayor]).toBe(kd.id);
+  });
+
+  it('are not founded by a village of 45 people or fewer, or without a ruler', () => {
     const w = world();
     const kd = bigVillage(w);
     w.tick = 20;
     updateExpansion(w);
     expect(w.kingdoms.length).toBe(1);
     updateRulers(w);
-    kd.pop = 30;
+    kd.pop = 45;
     updateExpansion(w);
     expect(w.kingdoms.length).toBe(1);
   });

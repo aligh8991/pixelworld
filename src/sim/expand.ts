@@ -1,10 +1,10 @@
-import { ADULT_AGE, KIND, KINGDOM_COLORS } from '../shared/constants';
+import { ADULT_AGE, KIND, KINGDOM_COLORS, T, R } from '../shared/constants';
 import { foundKingdom, findSettleSite } from './kingdom';
 import { enemiesOf, isSoldier } from './war';
 import { findPath } from './pathfind';
-import { gatesOf } from './castle';
 import { kingdomOf, kingdomVillages, capitalOf } from './kingdoms';
 import { layLinkRoads } from './linkroads';
+import { isRanked } from './duties';
 import { rulerOf } from './ruler';
 import type { Trait } from './ruler';
 import { releaseJob } from './units';
@@ -12,21 +12,25 @@ import { pushEvent } from './world';
 import type { World, Village } from './world';
 
 // How a kingdom grows from one village to several, and how it holds together. This follows how WorldBox does it:
-// - Settlers: a village with more than 30 people sends settlers to found a new village on land of the same island that they can walk to. The kingdom needs a ruler (WorldBox: an adult king),
+// - Settlers: a village that has grown to more than 45 people sends settlers to found a new village on land of the same island that they can walk to. The kingdom needs a ruler (WorldBox: an adult king),
 //   none of its villages may be at war, and none of its villages may have 30 people or fewer (the villages it already has must be grown up before it founds another).
-//   The settlers look first along the avenues of the gates of the village, so the new village lies where the main road already leads, and then in the other directions.
+//   The place is chosen by the land, not by a pattern: the settlers look at a dozen places at different distances and in different directions, and the best land wins (see pickSite).
+//   A ruler or a mayor never goes as a settler (see duties.ts).
 // - The village limit: a kingdom has as many villages as its founding species allows (humans 5, orcs 4, elves 3, dwarves 3), and one more for having a ruler, and more for a wise,
 //   industrious or kind ruler (WorldBox: +1 for the king and +1 for every six points of stewardship). It founds no village past the limit.
 // - Loyalty: a village that is not the capital loses loyalty when the kingdom is over its village limit and when it lies far from the capital, and gains it by being content.
 //   A village whose loyalty stays below zero breaks away and becomes a kingdom of its own. The capital never leaves.
-// - Roads: a daughter village is joined to the village that founded it by a road from gate to gate (see linkroads.ts).
-const EXPAND_POP = 30;
+// - Roads: a daughter village is joined to the village that founded it by a road from gate to gate that winds over the land (see linkroads.ts).
+const EXPAND_POP = 45;
+// the villages that a kingdom has already must have more people than this before it founds another
+const MIN_FELLOW_POP = 30;
 // the settlers: this many men and this many women, so the new village can have children
 const SETTLERS_EACH = 4;
-// a new village is founded this far from its parent, so the lands of the two do not meet
-const DAUGHTER_DISTANCE = 42;
-// after founding a village, a village waits five minutes; after failing to find a place, one minute
-const EXPAND_COOLDOWN = 3000;
+// a new village is founded between these distances from its parent, so the lands of the two do not meet
+const DAUGHTER_MIN = 34;
+const DAUGHTER_MAX = 58;
+// after founding a village, a village waits seven and a half minutes; after failing to find a place, one minute
+const EXPAND_COOLDOWN = 4500;
 const RETRY_COOLDOWN = 600;
 // how many villages the founding species allows
 const SPECIES_VILLAGES: Record<number, number> = { [KIND.HUMAN]: 5, [KIND.ORC]: 4, [KIND.ELF]: 3, [KIND.DWARF]: 3 };
@@ -53,6 +57,64 @@ export function loyaltyOf(w: World, village: Village): number {
   return 50 + (village.popularity - 50) * 0.4 - over * 25 - far * 0.7;
 }
 
+// How good the land round a place is for a village, in the eyes of settlers: land to stand on and fields to sow (fertile ground most), a few trees, water close by (a coast or a river:
+// fresh water and fish are worth a lot), no mountains or lava, and a distance from the parent that is not too far from forty-four tiles.
+function siteQuality(w: World, site: number, kd: Village): number {
+  const n = w.size;
+  const sx = site % n;
+  const sy = (site - sx) / n;
+  let q = 0;
+  let water = false;
+  for (let dy = -5; dy <= 5; dy++) {
+    for (let dx = -5; dx <= 5; dx++) {
+      const x = sx + dx;
+      const y = sy + dy;
+      if (x < 0 || y < 0 || x >= n || y >= n) {
+        q -= 0.3;
+        continue;
+      }
+      const i = y * n + x;
+      const t = w.type[i];
+      if (t <= T.OCEAN) {
+        water = true;
+        continue;
+      }
+      if (t === T.LAVA || t === T.MOUNTAIN) {
+        q -= 0.4;
+        continue;
+      }
+      q += 0.25;
+      if (w.res[i] === R.FERTILE) q += 0.5;
+      else if (w.res[i] === R.TREE) q += 0.1;
+    }
+  }
+  if (water) q += 4;
+  return q - Math.abs(Math.hypot(sx - kd.cx, sy - kd.cy) - 44) * 0.15;
+}
+
+// The place for a new village: a dozen tries in any direction at any distance from the parent (a place must be at least 34 tiles from every village, see findSettleSite),
+// the best land first (with a little luck in it), and the first that the settlers can walk to. -1 if there is none.
+function pickSite(w: World, kd: Village): number {
+  const n = w.size;
+  const cands: number[][] = [];
+  const seen = new Set<number>();
+  for (let k = 0; k < 14; k++) {
+    const a = w.rng.next() * Math.PI * 2;
+    const d = DAUGHTER_MIN + w.rng.next() * (DAUGHTER_MAX - DAUGHTER_MIN);
+    const site = findSettleSite(w, kd.cx + Math.cos(a) * d, kd.cy + Math.sin(a) * d, kd.race);
+    if (site < 0 || seen.has(site)) continue;
+    seen.add(site);
+    cands.push([siteQuality(w, site, kd) + w.rng.next() * 3, site]);
+  }
+  cands.sort((p, q) => q[0] - p[0]);
+  for (let k = 0; k < cands.length && k < 4; k++) {
+    const site = cands[k][1];
+    const sx = site % n;
+    if (findPath(w, kd.cx, kd.cy + 1, sx, (site - sx) / n, false, 8000)) return site;
+  }
+  return -1;
+}
+
 // founds a village of the same kingdom for settlers from kd; true if one was founded
 function settle(w: World, kd: Village): boolean {
   const n = w.size;
@@ -60,38 +122,30 @@ function settle(w: World, kd: Village): boolean {
   const men: number[] = [];
   const women: number[] = [];
   for (let i = 0; i < u.count; i++) {
-    if (u.alive[i] !== 1 || u.kind[i] !== kd.race || u.kingdom[i] !== kd.id || u.age[i] < ADULT_AGE || u.age[i] > u.maxAge[i] * 0.6 || isSoldier(i)) continue;
+    if (u.alive[i] !== 1 || u.kind[i] !== kd.race || u.kingdom[i] !== kd.id || u.age[i] < ADULT_AGE || u.age[i] > u.maxAge[i] * 0.6 || isSoldier(i) || isRanked(w, i)) continue;
     (u.sex[i] === 0 ? men : women).push(i);
   }
   if (men.length < SETTLERS_EACH || women.length < SETTLERS_EACH) return false;
-  // first the directions of the gates of the village (the way its main roads run out), then eight directions round it
-  const angles: number[] = [];
-  for (const g of gatesOf(kd)) angles.push(Math.atan2(Math.floor(g / n) - kd.cy, (g % n) - kd.cx));
-  for (let k = 0; k < 8; k++) angles.push((((k + kd.id) % 8) / 8) * Math.PI * 2);
-  for (const a of angles) {
-    const site = findSettleSite(w, kd.cx + Math.cos(a) * DAUGHTER_DISTANCE, kd.cy + Math.sin(a) * DAUGHTER_DISTANCE, kd.race);
-    if (site < 0) continue;
-    const sx = site % n;
-    const sy = (site - sx) / n;
-    if (!findPath(w, kd.cx, kd.cy + 1, sx, sy, false, 8000)) continue;
-    const settlers = men.slice(0, SETTLERS_EACH).concat(women.slice(0, SETTLERS_EACH));
-    for (const i of settlers) {
-      releaseJob(w, i);
-      u.x[i] = sx + 0.5 + w.rng.range(-1.5, 1.5);
-      u.y[i] = sy + 0.5 + w.rng.range(-1.5, 1.5);
-      u.path[i] = null;
-      u.timer[i] = 0;
-    }
-    const daughter = foundKingdom(w, kd.race, site, settlers, kd);
-    // the settlers take a quarter of the stores with them
-    for (const r of ['food', 'wood', 'stone'] as const) {
-      const gift = Math.floor(kd[r] * 0.25);
-      kd[r] -= gift;
-      daughter[r] += gift;
-    }
-    return true;
+  const site = pickSite(w, kd);
+  if (site < 0) return false;
+  const sx = site % n;
+  const sy = (site - sx) / n;
+  const settlers = men.slice(0, SETTLERS_EACH).concat(women.slice(0, SETTLERS_EACH));
+  for (const i of settlers) {
+    releaseJob(w, i);
+    u.x[i] = sx + 0.5 + w.rng.range(-1.5, 1.5);
+    u.y[i] = sy + 0.5 + w.rng.range(-1.5, 1.5);
+    u.path[i] = null;
+    u.timer[i] = 0;
   }
-  return false;
+  const daughter = foundKingdom(w, kd.race, site, settlers, kd);
+  // the settlers take a quarter of the stores with them
+  for (const r of ['food', 'wood', 'stone'] as const) {
+    const gift = Math.floor(kd[r] * 0.25);
+    kd[r] -= gift;
+    daughter[r] += gift;
+  }
+  return true;
 }
 
 function expandVillages(w: World): void {
@@ -101,7 +155,7 @@ function expandVillages(w: World): void {
     if (!rulerOf(w, kid)) continue;
     const villages = kingdomVillages(w, kd.id);
     if (villages.length >= villageLimit(w, kid)) continue;
-    if (villages.some((v) => enemiesOf(v.id).length > 0 || v.pop <= EXPAND_POP)) continue;
+    if (villages.some((v) => enemiesOf(v.id).length > 0 || v.pop <= MIN_FELLOW_POP)) continue;
     kd.expandAt = w.tick + (settle(w, kd) ? EXPAND_COOLDOWN : RETRY_COOLDOWN);
   }
 }

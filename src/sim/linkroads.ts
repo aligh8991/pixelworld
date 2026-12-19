@@ -8,7 +8,10 @@ import type { World, Village } from './world';
 // The road between a village and the village that sent its settlers. It is a least-cost road, the way the procedural road makers do it (Galin and others, Emilien and others):
 // the cheapest way over the ground, where a tile costs more for forest, hills, snow, swamp, trees and rocks and for land of another kingdom, a tile that already has a road costs very little
 // (so a new road joins the roads that are there and does not run beside them), and a building or a wall cannot be crossed. The road is laid on tiles that join side by side, never only at a corner,
-// because a road that touches at corners only looks broken; and every turn costs a little, so it runs in long straight stretches and not in a staircase.
+// because a road that touches at corners only looks broken.
+// A road over flat, empty ground would run dead straight, which is not what roads do. A real road follows the lie of the land, the dry ground and the fords; the game has no heights, so a soft
+// field of noise stands in for the lie of the land (a rough patch costs up to one more per tile than a smooth one), and the road winds round the rough patches. A turn costs a little,
+// so the road still goes in long runs and not in a staircase. The noise comes from the seed of the world, so the same world always gets the same roads.
 // It runs from gate to gate: it leaves a village by the gate that is nearest to the other village (the avenue of that gate carries it to the center), and a village that has no wall yet
 // by the end of its avenue that faces the other village. When a wall is planned afterwards (or its gates change) the way is worked out again, so a wall never cuts the road: the road goes through the gate.
 // It is laid from the parent to the daughter, a few tiles a second, at the cost of wood, by the daughter if it can spare it and by the parent if not.
@@ -18,11 +21,14 @@ const TILES_PER_CALL = 2;
 // the way is worked out again after ten minutes if there was one (it follows the roads laid since), and after a minute if there was none
 const REROUTE_TICKS = 6000;
 const RETRY_TICKS = 600;
-const MAX_NODES = 60000;
+const MAX_NODES = 120000;
 // the cost of a tile that already has a road, of a turn, and of land that belongs to another kingdom
 const ON_ROAD = 0.35;
-const TURN = 0.4;
+const TURN = 0.25;
 const FOREIGN = 3;
+// the size of the patches of rough ground, in tiles, and the most that a rough patch adds to the cost of a tile
+const PATCH = 8;
+const ROUGH = 1.3;
 
 interface Route {
   path: Int32Array | null;
@@ -45,6 +51,29 @@ function routesOf(w: World): Map<number, Route> {
 const DX = [1, 0, -1, 0];
 const DY = [0, 1, 0, -1];
 
+// a number from 0 to 1 for every corner of a grid of patches, always the same for the same world
+function corner(x: number, y: number, seed: number): number {
+  let h = Math.imul(x + 1, 374761393) ^ Math.imul(y + 1, 668265263) ^ Math.imul((seed | 0) + 5, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+// soft noise from 0 to 1: the four corners of the patch that holds the tile, blended smoothly
+export function roughness(x: number, y: number, seed: number): number {
+  const gx = x / PATCH;
+  const gy = y / PATCH;
+  const x0 = Math.floor(gx);
+  const y0 = Math.floor(gy);
+  const fx = gx - x0;
+  const fy = gy - y0;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const top = corner(x0, y0, seed) * (1 - sx) + corner(x0 + 1, y0, seed) * sx;
+  const bottom = corner(x0, y0 + 1, seed) * (1 - sx) + corner(x0 + 1, y0 + 1, seed) * sx;
+  return top * (1 - sy) + bottom * sy;
+}
+
 // what it costs to lay a road over a tile, or -1 when it cannot be done: water, lava, a mountain and every building except a gate are in the way
 function tileCost(w: World, idx: number, home: number): number {
   const t = w.type[idx];
@@ -52,9 +81,10 @@ function tileCost(w: World, idx: number, home: number): number {
   const b = w.bld[idx];
   if (b !== B.NONE && b !== B.GATE) return -1;
   if (w.road[idx] !== ROAD.NONE) return ON_ROAD;
-  let c = 1;
-  if (t === T.SWAMP) c = 2.5;
-  else if (t === T.FOREST || t === T.SNOW || t === T.HILLS) c = 1.5;
+  const x = idx % w.size;
+  let c = 1 + ROUGH * roughness(x, (idx - x) / w.size, w.seed);
+  if (t === T.SWAMP) c += 1.5;
+  else if (t === T.FOREST || t === T.SNOW || t === T.HILLS) c += 0.5;
   if (w.res[idx] === R.TREE || w.res[idx] === R.ROCK) c += 0.5;
   const o = w.owner[idx];
   if (o >= 0 && kingdomOf(w, o) !== home) c += FOREIGN;

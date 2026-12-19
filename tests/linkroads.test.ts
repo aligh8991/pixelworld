@@ -3,7 +3,7 @@ import { T, B, KIND } from '../src/shared/constants';
 import { emptyWorld } from '../src/sim/world';
 import type { World } from '../src/sim/world';
 import { createKingdom } from '../src/sim/kingdom';
-import { layLinkRoads, roadPath, linkEnd } from '../src/sim/linkroads';
+import { layLinkRoads, roadPath, linkEnd, roughness } from '../src/sim/linkroads';
 import { ROAD } from '../src/sim/roads';
 
 function world(): World {
@@ -44,19 +44,36 @@ function pair(w: World, ax: number, ay: number, bx: number, by: number) {
 }
 
 describe('the road between villages', () => {
+  it('has soft noise for the lie of the land, always the same for the same world', () => {
+    let lo = 1;
+    let hi = 0;
+    for (let y = 0; y < 60; y++) {
+      for (let x = 0; x < 60; x++) {
+        const v = roughness(x, y, 4);
+        expect(v).toBeGreaterThanOrEqual(0);
+        expect(v).toBeLessThanOrEqual(1);
+        lo = Math.min(lo, v);
+        hi = Math.max(hi, v);
+        expect(roughness(x, y, 4)).toBe(v);
+        // soft: a step of one tile changes it only a little
+        expect(Math.abs(roughness(x + 1, y, 4) - v)).toBeLessThan(0.35);
+      }
+    }
+    expect(hi - lo).toBeGreaterThan(0.4);
+  });
+
   it('joins a daughter village to the village that founded it, end of avenue to end of avenue, at the cost of wood', () => {
     const w = world();
     const { a, b } = pair(w, 30, 70, 72, 70);
-    for (let i = 0; i < 60; i++) layLinkRoads(w);
-    // from the end of the avenue of the parent (12 tiles out) to the end of the avenue of the daughter
-    for (let x = 42; x <= 60; x++) expect(w.road[70 * w.size + x]).toBe(ROAD.DIRT);
+    for (let i = 0; i < 120; i++) layLinkRoads(w);
+    expect(joined(w, linkEnd(w, a, b), linkEnd(w, b, a))).toBe(true);
     expect(a.wood + b.wood).toBeLessThan(1000);
   });
 
   it('lays a road that joins side by side, also where the villages lie on a slant', () => {
     const w = world();
     const { a, b } = pair(w, 30, 40, 90, 100);
-    for (let i = 0; i < 200; i++) layLinkRoads(w);
+    for (let i = 0; i < 300; i++) layLinkRoads(w);
     const start = linkEnd(w, a, b);
     const goal = linkEnd(w, b, a);
     expect(start).toBeGreaterThan(0);
@@ -64,7 +81,7 @@ describe('the road between villages', () => {
     expect(joined(w, start, goal)).toBe(true);
     // every road tile has a neighbour at one of the four sides, so none touches at a corner only
     const n = w.size;
-    for (let i = 0; i < w.road.length; i++) {
+    for (let i = n; i < w.road.length - n; i++) {
       if (w.road[i] === ROAD.NONE) continue;
       const x = i % n;
       const side = (x + 1 < n && w.road[i + 1] !== 0) || (x > 0 && w.road[i - 1] !== 0) || w.road[i + n] !== 0 || w.road[i - n] !== 0;
@@ -81,7 +98,7 @@ describe('the road between villages', () => {
     a.gate = 76 * n + 40;
     a.gates = [76 * n + 40];
     expect(linkEnd(w, a, b)).toBe(76 * n + 40);
-    for (let i = 0; i < 300; i++) layLinkRoads(w);
+    for (let i = 0; i < 400; i++) layLinkRoads(w);
     expect(joined(w, 76 * n + 41, linkEnd(w, b, a))).toBe(true);
     for (let y = 56; y <= 84; y++) expect(w.road[y * n + 40]).toBe(ROAD.NONE);
   });
@@ -93,8 +110,9 @@ describe('the road between villages', () => {
     expect(roadPath(w, 70 * n + 30, 70 * n + 90, 0)).toBeNull();
     const w2 = world();
     const first = roadPath(w2, 70 * n + 30, 70 * n + 50, 0) as Int32Array;
-    expect(first.length).toBe(21);
-    // an old road a few tiles off the straight line: the new road runs along it
+    expect(first.length).toBeGreaterThanOrEqual(21);
+    expect(first.length).toBeLessThan(45);
+    // an old road a few tiles off the line: the new road runs along it
     for (let x = 30; x <= 50; x++) w2.road[72 * n + x] = ROAD.DIRT;
     const second = roadPath(w2, 70 * n + 30, 70 * n + 50, 0) as Int32Array;
     let on = 0;
