@@ -3,6 +3,7 @@ import { FX } from '../shared/fx';
 import { updateUnit, spawnUnit, killUnit } from './units';
 import { foundingScan, updateKingdoms } from './kingdom';
 import { updateExpansion } from './expand';
+import { updateDuties } from './duties';
 import { updatePorts, updateBoat } from './ports';
 import { updateIndustry } from './industry';
 import { updateWar, isSoldier, armySize } from './war';
@@ -30,6 +31,8 @@ export function step(w: World): void {
   w.tick++;
   w.pathBudget = 14;
   rebuildGrid(w);
+  // the rulers and the mayors go about their duties before the people decide what to do, so they never pick a job (see duties.ts)
+  updateDuties(w);
   const u = w.units;
   // start at a different unit every tick so the shared path budget does not always go to the same people
   const total = u.count;

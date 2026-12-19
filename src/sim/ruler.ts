@@ -3,11 +3,13 @@ import { FX } from '../shared/fx';
 import { pushEvent } from './world';
 import type { World } from './world';
 import { pushFx } from './fx';
-import { personName } from './culture';
+import { personName, motherOf, fatherOf } from './culture';
 import { kingdomOf, capitalOf } from './kingdoms';
 
-// Every kingdom has one ruler, who lives in its capital: the oldest grown-up there. Every village has a mayor, the oldest grown-up of the village after the ruler.
-// When the ruler dies, the oldest of the capital takes over (see successor), and the history says so; the screen shows a golden flash where the new ruler stands.
+// Every kingdom has one ruler, who lives in its capital. Every village has a mayor, the oldest grown-up of the village after the ruler.
+// The crown is hereditary (see lineOf): when the ruler dies, it passes to the eldest grown child (absolute primogeniture, a son or a daughter, as in most monarchies today),
+// then to a brother or a sister, and when the line has died out or is not grown up, to the oldest grown-up of the capital (see successor); the history says which it was.
+// The first ruler of a kingdom is the oldest grown-up of its capital. The screen shows a golden flash where a new ruler stands.
 // A ruler has a trait. With the rulers law on (see court.ts) the trait shapes the economy of all the villages of the kingdom: a wise ruler makes more food,
 // an industrious one more wood and stone, a greedy one taxes the people heavily and a kind one lightly. Rulers and mayors are saved with the world (see extras.ts).
 export type Trait = 'wise' | 'industrious' | 'greedy' | 'kind';
@@ -22,6 +24,8 @@ export interface Ruler {
 
 const rulerMaps = new WeakMap<World, Map<number, Ruler>>();
 const mayorMaps = new WeakMap<World, Map<number, Ruler>>();
+// the line of succession of every kingdom, worked out every second while its ruler lives; it is not saved, a loaded world works it out again in the first second
+const lineMaps = new WeakMap<World, Map<number, number[]>>();
 
 // the rulers by kingdom number
 function rulersOf(w: World): Map<number, Ruler> {
@@ -39,6 +43,15 @@ function mayorsOf(w: World): Map<number, Ruler> {
   if (!m) {
     m = new Map<number, Ruler>();
     mayorMaps.set(w, m);
+  }
+  return m;
+}
+
+function linesOf(w: World): Map<number, number[]> {
+  let m = lineMaps.get(w);
+  if (!m) {
+    m = new Map<number, number[]>();
+    lineMaps.set(w, m);
   }
   return m;
 }
@@ -109,10 +122,28 @@ export function mayorLine(w: World, village: number): string {
   return 'Mayor: ' + m.name + ', age ' + Math.floor(w.units.age[m.unit]);
 }
 
-// Who takes over when a kingdom has no ruler: the oldest grown-up of its capital (oldest maps a village to its oldest grown-up). This is the one place that decides the succession,
-// so that a ruler who passes the crown to an heir can be put in here.
+// Who takes over when a kingdom has no ruler and nobody of the ruling family can: the oldest grown-up of its capital (oldest maps a village to its oldest grown-up).
 function successor(capital: number, oldest: Map<number, number>): number | undefined {
   return oldest.get(capital);
+}
+
+// The line of succession of a ruler, worked out while they live, from the families of the people (see culture.ts): the grown children who live in the capital, the eldest first
+// (absolute primogeniture: the eldest child, son or daughter), then the grown brothers and sisters who live there, the eldest first. A child who is not grown up yet is not in the line.
+function lineOf(w: World, ruler: number, cap: number): number[] {
+  const u = w.units;
+  const mother = motherOf(w, ruler);
+  const father = fatherOf(w, ruler);
+  const kids: number[] = [];
+  const sibs: number[] = [];
+  for (let j = 0; j < u.count; j++) {
+    if (j === ruler || u.alive[j] !== 1 || u.kind[j] >= 4 || u.kingdom[j] !== cap || u.age[j] < ADULT_AGE) continue;
+    if (motherOf(w, j) === ruler || fatherOf(w, j) === ruler) kids.push(j);
+    else if ((mother >= 0 && motherOf(w, j) === mother) || (father >= 0 && fatherOf(w, j) === father)) sibs.push(j);
+  }
+  const eldest = (a: number, b: number): number => u.age[b] - u.age[a];
+  kids.sort(eldest);
+  sibs.sort(eldest);
+  return kids.concat(sibs);
 }
 
 // Called every second of game time. It never touches the random numbers.
@@ -120,6 +151,7 @@ export function updateRulers(w: World): void {
   if (w.kingdoms.length === 0) return;
   const rulers = rulersOf(w);
   const mayors = mayorsOf(w);
+  const lines = linesOf(w);
   const u = w.units;
   // the oldest and the second oldest grown-up of every village
   const oldest = new Map<number, number>();
@@ -149,16 +181,35 @@ export function updateRulers(w: World): void {
     if (cap < 0) continue;
     const capital = w.kingdoms[cap];
     const old = rulers.get(kid);
-    if (old && u.alive[old.unit] === 1 && u.kingdom[old.unit] === cap) continue;
+    if (old && u.alive[old.unit] === 1 && u.kingdom[old.unit] === cap) {
+      // the ruler lives: the line of succession is worked out again
+      lines.set(kid, lineOf(w, old.unit, cap));
+      continue;
+    }
     if (old) {
       pushEvent(w, 'ruler', rulerTitle(capital.race, u.sex[old.unit] === 1) + ' ' + old.name + ' of ' + capital.name + (u.alive[old.unit] === 1 ? ' no longer rules from the capital' : ' has died'), capital.cx, capital.cy, cap);
       rulers.delete(kid);
     }
-    const heir = successor(cap, oldest);
-    if (heir === undefined) continue;
+    // the first of the line who is alive, grown up and in the capital inherits the crown; without one the oldest grown-up of the capital is crowned
+    let heir = -1;
+    if (old) {
+      for (const c of lines.get(kid) || []) {
+        if (c !== old.unit && u.alive[c] === 1 && u.kind[c] < 4 && u.kingdom[c] === cap && u.age[c] >= ADULT_AGE) {
+          heir = c;
+          break;
+        }
+      }
+    }
+    lines.delete(kid);
+    const inherited = heir >= 0;
+    if (!inherited) {
+      const next = successor(cap, oldest);
+      if (next === undefined) continue;
+      heir = next;
+    }
     const r: Ruler = { unit: heir, name: rulerName(w, heir), trait: traitFor(w, heir), crowned: w.tick };
     rulers.set(kid, r);
-    pushEvent(w, 'ruler', rulerTitle(capital.race, u.sex[heir] === 1) + ' ' + r.name + ' now rules ' + capital.name, capital.cx, capital.cy, cap);
+    pushEvent(w, 'ruler', rulerTitle(capital.race, u.sex[heir] === 1) + ' ' + r.name + (inherited ? ' inherits the crown of ' : ' now rules ') + capital.name, capital.cx, capital.cy, cap);
     // the crowning is shown on the map as a golden flash where the new ruler stands
     pushFx(w, FX.CROWN, u.x[heir], u.y[heir], capital.color, 0);
   }
