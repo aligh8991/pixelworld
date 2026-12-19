@@ -1,12 +1,12 @@
 import type { CSSProperties } from 'react';
 
-// The type of the interface. Both pixel fonts (Pixelify Sans and Silkscreen) were found to be crisp when the size is a whole multiple of 11 screen pixels
-// (44 was sharp on the target phone, 28 to 40 and 48 to 64 were not): each design pixel of the font then covers a whole number of screen pixels.
+// The type of the interface. On the target phone every size of both pixel fonts (Pixelify Sans and Silkscreen) looked sharp in the sharpness lab, and 44 screen pixels looked sharpest.
+// The grid of the fonts is not known for sure, so the sizes are snapped to whole multiples of 11 screen pixels (22, 33, 44, 55, 66) as a precaution: 44 is the size judged best, and the others follow from it.
 // A phone draws a CSS pixel as several screen pixels (the device pixel ratio), so a size is chosen in screen pixels and turned into CSS pixels here:
 // on a phone with a ratio of 2.75 the four steps come out as exactly 12, 16, 20 and 24 CSS pixels.
 export const FONT_GRID = 11;
 
-// the CSS size, nearest to the wanted one, at which the font lies on its grid (never less than one grid step)
+// the CSS size, nearest to the wanted one, that is a whole multiple of the grid in screen pixels (never less than one grid step)
 export function snapFont(wanted: number, dpr: number): number {
   const k = Math.max(1, Math.round((wanted * dpr) / FONT_GRID));
   return (FONT_GRID * k) / dpr;
