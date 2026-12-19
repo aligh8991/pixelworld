@@ -7,6 +7,7 @@ import { rulerOf } from './ruler';
 import { lawsOf } from './laws';
 import { atWar, declareWar, makePeace, enemiesOf, warReady, soldier } from './war';
 import { allied, setAlliance, alliesOf, opinionOf, addOpinion } from './relations';
+import { sameKingdom } from './kingdoms';
 
 // Diplomacy and rebellions.
 // The player's buttons (war, peace, alliance, rebellion) always work and act on the kingdom that was inspected: war and alliance on the nearest other kingdom that is not already an enemy or an ally,
@@ -14,6 +15,7 @@ import { allied, setAlliance, alliesOf, opinionOf, addOpinion } from './relation
 // near kingdoms form opinions of each other (kind and wise rulers are liked, greedy ones are not, neighbors rub against each other, trade helps),
 // a pair that likes each other enough becomes allies (at most three alliances each), allies who come to dislike each other part ways, and a pair that dislikes each other may go to war.
 // A kingdom whose people are unhappy may rebel.
+// Villages of the same kingdom are not allies, they are one kingdom: they have no opinions of each other, never part ways and never make or end an alliance (their alliance is only how the war code sees them).
 export const ALLY_AT = 12;
 export const PART_AT = -5;
 export const RIVALS_AT = -15;
@@ -88,11 +90,11 @@ export function playerPeace(w: World, id: number): number {
   return ended;
 }
 
-// the player allies a kingdom with the nearest kingdom that is neither an enemy nor an ally yet
+// the player allies a kingdom with the nearest kingdom that is neither an enemy nor an ally yet (the other villages of its own kingdom are not asked)
 export function playerAlly(w: World, id: number): boolean {
   const a = living(w, id);
   if (!a) return false;
-  const t = nearest(w, id, (o) => !atWar(id, o) && !allied(w, id, o));
+  const t = nearest(w, id, (o) => !atWar(id, o) && !allied(w, id, o) && !sameKingdom(w, id, o));
   if (t < 0) {
     note(w, a, a.name + ' has no one to ally with');
     return false;
@@ -103,12 +105,13 @@ export function playerAlly(w: World, id: number): boolean {
   return true;
 }
 
-// the player ends every alliance of a kingdom; returns how many ended
+// the player ends every alliance of a kingdom, except the bond of the villages of one kingdom; returns how many ended
 export function playerUnally(w: World, id: number): number {
   const a = living(w, id);
   if (!a) return 0;
   let ended = 0;
   for (const o of alliesOf(w, id)) {
+    if (sameKingdom(w, id, o)) continue;
     setAlliance(w, id, o, false);
     addOpinion(w, id, o, -20);
     ended++;
@@ -221,10 +224,10 @@ function bias(w: World, id: number): number {
   return 2;
 }
 
-// the lines the inspect window shows about a kingdom's allies and enemies
+// the lines the inspect window shows about a kingdom's allies and enemies (the other villages of its own kingdom are not allies)
 export function politicsLines(w: World, kd: Kingdom): string[] {
   const out: string[] = [];
-  const friends = alliesOf(w, kd.id).filter((o) => w.kingdoms[o] && w.kingdoms[o].alive).map((o) => w.kingdoms[o].name);
+  const friends = alliesOf(w, kd.id).filter((o) => w.kingdoms[o] && w.kingdoms[o].alive && !sameKingdom(w, kd.id, o)).map((o) => w.kingdoms[o].name);
   if (friends.length > 0) out.push('Allies: ' + friends.join(', '));
   const foes = enemiesOf(kd.id).filter((o) => w.kingdoms[o] && w.kingdoms[o].alive).map((o) => w.kingdoms[o].name);
   if (foes.length > 0) out.push('At war with: ' + foes.join(', '));
@@ -241,6 +244,8 @@ export function updatePolitics(w: World): void {
     for (let b = a + 1; b < K; b++) {
       const kb = w.kingdoms[b];
       if (!kb.alive) continue;
+      // villages of one kingdom are not two kingdoms: no opinions, no alliance to end or to make
+      if (sameKingdom(w, a, b)) continue;
       const d = Math.hypot(ka.cx - kb.cx, ka.cy - kb.cy);
       if (d >= 70) continue;
       if (atWar(a, b)) {
