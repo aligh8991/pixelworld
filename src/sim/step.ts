@@ -67,6 +67,8 @@ export function step(w: World): void {
   updateDisasters(w);
   updateFire(w);
   environment(w);
+  // and again at the end, for whoever was named ruler or mayor, or crowned, in this very tick: nobody who holds an office is left at work or in the army
+  updateDuties(w);
 }
 
 function environment(w: World): void {

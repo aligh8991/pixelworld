@@ -145,14 +145,15 @@ describe('kingdom simulation', () => {
     }
     expect(sx).toBeGreaterThan(0);
     applyBrush(w, { kind: 'spawn', unit: KIND.HUMAN }, sx + 0.5, sy + 0.5, 3);
-    for (let t = 0; t < 9000; t++) step(w);
+    // the ruler and the mayor of the village do not work (see duties.ts), so with six founders four do the work, and the palisade takes longer than it did
+    for (let t = 0; t < 16000; t++) step(w);
     expect(w.kingdoms.length).toBeGreaterThan(0);
     const k = w.kingdoms[0];
     expect(k.alive).toBe(true);
     expect(k.pop).toBeGreaterThan(6);
     expect(k.stageDone).toBeGreaterThanOrEqual(1);
     expect(k.houses).toBeGreaterThan(0);
-  });
+  }, 120000);
 
   it('survives a save and load round trip', () => {
     const w = createWorld(7, 128, 'pangaea');
