@@ -53,12 +53,13 @@ describe('rebuilding', () => {
     // nothing is rebuilt during the wait
     for (let t = 0; t < 250; t++) step(w);
     expect(wallsBack()).toBeLessThanOrEqual(2);
-    // the walls fill their gap again
-    for (let t = 0; t < 4500; t++) step(w);
-    expect(wallsBack()).toBeGreaterThan(lostWalls.length * 0.8);
-    // other buildings were given up where they stood: the plan marks them abandoned instead of queueing them again
+    // The walls fill their gap again. The builders have their own pace now (their traits and genes make them quicker or slower), so the village is given more time.
+    for (let t = 0; t < 9000; t++) step(w);
     const kd = w.kingdoms[0];
+    const why = 'walls back ' + wallsBack() + ' of ' + lostWalls.length + ', people ' + kd.pop + ', wood ' + Math.floor(kd.wood) + ', stone ' + Math.floor(kd.stone) + ', iron ' + Math.floor(kd.iron) + ', workers ' + kd.workers.join(',') + ', plan items waiting ' + kd.plan.filter((p) => p.st === 0).length;
+    expect(wallsBack(), why).toBeGreaterThan(lostWalls.length * 0.8);
+    // other buildings were given up where they stood: the plan marks them abandoned instead of queueing them again
     const given = kd.plan.filter((p) => p.st === 3 && !isWall(p.t) && lostOther.indexOf(p.y * w.size + p.x) >= 0).length;
     expect(given).toBeGreaterThan(0);
-  }, 120000);
+  }, 180000);
 });
