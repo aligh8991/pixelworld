@@ -103,47 +103,109 @@ export function kingdomTongue(w: World, kd: Kingdom): string {
 }
 
 // ---- families and clans ----
+// Who was born to whom is kept by person number (see Units.pid in world.ts), so it does not matter when the place of someone in the list of units is used again.
+// The kin record of a person is [mother's number, father's number, tick of birth]; a number of 0 means nobody is known. The record stays after the person has died,
+// for as long as someone alive is within four generations of them (see pruneKin), so that kin can be followed through the dead (see lineOf in succession.ts).
 
 interface Family {
-  mother: Int32Array;
-  father: Int32Array;
-  stamp: Int32Array;
+  // the person number whose record this place in the list holds; when it is not the number of whoever stands there now, the record belongs to someone else and is started again
+  owner: Int32Array;
   clan: Int8Array;
 }
 
+const KIN_DEPTH = 4;
+
 const families = new WeakMap<World, Family>();
+const kinMaps = new WeakMap<World, Map<number, number[]>>();
+
+function newFamily(): Family {
+  return { owner: new Int32Array(MAX_UNITS), clan: new Int8Array(MAX_UNITS).fill(-1) };
+}
 
 function familyOf(w: World): Family {
   let f = families.get(w);
   if (!f) {
-    f = { mother: new Int32Array(MAX_UNITS).fill(-1), father: new Int32Array(MAX_UNITS).fill(-1), stamp: new Int32Array(MAX_UNITS), clan: new Int8Array(MAX_UNITS).fill(-1) };
+    f = newFamily();
     families.set(w, f);
   }
   return f;
 }
 
-// The families of everyone alive, as a list of [unit, mother, father, birth stamp, clan]. Only people and animals that have been seen are listed.
-export function exportFamilies(w: World): number[][] {
-  const f = familyOf(w);
-  const u = w.units;
-  const out: number[][] = [];
-  for (let i = 0; i < u.count; i++) {
-    if (u.alive[i] === 1 && u.kind[i] <= KIND.BEAR && f.stamp[i] !== 0) out.push([i, f.mother[i], f.father[i], f.stamp[i], f.clan[i]]);
+function kinOf(w: World): Map<number, number[]> {
+  let m = kinMaps.get(w);
+  if (!m) {
+    m = new Map<number, number[]>();
+    kinMaps.set(w, m);
   }
-  return out;
+  return m;
 }
 
-export function importFamilies(w: World, rows: number[][]): void {
-  const f: Family = { mother: new Int32Array(MAX_UNITS).fill(-1), father: new Int32Array(MAX_UNITS).fill(-1), stamp: new Int32Array(MAX_UNITS), clan: new Int8Array(MAX_UNITS).fill(-1) };
-  for (const r of rows) {
-    const i = r[0];
-    if (i < 0 || i >= MAX_UNITS) continue;
-    f.mother[i] = r[1];
-    f.father[i] = r[2];
-    f.stamp[i] = r[3];
-    f.clan[i] = r[4];
+// the place in the list of the living person with this number, or -1
+function slotOf(w: World, pid: number): number {
+  const u = w.units;
+  if (pid <= 0) return -1;
+  for (let j = 0; j < u.count; j++) if (u.alive[j] === 1 && u.pid[j] === pid) return j;
+  return -1;
+}
+
+function livingSlot(w: World, pid: number): number {
+  const j = slotOf(w, pid);
+  return j >= 0 && w.units.kind[j] <= KIND.BEAR ? j : -1;
+}
+
+interface FamilySave {
+  v: 2;
+  // [place in the list, person number, clan] of every person whose family is known
+  seen: number[][];
+  // [person number, mother's number, father's number, tick of birth]
+  kin: number[][];
+}
+
+// The families of the world, to be saved. Only people and animals that have been seen are listed, and the kin records of the dead who are still needed.
+export function exportFamilies(w: World): FamilySave {
+  const f = familyOf(w);
+  const u = w.units;
+  const seen: number[][] = [];
+  for (let i = 0; i < u.count; i++) {
+    if (u.alive[i] === 1 && u.kind[i] <= KIND.BEAR && u.pid[i] !== 0 && f.owner[i] === u.pid[i]) seen.push([i, u.pid[i], f.clan[i]]);
+  }
+  const kin: number[][] = [];
+  kinOf(w).forEach((v, pid) => kin.push([pid, v[0], v[1], v[2]]));
+  return { v: 2, seen, kin };
+}
+
+// A save from before person numbers has a list of [place, mother's place, father's place, tick of birth, clan] for the living only. A parent is kept when that person is alive
+// and was born before the child; every other parent is left unknown.
+export function importFamilies(w: World, data: FamilySave | number[][]): void {
+  const f = newFamily();
+  const kin = new Map<number, number[]>();
+  const u = w.units;
+  if (Array.isArray(data)) {
+    const born = new Map<number, number>();
+    for (const r of data) born.set(r[0], r[3]);
+    for (const r of data) {
+      const i = r[0];
+      if (i < 0 || i >= u.count || u.alive[i] !== 1) continue;
+      f.owner[i] = u.pid[i];
+      f.clan[i] = r[4];
+      const parents = [0, 0];
+      [r[1], r[2]].forEach((p, n) => {
+        const b = born.get(p);
+        if (p >= 0 && p < u.count && u.alive[p] === 1 && b !== undefined && b < r[3]) parents[n] = u.pid[p];
+      });
+      if (parents[0] !== 0 || parents[1] !== 0) kin.set(u.pid[i], [parents[0], parents[1], r[3]]);
+    }
+  } else {
+    for (const r of data.seen) {
+      const i = r[0];
+      if (i < 0 || i >= u.count || u.pid[i] !== r[1]) continue;
+      f.owner[i] = r[1];
+      f.clan[i] = r[2];
+    }
+    for (const r of data.kin) kin.set(r[0], [r[1], r[2], r[3]]);
   }
   families.set(w, f);
+  kinMaps.set(w, kin);
 }
 
 // when a person was born, in ticks; everyone is one year (120 ticks) older every 120 ticks
@@ -151,13 +213,11 @@ function birthTick(w: World, i: number): number {
   return Math.round(w.tick - (w.units.age[i] * YEAR_SEC) / DT);
 }
 
-// Makes sure the record of this person belongs to them and not to someone who had the same place before; returns true when it is a person seen for the first time.
+// Makes sure the record of this place belongs to whoever stands there now and not to someone who had the same place before; returns true when it is a person seen for the first time.
 function fresh(w: World, f: Family, i: number): boolean {
-  const bt = birthTick(w, i);
-  if (f.stamp[i] !== 0 && Math.abs(f.stamp[i] - bt) <= 6) return false;
-  f.stamp[i] = bt === 0 ? 1 : bt;
-  f.mother[i] = -1;
-  f.father[i] = -1;
+  const pid = w.units.pid[i];
+  if (f.owner[i] === pid) return false;
+  f.owner[i] = pid;
   f.clan[i] = -1;
   return true;
 }
@@ -169,36 +229,34 @@ export function clanOf(w: World, i: number): number {
   return f.clan[i];
 }
 
-function valid(w: World, j: number): boolean {
-  return j >= 0 && j < w.units.count && w.units.alive[j] === 1 && w.units.kind[j] <= KIND.BEAR;
-}
-
 export function motherOf(w: World, i: number): number {
-  const f = familyOf(w);
-  return valid(w, f.mother[i]) ? f.mother[i] : -1;
+  const k = kinOf(w).get(w.units.pid[i]);
+  return k ? livingSlot(w, k[0]) : -1;
 }
 
 export function fatherOf(w: World, i: number): number {
-  const f = familyOf(w);
-  return valid(w, f.father[i]) ? f.father[i] : -1;
+  const k = kinOf(w).get(w.units.pid[i]);
+  return k ? livingSlot(w, k[1]) : -1;
 }
 
-// The mother and the father of a person as they were recorded, also when they have died, so that kin can be followed through people who are gone (see lineOf in ruler.ts).
-// A parent is born before the child; a number that was given to someone born after the child, once the parent had died, is not the parent, and is left out.
-export function parentsOf(w: World, i: number): number[] {
-  const f = familyOf(w);
+// The numbers of the mother and the father of the person with this number, as they were recorded, also when they have died, so that kin can be followed through people who are gone (see lineOf in succession.ts).
+export function parentsOf(w: World, pid: number): number[] {
+  const k = kinOf(w).get(pid);
   const out: number[] = [];
-  for (const p of [f.mother[i], f.father[i]]) {
-    if (p >= 0 && p < MAX_UNITS && f.stamp[p] !== 0 && f.stamp[p] < f.stamp[i]) out.push(p);
-  }
+  if (k) for (const p of [k[0], k[1]]) if (p > 0) out.push(p);
   return out;
 }
 
 export function childrenOf(w: World, i: number): number {
-  const f = familyOf(w);
+  const kin = kinOf(w);
   const u = w.units;
+  const pid = u.pid[i];
   let c = 0;
-  for (let j = 0; j < u.count; j++) if (u.alive[j] === 1 && u.kind[j] <= KIND.BEAR && (f.mother[j] === i || f.father[j] === i) && f.stamp[j] > f.stamp[i]) c++;
+  for (let j = 0; j < u.count; j++) {
+    if (u.alive[j] !== 1 || u.kind[j] > KIND.BEAR) continue;
+    const k = kin.get(u.pid[j]);
+    if (k && (k[0] === pid || k[1] === pid)) c++;
+  }
   return c;
 }
 
@@ -216,6 +274,7 @@ export function herdAround(w: World, i: number, radius: number): number {
 // A baby animal gets the nearest grown animal of its kind as its mother.
 function assignParents(w: World, f: Family, i: number): void {
   const u = w.units;
+  const kin = kinOf(w);
   if (isAnimal(u.kind[i])) {
     let best = -1;
     let bd = 3 * 3;
@@ -227,7 +286,7 @@ function assignParents(w: World, f: Family, i: number): void {
         best = j;
       }
     }
-    f.mother[i] = best;
+    if (best >= 0) kin.set(u.pid[i], [u.pid[best], 0, birthTick(w, i)]);
     return;
   }
   let mom = -1;
@@ -245,10 +304,40 @@ function assignParents(w: World, f: Family, i: number): void {
       dad = j;
     }
   }
-  f.mother[i] = mom;
-  f.father[i] = dad;
+  if (mom >= 0 || dad >= 0) kin.set(u.pid[i], [mom >= 0 ? u.pid[mom] : 0, dad >= 0 ? u.pid[dad] : 0, birthTick(w, i)]);
   const parent = dad >= 0 ? dad : mom;
   if (parent >= 0) f.clan[i] = clanOf(w, parent);
+}
+
+// Lets go of the kin records of the dead whom nobody alive is within four generations of. The records of the living are always kept.
+function pruneKin(w: World): void {
+  const kin = kinOf(w);
+  if (kin.size === 0) return;
+  const u = w.units;
+  const keep = new Set<number>();
+  for (let i = 0; i < u.count; i++) {
+    if (u.alive[i] !== 1 || u.kind[i] > KIND.BEAR || u.pid[i] === 0) continue;
+    const mine = new Set<number>([u.pid[i]]);
+    let frontier = [u.pid[i]];
+    for (let g = 0; g < KIN_DEPTH; g++) {
+      const next: number[] = [];
+      for (const p of frontier) {
+        for (const q of parentsOf(w, p)) {
+          if (!mine.has(q)) {
+            mine.add(q);
+            next.push(q);
+          }
+        }
+      }
+      frontier = next;
+    }
+    mine.forEach((p) => keep.add(p));
+  }
+  const drop: number[] = [];
+  kin.forEach((_v, p) => {
+    if (!keep.has(p)) drop.push(p);
+  });
+  for (const p of drop) kin.delete(p);
 }
 
 // Called every second of game time: finds the babies that were just born and gives them parents; with the culture law on, shared and different faiths change what kingdoms think of each other.
@@ -259,6 +348,8 @@ export function updateCulture(w: World): void {
     if (u.alive[i] !== 1 || u.kind[i] > KIND.BEAR) continue;
     if (fresh(w, f, i) && u.age[i] < 1.5 && (u.kingdom[i] >= 0 || isAnimal(u.kind[i]))) assignParents(w, f, i);
   }
+  // every two minutes of game time
+  if (w.tick % 1200 === 0) pruneKin(w);
   if (!lawsOf(w).culture || w.tick % 100 !== 0) return;
   const K = w.kingdoms.length;
   for (let a = 0; a < K; a++) {
