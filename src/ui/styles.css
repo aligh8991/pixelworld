@@ -1,12 +1,12 @@
 /* Pixel World: the few global rules. Every screen and window brings its own styles, in the colours of ui/theme.ts, so this file only has the base of the page
-   and the game screen itself (the map and the loading cover). */
+   and the game screen itself (the map and the loading cover). The font and its sizes (--font-body, --fs-s and so on) are set on the page by App.tsx (see ui/type.ts). */
 :root {
   --ink: #2a1f2d;
   --paper: #f3e4c0;
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body, #root { margin: 0; height: 100%; overflow: hidden; background: var(--ink); color: var(--paper); font-family: "Courier New", ui-monospace, monospace; font-weight: 700; font-size: 13px; user-select: none; -webkit-user-select: none; }
+html, body, #root { margin: 0; height: 100%; overflow: hidden; background: var(--ink); color: var(--paper); font-family: var(--font-body, "Courier New", ui-monospace, monospace); font-weight: 700; font-size: var(--fs-s, 13px); user-select: none; -webkit-user-select: none; }
 h1, h2, h3, p { margin: 0; }
 button { font: inherit; color: inherit; }
 img, canvas { image-rendering: pixelated; }
@@ -16,4 +16,4 @@ img, canvas { image-rendering: pixelated; }
 .game { position: fixed; inset: 0; background: #2a5c9c; }
 .map-host { position: absolute; inset: 0; touch-action: none; }
 .map-host canvas { display: block; }
-.loading { position: absolute; inset: 0; display: grid; place-items: center; background: var(--ink); z-index: 20; font-size: 18px; }
+.loading { position: absolute; inset: 0; display: grid; place-items: center; background: var(--ink); z-index: 20; font-size: var(--fs-l, 18px); }
