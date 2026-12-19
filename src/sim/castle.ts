@@ -196,6 +196,19 @@ function avenueRay(kd: Kingdom, size: number, idx: number): number {
   return dy >= 0 ? RAYS / 4 : (RAYS * 3) / 4;
 }
 
+// the avenue rays that face the villages this one is joined to by a road: the village that founded it and the villages it founded (see linkroads.ts)
+function linkRays(w: World, kd: Kingdom): number[] {
+  const out: number[] = [];
+  for (const v of w.kingdoms) {
+    if (!v.alive || v.id === kd.id || (v.parent !== kd.id && kd.parent !== v.id)) continue;
+    const dx = v.cx - kd.cx;
+    const dy = v.cy - kd.cy;
+    const r = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 0 : RAYS / 2) : dy >= 0 ? RAYS / 4 : (RAYS * 3) / 4;
+    if (out.indexOf(r) < 0) out.push(r);
+  }
+  return out;
+}
+
 // the wall tile of the ring that is nearest to where this ray meets the wall, on a straight stretch if there is one
 function gateTileFor(w: World, set: Set<number>, tiles: number[], radii: number[], cx: number, cy: number, ray: number): number {
   const a = (ray / RAYS) * Math.PI * 2;
@@ -233,12 +246,13 @@ function outsideScore(w: World, radii: number[], cx: number, cy: number, ray: nu
 
 // The gates stand where the avenues (east, south, west, north of the village center) meet the wall, on the sides with the best ground outside, so the main road runs out through them.
 // The first one is the main gate, and a gate on the opposite side of a gate already chosen is preferred, as the gates of a town were. If only is given, the gates are chosen
-// among those avenues (rays) only. If a spot is not a straight stretch of wall, the nearest straight stretch is used.
-export function pickGates(w: World, radii: number[], cx: number, cy: number, tiles: number[], rng: Rng, count: number, only?: number[]): number[] {
+// among those avenues (rays) only; the avenues in prefer (the ones that face the villages that this one is joined to by a road) are chosen before the others.
+// If a spot is not a straight stretch of wall, the nearest straight stretch is used.
+export function pickGates(w: World, radii: number[], cx: number, cy: number, tiles: number[], rng: Rng, count: number, only?: number[], prefer?: number[]): number[] {
   if (tiles.length === 0) return [];
   const rays = only && only.length > 0 ? only : [0, RAYS / 4, RAYS / 2, (RAYS * 3) / 4];
   const cand: number[][] = [];
-  for (const i of rays) cand.push([rng.next() * 2 + outsideScore(w, radii, cx, cy, i), i]);
+  for (const i of rays) cand.push([rng.next() * 2 + outsideScore(w, radii, cx, cy, i) + (prefer && prefer.indexOf(i) >= 0 ? 8 : 0), i]);
   const set = new Set(tiles);
   const want = Math.min(4, Math.max(1, count), cand.length);
   const chosen: number[] = [];
@@ -441,7 +455,7 @@ export function planPalisade(w: World, kd: Kingdom): void {
   const baseR = Math.min(14, Math.max(9, Math.ceil(maxD) + 3));
   const radii = computeRingRadii(w, kd.cx, kd.cy, baseR, w.rng);
   const tiles = ringTiles(w, radii, kd.cx, kd.cy);
-  const gates = pickGates(w, radii, kd.cx, kd.cy, tiles, w.rng, gatesFor(kd));
+  const gates = pickGates(w, radii, kd.cx, kd.cy, tiles, w.rng, gatesFor(kd), undefined, linkRays(w, kd));
   const gate = gates.length > 0 ? gates[0] : -1;
   kd.radii = radii;
   kd.ring = tiles;
@@ -508,7 +522,7 @@ export function planOuterWall(w: World, kd: Kingdom): void {
     const r = avenueRay(kd, w.size, g);
     if (avenues.indexOf(r) < 0) avenues.push(r);
   }
-  const gates = avenues.length >= 2 ? pickGates(w, radii, kd.cx, kd.cy, tiles, w.rng, avenues.length, avenues) : pickGates(w, radii, kd.cx, kd.cy, tiles, w.rng, Math.max(2, gatesFor(kd)));
+  const gates = avenues.length >= 2 ? pickGates(w, radii, kd.cx, kd.cy, tiles, w.rng, avenues.length, avenues) : pickGates(w, radii, kd.cx, kd.cy, tiles, w.rng, Math.max(2, gatesFor(kd)), undefined, linkRays(w, kd));
   const gate = gates.length > 0 ? gates[0] : -1;
   kd.radii = radii;
   kd.ring = tiles;

@@ -2,6 +2,7 @@ import { ADULT_AGE, KIND, KINGDOM_COLORS } from '../shared/constants';
 import { foundKingdom, findSettleSite } from './kingdom';
 import { enemiesOf, isSoldier } from './war';
 import { findPath } from './pathfind';
+import { gatesOf } from './castle';
 import { kingdomOf, kingdomVillages, capitalOf } from './kingdoms';
 import { layLinkRoads } from './linkroads';
 import { rulerOf } from './ruler';
@@ -13,11 +14,12 @@ import type { World, Village } from './world';
 // How a kingdom grows from one village to several, and how it holds together. This follows how WorldBox does it:
 // - Settlers: a village with more than 30 people sends settlers to found a new village on land of the same island that they can walk to. The kingdom needs a ruler (WorldBox: an adult king),
 //   none of its villages may be at war, and none of its villages may have 30 people or fewer (the villages it already has must be grown up before it founds another).
+//   The settlers look first along the avenues of the gates of the village, so the new village lies where the main road already leads, and then in the other directions.
 // - The village limit: a kingdom has as many villages as its founding species allows (humans 5, orcs 4, elves 3, dwarves 3), and one more for having a ruler, and more for a wise,
 //   industrious or kind ruler (WorldBox: +1 for the king and +1 for every six points of stewardship). It founds no village past the limit.
 // - Loyalty: a village that is not the capital loses loyalty when the kingdom is over its village limit and when it lies far from the capital, and gains it by being content.
 //   A village whose loyalty stays below zero breaks away and becomes a kingdom of its own. The capital never leaves.
-// - Roads: a daughter village is joined to the village that founded it by a road (see linkroads.ts).
+// - Roads: a daughter village is joined to the village that founded it by a road from gate to gate (see linkroads.ts).
 const EXPAND_POP = 30;
 // the settlers: this many men and this many women, so the new village can have children
 const SETTLERS_EACH = 4;
@@ -62,8 +64,11 @@ function settle(w: World, kd: Village): boolean {
     (u.sex[i] === 0 ? men : women).push(i);
   }
   if (men.length < SETTLERS_EACH || women.length < SETTLERS_EACH) return false;
-  for (let k = 0; k < 8; k++) {
-    const a = (((k + kd.id) % 8) / 8) * Math.PI * 2;
+  // first the directions of the gates of the village (the way its main roads run out), then eight directions round it
+  const angles: number[] = [];
+  for (const g of gatesOf(kd)) angles.push(Math.atan2(Math.floor(g / n) - kd.cy, (g % n) - kd.cx));
+  for (let k = 0; k < 8; k++) angles.push((((k + kd.id) % 8) / 8) * Math.PI * 2);
+  for (const a of angles) {
     const site = findSettleSite(w, kd.cx + Math.cos(a) * DAUGHTER_DISTANCE, kd.cy + Math.sin(a) * DAUGHTER_DISTANCE, kd.race);
     if (site < 0) continue;
     const sx = site % n;
