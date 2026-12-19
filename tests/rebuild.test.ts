@@ -53,9 +53,12 @@ describe('rebuilding', () => {
     // nothing is rebuilt during the wait
     for (let t = 0; t < 250; t++) step(w);
     expect(wallsBack()).toBeLessThanOrEqual(2);
-    // The walls fill their gap again. The builders have their own pace now (their traits and genes make them quicker or slower), so the village is given more time.
-    for (let t = 0; t < 9000; t++) step(w);
+    // This test is about rebuilding, not about mining: after 14000 ticks the rocks near the village may have run out, and then there is no stone for the walls however long we wait.
+    // So the village is given the stone and wood the walls cost, and the builders have to put them up again.
     const kd = w.kingdoms[0];
+    kd.stone += 400;
+    kd.wood += 400;
+    for (let t = 0; t < 6000; t++) step(w);
     const why = 'walls back ' + wallsBack() + ' of ' + lostWalls.length + ', people ' + kd.pop + ', wood ' + Math.floor(kd.wood) + ', stone ' + Math.floor(kd.stone) + ', iron ' + Math.floor(kd.iron) + ', workers ' + kd.workers.join(',') + ', plan items waiting ' + kd.plan.filter((p) => p.st === 0).length;
     expect(wallsBack(), why).toBeGreaterThan(lostWalls.length * 0.8);
     // other buildings were given up where they stood: the plan marks them abandoned instead of queueing them again
