@@ -1,16 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { T, KIND, YEAR_SEC, DT } from '../src/shared/constants';
-import { emptyWorld } from '../src/sim/world';
+import { KIND, YEAR_SEC, DT } from '../src/shared/constants';
 import type { World } from '../src/sim/world';
 import { createKingdom } from '../src/sim/kingdom';
 import { spawnUnit, killUnit } from '../src/sim/units';
 import { updateCulture } from '../src/sim/culture';
 import { updateRulers, rulerOf } from '../src/sim/ruler';
+import { flatWorld } from './helpers';
 
 function world(): World {
-  const size = 100;
-  const n = size * size;
-  return emptyWorld(5, size, 'continents', new Uint8Array(n).fill(T.GRASS), new Uint8Array(n), new Uint8Array(n), new Uint8Array(n), new Int16Array(n).fill(-1));
+  return flatWorld(100, 5);
 }
 
 // everyone is older by the years given, and the clock goes on with them (a person's family is kept by the time of their birth, see culture.ts)
