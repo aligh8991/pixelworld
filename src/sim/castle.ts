@@ -1,5 +1,6 @@
 import { T, B, SOLID, isFarmable } from '../shared/constants';
 import { touch } from './world';
+import { armToward } from './layout';
 import type { Rng } from './rng';
 import type { World, Kingdom, PlanItem } from './world';
 
@@ -188,12 +189,12 @@ export function gatesOf(kd: Kingdom): number[] {
   return kd.gate >= 0 ? [kd.gate] : [];
 }
 
-// the avenue ray (0 east, 12 south, 24 west, 36 north) that a wall tile lies nearest to, seen from the village center
+// the ray (of the 48 round the center: 0 east, 12 south, 24 west, 36 north) of each arm of the avenues (0 east, 1 west, 2 south, 3 north, see armToward in layout.ts)
+const ARM_RAY = [0, RAYS / 2, RAYS / 4, (RAYS * 3) / 4];
+
+// the avenue ray that a wall tile lies nearest to, seen from the village center
 function avenueRay(kd: Kingdom, size: number, idx: number): number {
-  const dx = (idx % size) - kd.cx;
-  const dy = Math.floor(idx / size) - kd.cy;
-  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 0 : RAYS / 2;
-  return dy >= 0 ? RAYS / 4 : (RAYS * 3) / 4;
+  return ARM_RAY[armToward(kd, idx % size, Math.floor(idx / size))];
 }
 
 // the avenue rays that face the villages this one is joined to by a road: the village that founded it and the villages it founded (see linkroads.ts)
@@ -201,9 +202,7 @@ function linkRays(w: World, kd: Kingdom): number[] {
   const out: number[] = [];
   for (const v of w.kingdoms) {
     if (!v.alive || v.id === kd.id || (v.parent !== kd.id && kd.parent !== v.id)) continue;
-    const dx = v.cx - kd.cx;
-    const dy = v.cy - kd.cy;
-    const r = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 0 : RAYS / 2) : dy >= 0 ? RAYS / 4 : (RAYS * 3) / 4;
+    const r = ARM_RAY[armToward(kd, v.cx, v.cy)];
     if (out.indexOf(r) < 0) out.push(r);
   }
   return out;

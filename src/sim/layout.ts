@@ -15,6 +15,19 @@ function mod(a: number, n: number): number {
   return ((a % n) + n) % n;
 }
 
+// The four arms of the avenues, numbered as in streetPlan: 0 east, 1 west, 2 south, 3 north. ARM_DX and ARM_DY are the step along each arm.
+export const ARM_DX = [1, -1, 0, 0];
+export const ARM_DY = [0, 0, 1, -1];
+
+// The arm of the avenues that a point lies along, seen from the village center: east or west when it lies further across than down (east on a tie), south or north when it lies further down.
+// The walls use it to put their gates on the avenues that face the villages the village is joined to, and the roads between villages to leave a village by the right avenue.
+export function armToward(kd: { cx: number; cy: number }, x: number, y: number): number {
+  const dx = x - kd.cx;
+  const dy = y - kd.cy;
+  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 0 : 1;
+  return dy >= 0 ? 2 : 3;
+}
+
 // How far from the center the streets go: out to three tiles beyond the outermost wall, so the avenues run through the gates of the inner and the outer wall and a little way out.
 export function streetReach(kd: Kingdom): number {
   if (!kd.radii || kd.radii.length === 0) return STREET_RADIUS;

@@ -1,6 +1,6 @@
 import { T, R, B } from '../shared/constants';
 import { layRoad, ROAD } from './roads';
-import { streetReach } from './layout';
+import { streetReach, armToward, ARM_DX, ARM_DY } from './layout';
 import { gatesOf } from './castle';
 import { kingdomOf } from './kingdoms';
 import type { World, Village } from './world';
@@ -220,15 +220,11 @@ export function linkEnd(w: World, v: Village, other: Village): number {
     }
     return best;
   }
-  const dx = other.cx - v.cx;
-  const dy = other.cy - v.cy;
-  const horizontal = Math.abs(dx) >= Math.abs(dy);
-  const sx = dx < 0 ? -1 : 1;
-  const sy = dy < 0 ? -1 : 1;
+  const arm = armToward(v, other.cx, other.cy);
   const home = kingdomOf(w, v.id);
   for (let r = streetReach(v); r >= 2; r--) {
-    const x = horizontal ? v.cx + sx * r : v.cx;
-    const y = horizontal ? v.cy : v.cy + sy * r;
+    const x = v.cx + ARM_DX[arm] * r;
+    const y = v.cy + ARM_DY[arm] * r;
     if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1) continue;
     const idx = y * n + x;
     if (tileCost(w, idx, home) >= 0) return idx;
