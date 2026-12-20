@@ -3,10 +3,10 @@
 // An icon can take one colour of its own (a kingdom's colour on a banner) through the letter c.
 // Every pixel of an icon is drawn a whole number of screen pixels wide (the size asked for is rounded to the nearest whole number of screen pixels per icon pixel,
 // counted in the pixels of the phone and not in CSS pixels), so no icon is ever blurred or uneven.
-// The icons of a creature (the stats, the traits and the genes) are in traitIcons.ts, on the 16 by 16 grid of docs/art-bible.md; they are added last, so they win over any icon of the same name here.
-// The icons that are still on the old 9 by 9 grid are redrawn step by step.
+// All the icons are on the 16 by 16 grid of docs/art-bible.md: those of a creature (the stats, the traits and the genes) are in traitIcons.ts and all the others in interfaceIcons.ts.
 import type { ReactElement } from 'react';
 import { TRAIT_ICONS } from './traitIcons';
+import { INTERFACE_ICONS } from './interfaceIcons';
 
 interface IconArt {
   rows: string[];
@@ -14,51 +14,7 @@ interface IconArt {
 }
 
 export const ICONS: Record<string, IconArt> = {
-  // a dagger: a plot, and a rebellion
-  dagger: {
-    rows: ['........s', '.......ss', '......ss.', '.....ss..', '....ss...', '..hss....', '...hh....', '..gh.h...', '.g.......'],
-    palette: { s: '#dfe6f2', h: '#c79a3a', g: '#6b4a2a' },
-  },
-  // a person: population; its clothes take the colour you give it
-  person: {
-    rows: ['...sss...', '..sssss..', '...sss...', '..ccccc..', '.ccccccc.', '.ccccccc.', '..cc.cc..', '..cc.cc..'],
-    palette: { s: '#f0c7a0', c: '#5a7ab8' },
-  },
-  // a house: housing, and the building tab
-  house: {
-    rows: ['....r....', '...rrr...', '..rrrrr..', '.rrrrrrr.', 'rrrrrrrrr', '.wwwwwww.', '.wwdddww.', '.wwdddww.', '.wwdddww.'],
-    palette: { r: '#b8453a', w: '#e8dcc0', d: '#6b4a2e' },
-  },
-  // a log: wood
-  log: {
-    rows: ['..bbbbbbb', '.bwwwbbbb', 'bwwkwwbbb', 'bwwwwwbbb', '.bwwwbbbb', '..bbbbbbb'],
-    palette: { b: '#8a5a30', w: '#d8b070', k: '#8a5a30' },
-  },
-  // a rock: stone
-  rock: {
-    rows: ['...ggg...', '..ggggg..', '.gHgggg..', 'ggggggggg', 'gggggDggg', '.ggggDgg.', '..DDDDD..'],
-    palette: { g: '#8f8c9a', H: '#b4b1c0', D: '#615e6e' },
-  },
-  // a castle: the castle stage
-  keep: {
-    rows: ['s.s.s.s.s', 'sssssssss', '.sssssss.', '.ssdddss.', '.ssdddss.', '.ssdddss.'],
-    palette: { s: '#aab0c0', d: '#3a3040' },
-  },
-  // a coin: wealth and taxes
-  coin: {
-    rows: ['..yyyyy..', '.yYYyyyy.', 'yyYyyyyyy', 'yyYyyyyyy', 'yyyyyyyoy', '.yyyyyoo.', '..yyyoo..'],
-    palette: { y: '#ffd23a', Y: '#fff4a8', o: '#c4901a' },
-  },
-  // a pencil: rename
-  pencil: {
-    rows: ['......pp.', '.....pppp', '....pyyp.', '...pyyp..', '..pyyp...', '.pyyp....', 'pkyp.....', 'kk.......'],
-    palette: { p: '#d86a6a', y: '#ffd23a', k: '#3a2a1c' },
-  },
-  // a wrapped gift: gift supplies
-  gift: {
-    rows: ['..rr.rr..', '...rrr...', 'bbbbrbbbb', 'bbbbrbbbb', 'rrrrrrrrr', 'bbbbrbbbb', 'bbbbrbbbb', 'bbbbrbbbb'],
-    palette: { b: '#5a7ab8', r: '#d23a3a' },
-  },
+  ...INTERFACE_ICONS,
   ...TRAIT_ICONS,
 };
 
