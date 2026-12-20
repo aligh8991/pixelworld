@@ -24,7 +24,7 @@ export interface GameEvent {
 // One village (the list is called kingdoms from the time when a kingdom was always one village). army is the number of soldiers it has right now.
 // The fields from kingdom on are added by sim/kingdomView.ts, and a list from older code or a test has none of them:
 // kingdom is the number of the kingdom the village belongs to, capital whether it is the capital, parent the village that founded it, houses and farms what it has built,
-// mayor the name of its mayor, ruler the title and name of the ruler of its kingdom (and rulerTrait the trait), loyalty how loyal it is to its kingdom (not for a capital),
+// mayor the name of its mayor, ruler the title and name of the ruler of its kingdom (rulerTrait the trait and rulerUnit the number of the person, to ask about them), loyalty how loyal it is to its kingdom (not for a capital),
 // and limit, for a capital, how many villages the kingdom may have.
 export interface KingdomInfo {
   id: number;
@@ -52,6 +52,7 @@ export interface KingdomInfo {
   mayor?: string;
   ruler?: string;
   rulerTrait?: string;
+  rulerUnit?: number;
   loyalty?: number;
   limit?: number;
 }
@@ -221,7 +222,7 @@ export type Brush =
   | { kind: 'weather'; what: 'rain' | 'snow' | 'heat' | 'clear' }
   | { kind: 'disaster'; what: 'lightning' | 'fire' | 'extinguish' | 'meteor' | 'quake' };
 
-// inspect: unit, when given, asks for that very creature (so a window can refresh itself after an edit without landing on someone else)
+// inspect: unit, when given, asks for that very creature (so a window can refresh itself after an edit without landing on someone else); -2 asks for the building on that tile
 // warop: from the Wars page, end the war between kingdoms a and b ('peace'), or stop the plot between them ('stopplot')
 export type ToWorker =
   | { type: 'init'; seed: number; size: number; style: TerrainStyle; options?: GenOptions }

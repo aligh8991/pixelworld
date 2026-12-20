@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import type { GameEvent, Laws, Stats } from '../shared/protocol';
+import type { EditOp, GameEvent, Laws, Stats } from '../shared/protocol';
 import type { Settings } from '../save/settings';
 import { getSave, deleteSave } from '../save/storage';
 import { WbWindow } from './wbWindow';
 import type { WbTab } from './wbWindow';
 import { MENU_CSS, MSection, MToggle, MenuSettings, HistoryList } from './MenuPanels';
 import { KingdomList, KingdomWindow, groupKingdoms } from './KingdomsWindow';
+import type { KingdomPeek } from './KingdomsWindow';
 import { registerMenuIcons } from './menuIcons';
 import { WarsPanel } from './WarsPanel';
 import { LAW_LIST } from './lawList';
@@ -15,6 +16,7 @@ registerMenuIcons();
 // The menu is a pop-up window in the frame of the game: its tabs are the game menu, the history, the saves, the laws and the settings.
 // The kingdoms list and the wars page have their own buttons on the dock, so they are windows of their own with a single tab.
 // A kingdom that is tapped in the list opens a window of its own over the list, with its villages; a village tapped in that window shows its details there.
+// The orders of that window (rename, gift, teach, taxes and the diplomacy) and what it asks about the ruler come from the screen (see Game.tsx).
 const TABS: WbTab[] = [
   { id: 'main', icon: 'door', label: 'Menu' },
   { id: 'history', icon: 'book', label: 'History' },
@@ -32,6 +34,7 @@ export interface GameMenuProps {
   log: GameEvent[];
   laws: Laws;
   settings: Settings;
+  peek: KingdomPeek;
   onTab: (tab: string) => void;
   onClose: () => void;
   onJump: (x: number, y: number) => void;
@@ -42,6 +45,9 @@ export interface GameMenuProps {
   onToggleLaw: (key: keyof Laws) => void;
   onSettings: (s: Settings) => void;
   onWarOp: (op: 'peace' | 'stopplot', a: number, b: number) => void;
+  onPeek: (kind: 'ruler' | 'realm', x: number, y: number, unit: number) => void;
+  onKingdomEdit: (op: EditOp, kingdom: number) => void;
+  onKingdomRename: (kingdom: number) => void;
 }
 
 export function GameMenu(p: GameMenuProps) {
@@ -125,7 +131,16 @@ export function GameMenu(p: GameMenuProps) {
         )}
         {menu === 'settings' && <MenuSettings settings={p.settings} onChange={p.onSettings} />}
       </WbWindow>
-      {menu === 'kingdoms' && selected && <KingdomWindow group={selected} village={openVillage} onVillage={setOpenVillage} onClose={closeKingdom} onJump={p.onJump} />}
+      {menu === 'kingdoms' && selected && (
+        <KingdomWindow
+          group={selected}
+          village={openVillage}
+          hooks={{ stats: p.stats, peek: p.peek, onPeek: p.onPeek, onEdit: p.onKingdomEdit, onRename: p.onKingdomRename }}
+          onVillage={setOpenVillage}
+          onClose={closeKingdom}
+          onJump={p.onJump}
+        />
+      )}
     </>
   );
 }

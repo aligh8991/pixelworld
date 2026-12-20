@@ -1,14 +1,18 @@
-import { useState } from 'react';
-import type { KingdomInfo } from '../shared/protocol';
-import { WbWindow, Slot, Chip, Bar } from './wbWindow';
+import { useEffect, useState } from 'react';
+import type { EditOp, InspectInfo, KingdomInfo, Stats } from '../shared/protocol';
+import { TRAITS } from '../shared/traits';
+import { WbWindow, Slot, Chip, Bar, IconButton } from './wbWindow';
 import { PixelIcon } from './pixelIcons';
 import { colorOfKingdom } from './KingdomPanel';
+import { portraitUrl, hungerColor } from './UnitWindow';
 
 // The Kingdoms page: a list of the kingdoms, and a window for the kingdom that was tapped, and in it a view of the village that was tapped.
 // A kingdom is the group of villages that share a kingdom number (see kingdoms.ts); a village that has no number of its own is a kingdom of one.
 // The window is built in the manner of WorldBox, from the frame of wbWindow.tsx: a header with the banner in the colour of the kingdom, its name and its ruler, then tabs.
-// A kingdom has the tabs Realm (the header, the bars of villages and popularity, the main numbers), Stores (food, wood, stone and wealth, kingdom-wide and village by village) and Villages.
-// A village has the tabs Village (the bars of housing, popularity and loyalty, and its numbers) and Stores.
+// A kingdom has the tabs Realm (the header, the bars of villages and popularity, the main numbers), Ruler (the ruler as a card: portrait, bars, numbers, traits, and the facts about the realm),
+// Stores (food, wood, stone and wealth, kingdom-wide and village by village), Villages, Diplomacy (the wars it fights, and the buttons of war, peace, alliance and rebellion) and Powers (rename, gift supplies, teach, taxes).
+// A village has the tabs Village (the bars of housing, popularity and loyalty, and its numbers), Stores and Powers.
+// The ruler and the facts about the realm are asked of the simulation once a second while the window is open (see Game.tsx); what comes back is in the peek.
 export interface KingdomGroup {
   id: number;
   name: string;
@@ -20,15 +24,36 @@ export interface KingdomGroup {
   wealth: number;
   ruler: string;
   rulerTrait: string;
+  rulerUnit?: number;
+}
+
+// what the simulation answered about the ruler (a creature) and about the capital (its building, with the lines about the realm)
+export interface KingdomPeek {
+  ruler: InspectInfo | null;
+  realm: InspectInfo | null;
+}
+
+// what the window needs from the screen: the stats (for the wars and the names), the peek, a way to ask for it, and the orders that change a kingdom
+export interface KingdomHooks {
+  stats: Stats | null;
+  peek: KingdomPeek;
+  onPeek: (kind: 'ruler' | 'realm', x: number, y: number, unit: number) => void;
+  onEdit: (op: EditOp, kingdom: number) => void;
+  onRename: (kingdom: number) => void;
 }
 
 const KD_CSS = `
 .kd-head{display:flex;align-items:center;gap:8px;padding:8px;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);box-shadow:var(--bv-sunk,none)}
 .kd-flag{flex:none;width:56px;height:56px;display:flex;align-items:center;justify-content:center;background:var(--wb-wood);border:2px solid var(--wb-wood-dark);box-shadow:var(--bv-raised,none)}
+.kd-pic{flex:none;box-sizing:content-box;width:36px;height:40px;padding:4px;border:4px solid var(--wb-wood-dark);box-shadow:var(--bv-sunk,none);background:linear-gradient(#5d8a4a,#3f6a38)}
+.kd-pic img{display:block;width:36px;height:40px;image-rendering:pixelated}
 .kd-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 .kd-title b{font-size:var(--fs-l,20px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--wb-ink)}
 .kd-title small{font-size:var(--fs-s,12px);line-height:1.3;color:var(--wb-num)}
 .kd-bars{display:flex;flex-direction:column;gap:8px}
+.kd-traits{display:flex;gap:4px;flex-wrap:wrap}
+.kd-t{width:36px;height:36px;display:flex;align-items:center;justify-content:center;background:var(--wb-paper-dark);border:3px solid var(--wb-paper-line);box-shadow:var(--bv-raised,none)}
+.kd-hint{font-size:var(--fs-s,12px);line-height:1.3;opacity:.75}
 `;
 
 // palette colours of the bars (docs/art-bible.md): green, orange and red for how well things are, blue for housing, gold for loyalty
@@ -38,8 +63,15 @@ const BAD = '#c2392b';
 const HOUSING = '#2f6fc0';
 const LOYAL = '#d9a62b';
 
+// the facts of the realm that the numbers of the other tabs show already, so the Ruler tab leaves them out (the same as in KingdomPanel.tsx)
+const NUMBERS = ['Kingdom:', 'Population', 'Food ', 'Popularity', 'Castle stage'];
+
 function mood(v: number): string {
   return v >= 60 ? GOOD : v <= 30 ? BAD : MIDDLE;
+}
+
+function rim(tone: number): string {
+  return tone > 0 ? GOOD : tone < 0 ? BAD : '#8a8a8a';
 }
 
 function sum(list: KingdomInfo[], pick: (v: KingdomInfo) => number): number {
@@ -74,6 +106,7 @@ export function groupKingdoms(list: KingdomInfo[]): KingdomGroup[] {
       wealth: sum(shown, (v) => v.wealth),
       ruler: ruled ? (ruled.ruler as string) : '',
       rulerTrait: ruled && ruled.rulerTrait ? ruled.rulerTrait : '',
+      rulerUnit: ruled ? ruled.rulerUnit : undefined,
     });
   });
   return out.sort((a, b) => Number(b.alive) - Number(a.alive) || b.pop - a.pop);
@@ -152,6 +185,60 @@ function Realm({ group, onJump }: { group: KingdomGroup; onJump: (x: number, y: 
   );
 }
 
+// the ruler as a card, in the manner of WorldBox: the portrait, the name and what they are doing, the bars of health, hunger and mood, the numbers, the traits, and the facts of the realm (taxes, culture and the rest)
+function RulerTab({ group, hooks, onJump }: { group: KingdomGroup; hooks: KingdomHooks; onJump: (x: number, y: number) => void }) {
+  const ruler = hooks.peek.ruler;
+  const view = ruler && ruler.view ? ruler.view : null;
+  const realm = hooks.peek.realm && hooks.peek.realm.kingdom === group.villages[0].id ? hooks.peek.realm : null;
+  const facts = realm ? realm.lines.filter((l) => !NUMBERS.some((s) => l.startsWith(s))) : [];
+  const traits = view && view.traits ? view.traits : [];
+  return (
+    <>
+      {!group.ruler && <div className="wb-text">{rulerLine(group)}</div>}
+      {group.ruler && (
+        <div className="kd-head">
+          {view && (
+            <div className="kd-pic">
+              <img src={portraitUrl(view)} alt="" />
+            </div>
+          )}
+          <div className="kd-title">
+            <b>{group.ruler}</b>
+            <small>{view && view.task ? view.task : group.rulerTrait}</small>
+          </div>
+          {ruler && <IconButton icon="eye" label="Go to the ruler" onClick={() => onJump(ruler.x, ruler.y)} />}
+        </div>
+      )}
+      {view && (
+        <>
+          <div className="kd-bars">
+            <Bar icon="heart" value={view.hp} max={view.maxHp} color={GOOD} text={view.hp + '/' + view.maxHp} flash />
+            <Bar icon="bread" value={view.hunger} max={100} color={hungerColor(view.hunger)} text={view.hunger + '%'} />
+            {view.mood !== undefined && <Bar icon="trait14" value={view.mood} max={100} color={mood(view.mood)} text={view.moodWord || ''} />}
+          </div>
+          <div className="wb-grid">
+            <Slot icon="cake" value={view.age + '/' + view.maxAge} title="Age and lifespan, in years" />
+            <Slot icon="sword" value={view.damage} title="Damage per second" />
+            <Slot icon="shield" value={view.armor + '%'} title="Armor" />
+            <Slot icon="boot" value={view.speed} title="Speed, in tiles per second" />
+          </div>
+          <div className="kd-traits">
+            {traits.length === 0 && <div className="wb-hint">No marked traits</div>}
+            {traits.map((id) => (
+              <span key={id} className="kd-t" title={TRAITS[id].name} style={{ borderColor: rim(TRAITS[id].tone) }}>
+                <PixelIcon name={'trait' + id} size={18} />
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="wb-lines">
+        {facts.map((l, i) => <div key={i} className="wb-text">{l}</div>)}
+      </div>
+    </>
+  );
+}
+
 function Stores({ group }: { group: KingdomGroup }) {
   const alive = group.villages.filter((v) => v.alive);
   return (
@@ -200,6 +287,66 @@ function Villages({ group, onVillage }: { group: KingdomGroup; onVillage: (id: n
   );
 }
 
+function nameOf(stats: Stats | null, id: number): string {
+  const k = stats ? stats.list.filter((x) => x.id === id)[0] : null;
+  return k ? k.name : '?';
+}
+
+function colorOf(stats: Stats | null, id: number): string {
+  const k = stats ? stats.list.filter((x) => x.id === id)[0] : null;
+  return k ? colorOfKingdom(k.color) : '#8a8a8a';
+}
+
+// the wars the kingdom fights, with the dead and the soldiers of both sides, and the buttons of war, peace, alliance and rebellion, which act on the nearest other kingdom
+function Diplomacy({ group, hooks }: { group: KingdomGroup; hooks: KingdomHooks }) {
+  const stats = hooks.stats;
+  const wars = stats && stats.wars ? stats.wars.filter((w) => w.a === group.id || w.b === group.id) : [];
+  const id = group.id;
+  return (
+    <>
+      {wars.length === 0 && <div className="wb-text">Peace</div>}
+      {wars.map((w) => (
+        <div key={w.a + '-' + w.b} className="wb-group">
+          {[
+            { id: w.a, dead: w.deadA, army: w.armyA },
+            { id: w.b, dead: w.deadB, army: w.armyB },
+          ].map((s) => (
+            <div key={s.id} className="wb-row">
+              <PixelIcon name="banner" size={18} color={colorOf(stats, s.id)} />
+              <span className="name">{nameOf(stats, s.id)}</span>
+              <Chip icon="skull" value={s.dead} title="Dead" />
+              <Chip icon="shield" value={s.army} color={colorOf(stats, s.id)} title="Soldiers" />
+            </div>
+          ))}
+        </div>
+      ))}
+      <div className="wb-btnrow">
+        <IconButton icon="swords" label="Make war" text="War" danger onClick={() => hooks.onEdit('war', id)} />
+        <IconButton icon="banner" label="Make peace" text="Peace" color="#ffffff" onClick={() => hooks.onEdit('peace', id)} />
+        <IconButton icon="shield" label="Ally" text="Ally" color="#4cbf3f" onClick={() => hooks.onEdit('ally', id)} />
+        <IconButton icon="shield" label="End alliances" text="Unally" color="#d23a3a" onClick={() => hooks.onEdit('unally', id)} />
+        <IconButton icon="dagger" label="Rebellion" text="Rebel" danger onClick={() => hooks.onEdit('rebel', id)} />
+      </div>
+      <div className="kd-hint">War, peace and alliance act on the nearest other kingdom. Rebellion splits this kingdom.</div>
+    </>
+  );
+}
+
+// the powers of the god over a realm: give it a new name, gift it supplies, teach it (30 points of knowledge) or set its taxes (low, normal, high, and back to the ruler's own choice)
+function Powers({ kingdom, hooks }: { kingdom: number; hooks: KingdomHooks }) {
+  return (
+    <>
+      <div className="wb-btnrow">
+        <IconButton icon="pencil" label="Rename realm" text="Rename" onClick={() => hooks.onRename(kingdom)} />
+        <IconButton icon="gift" label="Gift supplies" text="Gift supplies" onClick={() => hooks.onEdit('gift', kingdom)} />
+        <IconButton icon="scroll" label="Teach" text="Teach" onClick={() => hooks.onEdit('teach', kingdom)} />
+        <IconButton icon="coin" label="Change taxes" text="Taxes" onClick={() => hooks.onEdit('tax', kingdom)} />
+      </div>
+      <div className="kd-hint">Teach gives the realm 30 points of knowledge. Taxes go from low to normal to high, then back to the ruler's own choice.</div>
+    </>
+  );
+}
+
 function VillageView({ group, village, onBack, onJump }: { group: KingdomGroup; village: KingdomInfo; onBack: () => void; onJump: (x: number, y: number) => void }) {
   const col = colorOfKingdom(village.color);
   const parent = village.parent === undefined ? null : group.villages.filter((v) => v.id === village.parent)[0] || null;
@@ -244,39 +391,64 @@ function VillageStores({ village }: { village: KingdomInfo }) {
 }
 
 // the window of one kingdom, with its tabs; with a village chosen it shows that village instead, with the tabs of a village
-export function KingdomWindow(p: { group: KingdomGroup; village: number | null; onVillage: (id: number | null) => void; onClose: () => void; onJump: (x: number, y: number) => void }) {
+export function KingdomWindow(p: { group: KingdomGroup; village: number | null; hooks: KingdomHooks; onVillage: (id: number | null) => void; onClose: () => void; onJump: (x: number, y: number) => void }) {
   const village = p.village === null ? null : p.group.villages.filter((v) => v.id === p.village)[0] || null;
   const [tab, setTab] = useState('realm');
+  const head = p.group.villages[0];
+  const onPeek = p.hooks.onPeek;
+  // the ruler and the facts of the realm are asked about once a second while the window is open
+  useEffect(() => {
+    if (!head) return;
+    const ask = () => {
+      onPeek('realm', head.x, head.y, -2);
+      if (p.group.rulerUnit !== undefined) onPeek('ruler', head.x, head.y, p.group.rulerUnit);
+    };
+    ask();
+    const id = setInterval(ask, 1000);
+    return () => clearInterval(id);
+  }, [p.group.id, p.group.rulerUnit, head ? head.x : 0, head ? head.y : 0, onPeek]);
   if (village) {
-    const t = tab === 'stores' ? 'stores' : 'village';
+    const t = tab === 'stores' || tab === 'powers' ? tab : 'village';
     return (
       <WbWindow
         title={village.name}
         titleIcons={[village.capital ? 'crown' : 'keep']}
-        tabs={[{ id: 'village', icon: 'keep', label: 'Village' }, { id: 'stores', icon: 'coin', label: 'Stores' }]}
+        tabs={[{ id: 'village', icon: 'keep', label: 'Village' }, { id: 'stores', icon: 'coin', label: 'Stores' }, { id: 'powers', icon: 'bolt', label: 'Powers' }]}
         tab={t}
         onTab={setTab}
         onClose={p.onClose}
       >
         <style>{KD_CSS}</style>
-        {t === 'stores' ? <VillageStores village={village} /> : <VillageView group={p.group} village={village} onBack={() => p.onVillage(null)} onJump={p.onJump} />}
+        {t === 'stores' && <VillageStores village={village} />}
+        {t === 'powers' && <Powers kingdom={village.id} hooks={p.hooks} />}
+        {t === 'village' && <VillageView group={p.group} village={village} onBack={() => p.onVillage(null)} onJump={p.onJump} />}
       </WbWindow>
     );
   }
-  const t = tab === 'stores' || tab === 'villages' ? tab : 'realm';
+  const t = ['stores', 'villages', 'ruler', 'diplomacy', 'powers'].indexOf(tab) >= 0 ? tab : 'realm';
   return (
     <WbWindow
       title={p.group.name}
       titleIcons={['crown']}
-      tabs={[{ id: 'realm', icon: 'crown', label: 'Realm' }, { id: 'stores', icon: 'coin', label: 'Stores' }, { id: 'villages', icon: 'keep', label: 'Villages' }]}
+      tabs={[
+        { id: 'realm', icon: 'banner', label: 'Realm' },
+        { id: 'ruler', icon: 'crown', label: 'Ruler' },
+        { id: 'stores', icon: 'coin', label: 'Stores' },
+        { id: 'villages', icon: 'keep', label: 'Villages' },
+        { id: 'diplomacy', icon: 'swords', label: 'Diplomacy' },
+        { id: 'powers', icon: 'bolt', label: 'Powers' },
+      ]}
       tab={t}
       onTab={setTab}
       onClose={p.onClose}
     >
       <style>{KD_CSS}</style>
+      {t === 'realm' && <Realm group={p.group} onJump={p.onJump} />}
+      {t === 'ruler' && <RulerTab group={p.group} hooks={p.hooks} onJump={p.onJump} />}
       {t === 'stores' && <Stores group={p.group} />}
       {t === 'villages' && <Villages group={p.group} onVillage={(id) => p.onVillage(id)} />}
-      {t === 'realm' && <Realm group={p.group} onJump={p.onJump} />}
+      {t === 'diplomacy' && <Diplomacy group={p.group} hooks={p.hooks} />}
+      {t === 'powers' && <Powers kingdom={p.group.id} hooks={p.hooks} />}
     </WbWindow>
   );
 }
