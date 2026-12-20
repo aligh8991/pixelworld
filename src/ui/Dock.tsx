@@ -2,9 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { T } from '../shared/constants';
 import { CATS, CAT_LABEL, BRUSH_DOT, BRUSH_NAME } from './tools';
 import type { Cat, Tool } from './tools';
-import { handIcon, terrainIcon, unitIcon } from './icons';
-import { rainIcon, meteorIcon } from './weatherIcons';
-import { magnetIcon } from './influenceIcons';
+import { terrainIcon, unitIcon } from './icons';
+import { artUrl } from './artUrl';
 import { PixelIcon } from './pixelIcons';
 import { themeVars } from './theme';
 
@@ -66,12 +65,12 @@ export function Dock(p: DockProps) {
   }, []);
   // one picture for each tab, made once
   const tabIcon = useMemo<Record<Cat, string>>(() => ({
-    god: handIcon(),
+    god: artUrl('tool_hand'),
     terrain: terrainIcon(T.GRASS),
     life: unitIcon(0),
-    weather: rainIcon(),
-    disasters: meteorIcon(),
-    influence: magnetIcon(),
+    weather: artUrl('tool_rain'),
+    disasters: artUrl('tool_meteor'),
+    influence: artUrl('tool_magnet'),
   }), []);
   const list = p.tools[p.cat];
   // the brush size button belongs to every brush tab and to the magnet (its reach), and only while a tool is picked
