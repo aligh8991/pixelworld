@@ -17,6 +17,7 @@ import type { Settings, TimeMode } from '../save/settings';
 import { InspectPanel } from './InspectPanel';
 import { UnitBar } from './UnitBar';
 import { GameMenu } from './GameMenu';
+import type { KingdomPeek } from './KingdomsWindow';
 import { Dock } from './Dock';
 import { Hud } from './Hud';
 import { Toasts, FpsCounter } from './Toasts';
@@ -32,6 +33,13 @@ const RUN_SPEEDS = [1, 2, 5, 10];
 const TOAST_KINDS = ['found', 'fall', 'starve', 'stage', 'predator', 'war', 'peace', 'rebel', 'alliance', 'info', 'discovery'];
 const TIME_NEXT: Record<TimeMode, TimeMode> = { auto: 'day', day: 'night', night: 'auto' };
 const TIME_NAME: Record<TimeMode, string> = { auto: 'Auto', day: 'Always day', night: 'Always night' };
+
+// The numbers that tell the answers of the simulation apart: 1 is a tap on the map, 2 the refresh of the creature that is shown,
+// 3 and 4 the questions of the kingdom window about the ruler and about the capital (its building, with the lines about the realm).
+const REQ_TAP = 1;
+const REQ_REFRESH = 2;
+const REQ_RULER = 3;
+const REQ_REALM = 4;
 
 // Text and icons in the windows are drawn without smoothing, so the pixel art stays sharp. The font of the windows is set by the windows themselves (see wbWindow.tsx and type.ts).
 // The label of a button that was just pressed fades out under the top bar.
@@ -68,6 +76,8 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   const [log, setLog] = useState<GameEvent[]>([]);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [info, setInfo] = useState<InspectInfo | null>(null);
+  // what the kingdom window asked about: the ruler (a creature) and the capital (a building)
+  const [peek, setPeek] = useState<KingdomPeek>({ ruler: null, realm: null });
   // the creature whose full window is open (-1 for none): a tap on a creature shows its bar first, and the window opens from the bar
   const [openId, setOpenId] = useState(-1);
   const [following, setFollowing] = useState(false);
@@ -112,7 +122,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
         // a tap on the map ends the following of a creature
         followRef.current = -1;
         setFollowing(false);
-        post({ type: 'inspect', x, y, req: 1 });
+        post({ type: 'inspect', x, y, req: REQ_TAP });
       },
       onStroke: (x, y, first) => {
         const b = toolRef.current.brush;
@@ -180,10 +190,14 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
           }
         }
       } else if (m.type === 'inspect') {
-        if (m.req === 2) {
+        if (m.req === REQ_REFRESH) {
           // the refresh of the creature that is shown: it counts only while that creature is still the one on the screen, and an empty answer means it has died
           const cur = infoRef.current;
           if (cur && cur.unit >= 0 && cur.unit === polled.current) setInfo(m.info);
+        } else if (m.req === REQ_RULER) {
+          setPeek((q) => ({ ...q, ruler: m.info }));
+        } else if (m.req === REQ_REALM) {
+          setPeek((q) => ({ ...q, realm: m.info }));
         } else {
           setInfo(m.info);
         }
@@ -239,7 +253,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
       const cur = infoRef.current;
       if (!cur || cur.unit !== unitShown) return;
       polled.current = unitShown;
-      post({ type: 'inspect', x: cur.x, y: cur.y, req: 2, unit: unitShown });
+      post({ type: 'inspect', x: cur.x, y: cur.y, req: REQ_REFRESH, unit: unitShown });
     }, 500);
     return () => clearInterval(id);
   }, [unitShown, post]);
@@ -339,6 +353,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   const closeMenu = () => {
     setMenu(null);
     setConfirmQuit(false);
+    setPeek({ ruler: null, realm: null });
   };
   // closes whatever a tap opened (the bar, the window or the building), and stops following
   const closeInfo = () => {
@@ -407,13 +422,28 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     post({ type: 'edit', op, unit: info.unit, kingdom: info.kingdom, name });
     const at = info;
     const which = at.unit >= 0 ? at.unit : at.building !== undefined ? -2 : -1;
-    window.setTimeout(() => post({ type: 'inspect', x: at.x, y: at.y, req: 1, unit: which }), 150);
+    window.setTimeout(() => post({ type: 'inspect', x: at.x, y: at.y, req: REQ_TAP, unit: which }), 150);
   };
   const rename = () => {
     if (!info) return;
     const current = stats ? stats.list.filter((k) => k.id === info.kingdom).map((k) => k.name)[0] || '' : '';
     const next = window.prompt('New name for this realm', current);
     if (next) edit('rename', next);
+  };
+  // the questions of the kingdom window: about the ruler (a creature, by its number) and about the capital (its building, by its tile); the answers go to the peek
+  const askPeek = useCallback((kind: 'ruler' | 'realm', x: number, y: number, unit: number) => {
+    post({ type: 'inspect', x, y, req: kind === 'ruler' ? REQ_RULER : REQ_REALM, unit });
+  }, [post]);
+  // the orders of the kingdom window act on a kingdom by its number, with no creature; the facts of the realm are asked for again after it
+  const kingdomEdit = (op: EditOp, kingdom: number, name?: string) => {
+    post({ type: 'edit', op, unit: -1, kingdom, name });
+    const k = stats ? stats.list.filter((v) => v.id === kingdom)[0] : null;
+    if (k) window.setTimeout(() => askPeek('realm', k.x, k.y, -2), 150);
+  };
+  const kingdomRename = (kingdom: number) => {
+    const current = stats ? stats.list.filter((k) => k.id === kingdom).map((k) => k.name)[0] || '' : '';
+    const next = window.prompt('New name for this realm', current);
+    if (next) kingdomEdit('rename', kingdom, next);
   };
   const saveAndQuit = () => {
     if (!ready) {
@@ -476,6 +506,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
           log={log}
           laws={laws}
           settings={localSettings}
+          peek={peek}
           onTab={(tab) => { setMenu(tab); setConfirmQuit(false); }}
           onClose={closeMenu}
           onJump={jump}
@@ -486,6 +517,9 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
           onToggleLaw={toggleLaw}
           onSettings={applySettings}
           onWarOp={warOp}
+          onPeek={askPeek}
+          onKingdomEdit={kingdomEdit}
+          onKingdomRename={kingdomRename}
         />
       )}
 
