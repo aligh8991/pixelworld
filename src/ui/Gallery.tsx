@@ -4,15 +4,12 @@ import { ICONS, PixelIcon } from './pixelIcons';
 import { registerMenuIcons } from './menuIcons';
 import { WB_CSS, Slot, Bar, IconButton } from './wbWindow';
 import { THEMES, themeVars } from './theme';
-import { menuIcon, pauseIcon, playIcon, sunIcon, moonIcon, autoIcon, smiteIcon, wreckIcon, handIcon } from './icons';
-import { rainIcon, snowIcon, heatIcon, clearSkyIcon, lightningIcon, fireIcon, putOutIcon, meteorIcon, quakeIcon } from './weatherIcons';
-import { magnetIcon, editIcon, lawsIcon, boulderIcon, clearResourceIcon, raiseIcon, smoothIcon, islandIcon } from './influenceIcons';
 import { buildTools, CATS, CAT_LABEL } from './tools';
 
 // The developer gallery (docs/art-bible.md, section 7): every icon, font and control on the surfaces of the game, at the size it is used and at twice that size,
 // so each one can be judged on the phone before it is accepted. It is not part of the game: open the game address with #gallery after it.
-// The icons come in three kinds: the letter set of pixelIcons.ts (drawn from rows of letters, mostly 9 by 9), the small pictures drawn in code in icons.ts (12 by 12),
-// and the pictures of the weather, influence and dock tools (16 by 16). Each card shows the real size of what it holds.
+// Every icon of the game is in the icon set (pixelIcons.tsx), on the 16 by 16 grid: Interface, Traits, Genes and Tools show it, each card with what is wrong with the icon by the rules of the art bible.
+// Dock tools shows the dock itself, tab by tab: the swatches of the terrain, the tree and the creatures are the art of the map, so each card shows the real size of its picture.
 
 registerMenuIcons();
 
@@ -42,21 +39,6 @@ const FONTS: { name: string; family: string }[] = [
   { name: 'Silkscreen', family: "'Silkscreen',monospace" },
 ];
 
-type Maker = [string, () => string];
-
-const CANVAS_ICONS: Maker[] = [
-  ['menu', menuIcon], ['pause', pauseIcon], ['play', playIcon], ['sun', sunIcon], ['moon', moonIcon], ['auto', autoIcon], ['smite', smiteIcon], ['wreck', wreckIcon], ['hand', handIcon],
-];
-
-const WEATHER_ICONS: Maker[] = [
-  ['rain', rainIcon], ['snow', snowIcon], ['heat', heatIcon], ['clear sky', clearSkyIcon], ['lightning', lightningIcon], ['fire', fireIcon], ['put out', putOutIcon], ['meteor', meteorIcon], ['quake', quakeIcon],
-];
-
-const INFLUENCE_ICONS: Maker[] = [
-  ['magnet', magnetIcon], ['edit', editIcon], ['laws', lawsIcon], ['boulder (gold)', () => boulderIcon('#ffd23a', '#fff4a8', '#c4901a')], ['clear resource', clearResourceIcon],
-  ['raise', () => raiseIcon(true)], ['lower', () => raiseIcon(false)], ['smooth', smoothIcon], ['island', islandIcon],
-];
-
 function lum(hex: string): number {
   const v = [1, 3, 5].map((i) => {
     const c = parseInt(hex.slice(i, i + 2), 16) / 255;
@@ -76,7 +58,7 @@ interface Art {
   palette: Record<string, string>;
 }
 
-// what is wrong with an icon of the letter set, by the rules of the art bible
+// what is wrong with an icon of the icon set, by the rules of the art bible
 function problems(a: Art): string[] {
   const out: string[] = [];
   const w = a.rows[0].length;
@@ -142,11 +124,10 @@ function PicCell({ name, src }: { name: string; src: string }) {
 
 function group(name: string): string {
   if (name.startsWith('trait')) return 'traits';
-  if (name.startsWith('gene')) return 'genes';
+  if (name.startsWith('gene') || name === 'dna') return 'genes';
+  if (name.startsWith('tool_')) return 'tools';
   return 'interface';
 }
-
-const PIC_GROUPS: Record<string, Maker[]> = { canvas: CANVAS_ICONS, weather: WEATHER_ICONS, influence: INFLUENCE_ICONS };
 
 function IconsTab() {
   const [g, setG] = useState('interface');
@@ -160,18 +141,15 @@ function IconsTab() {
   const grid = (children: ReactNode) => <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(190px,1fr))', gap: 8 }}>{children}</div>;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ color: PARCH, fontSize: 14 }}>{all.length} icons in the letter set, {on16} of them on the 16x16 grid of the art bible. Interface, Traits and Genes are that set. Drawn in code, Weather, Influence and Dock tools are pictures made in code, and each card shows the real size of its picture. Each card shows 1x on parchment, 2x on parchment and 2x on dark wood.</div>
+      <div style={{ color: PARCH, fontSize: 14 }}>{all.length} icons in the icon set, {on16} of them on the 16x16 grid of the art bible. Each card shows 1x on parchment, 2x on parchment and 2x on dark wood. Dock tools shows the dock itself: the terrain swatches, the tree and the creatures are the art of the map.</div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {btn('interface', 'Interface')}
         {btn('traits', 'Traits')}
         {btn('genes', 'Genes')}
-        {btn('canvas', 'Drawn in code')}
-        {btn('weather', 'Weather')}
-        {btn('influence', 'Influence')}
+        {btn('tools', 'Tools')}
         {btn('dock', 'Dock tools')}
       </div>
-      {(g === 'interface' || g === 'traits' || g === 'genes') && grid(names.map((n) => <IconCell key={n} name={n} />))}
-      {PIC_GROUPS[g] && grid(PIC_GROUPS[g].map(([name, fn]) => <PicCell key={name} name={name} src={fn()} />))}
+      {g !== 'dock' && grid(names.map((n) => <IconCell key={n} name={n} />))}
       {g === 'dock' &&
         CATS.map((c) => (
           <div key={c} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

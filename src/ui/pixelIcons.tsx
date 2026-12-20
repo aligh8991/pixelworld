@@ -3,10 +3,11 @@
 // An icon can take one colour of its own (a kingdom's colour on a banner) through the letter c.
 // Every pixel of an icon is drawn a whole number of screen pixels wide (the size asked for is rounded to the nearest whole number of screen pixels per icon pixel,
 // counted in the pixels of the phone and not in CSS pixels), so no icon is ever blurred or uneven.
-// All the icons are on the 16 by 16 grid of docs/art-bible.md: those of a creature (the stats, the traits and the genes) are in traitIcons.ts and all the others in interfaceIcons.ts.
+// All the icons are on the 16 by 16 grid of docs/art-bible.md: those of a creature (the stats, the traits and the genes) are in traitIcons.ts, those of the dock tools in toolIcons.ts and all the others in interfaceIcons.ts.
 import type { ReactElement } from 'react';
 import { TRAIT_ICONS } from './traitIcons';
 import { INTERFACE_ICONS } from './interfaceIcons';
+import { TOOL_ICONS } from './toolIcons';
 
 interface IconArt {
   rows: string[];
@@ -15,6 +16,7 @@ interface IconArt {
 
 export const ICONS: Record<string, IconArt> = {
   ...INTERFACE_ICONS,
+  ...TOOL_ICONS,
   ...TRAIT_ICONS,
 };
 
