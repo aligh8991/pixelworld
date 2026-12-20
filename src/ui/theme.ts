@@ -2,8 +2,8 @@ import type { CSSProperties } from 'react';
 import { typeVars } from './type';
 
 // The colours of the information windows. Every colour in the windows comes from here, so the whole look can be changed by choosing another theme.
-// The game uses 'oak' (oak wood with parchment). The other three are kept so they can be tried again: add ?theme=a, b, c or d to the address once,
-// and the browser remembers the choice (or set DEFAULT_THEME below).
+// The game uses 'oak' (oak wood with parchment), and its colours are the ones of the palette in docs/art-bible.md (section 2), so the windows, the icons and the gallery all agree.
+// The other three are kept so they can be tried again: add ?theme=a, b, c or d to the address once, and the browser remembers the choice (or set DEFAULT_THEME below).
 //   wood*: the frame, the title bar and the tabs; paper*: the body and the boxes in it; ink: the text; num: the numbers; accent: the close button and the open tab;
 //   gold: highlights; danger: dangerous buttons; ok: good news; title: the text on the title bar.
 export interface Theme {
@@ -23,8 +23,9 @@ export interface Theme {
 }
 
 export const THEMES: Record<string, Theme> = {
-  // B: oak frame, parchment body, oxblood accents (the Stronghold feel)
-  oak: { wood: '#5a3b24', woodDark: '#3a2414', woodLight: '#7a5434', paper: '#e8d8b0', paperDark: '#d4c08c', paperLine: '#8a6a43', ink: '#2b1d12', num: '#2b1d12', accent: '#b8452f', gold: '#f0c75e', danger: '#c2392b', ok: '#4f8a2f', title: '#f0c75e' },
+  // B: oak frame, parchment body, red accents (the Stronghold feel); wood is Wood extra dark, woodDark and woodLight are Wood dark and mid, paper is Parchment light, paperDark mid and paperLine dark,
+  // ink is Ink, num is Wood extra dark, accent and danger are Red mid, ok is Green mid, gold and title are Gold light
+  oak: { wood: '#5a3a22', woodDark: '#3a2414', woodLight: '#7a5434', paper: '#f3e6c4', paperDark: '#e6d3a3', paperLine: '#a8895a', ink: '#2a1d14', num: '#5a3a22', accent: '#c2392b', gold: '#ffd23a', danger: '#c2392b', ok: '#4f8a2f', title: '#ffd23a' },
   // A: slate stone with gold numbers (closest to WorldBox)
   slate: { wood: '#3b3f46', woodDark: '#14161a', woodLight: '#7a8088', paper: '#33363c', paperDark: '#44484f', paperLine: '#14161a', ink: '#e9e6dc', num: '#f2b84b', accent: '#6bbf59', gold: '#f2b84b', danger: '#d6453d', ok: '#6bbf59', title: '#f2b84b' },
   // C: midnight navy with teal
