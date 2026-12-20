@@ -13,13 +13,13 @@ The look is the wood frame and parchment page, in the spirit of WorldBox but wit
 
 ## 2. Palette (28 colors)
 
-Each family is a ramp of dark, mid and light. Use the mid for fills, the light for the highlight and the dark for shade. The gallery (Colors tab) shows them next to the oak theme the windows use now.
+Each family is a ramp of dark, mid and light. Use the mid for fills, the light for the highlight and the dark for shade. The gallery (Colors tab) shows them next to the oak theme the windows use.
 
 | Family | Dark | Mid | Light | Used for |
 | --- | --- | --- | --- | --- |
 | Ink (outline, text) | #1f1620 | #2a1d14 | - | outlines, body text |
 | Wood | #3a2414 | #7a5434 | #c79a62 | frames, title bars, buttons |
-| Wood extra | #5a3a22 | #a07344 | - | numbers on parchment, tab faces |
+| Wood extra | #5a3a22 | #a07344 | - | the window frame, numbers on parchment (dark), tab faces (mid) |
 | Parchment | #a8895a | #e6d3a3 | #f3e6c4 | window body, slots, rows |
 | Green (good, life) | #2f5a2a | #4f8a2f | #8cc04a | health, growth, good traits |
 | Red (danger) | #7a1f1a | #c2392b | #e8705a | harm, war, bad traits, close |
@@ -29,35 +29,29 @@ Each family is a ramp of dark, mid and light. Use the mid for fills, the light f
 | Purple (mind, magic) | #5a2f7a | #9a5ac8 | - | genes, magic, faith |
 | Stone (neutral) | #3a3a44 | #6b6b78 | #a8a8b4 | metal, no-effect, disabled |
 
-Color meaning is fixed: green is good, red is bad, gold is rank, orange is a warning, grey is nothing. Never use red for something good.
+Color meaning is fixed: green is good, red is bad, gold is rank, orange is a warning, grey is nothing. Never use red for something good. The close button and the open tab are red as well, because red is also the color of the accent.
 
-The windows take their colors from `src/ui/theme.ts` (the oak theme). It is close to this palette but not the same; the two are brought together when the icons are redrawn.
+The windows take their colors from `src/ui/theme.ts` (the oak theme), and since the theme step it uses only colors of this palette: the frame is Wood extra dark, the page is Parchment light with Parchment mid for boxes and Parchment dark for lines, text is Ink, numbers are Wood extra dark, the accent and danger are Red mid, good news is Green mid, and gold and the title are Gold light. `tests/theme.test.ts` keeps it so. The colors of the bars and a few fills in the creature and kingdom windows are still their own and are brought in with the redesign of those windows.
 
 ### Contrast (measured)
 
-- Ink on parchment light: 13.2 to 1. Ink on parchment mid: 11.1 to 1.
-- Wood-extra numbers on parchment light: 8.2 to 1.
-- Gold title on wood extra: 7.0 to 1. White on wood dark: 14.6 to 1.
+- Ink on parchment light: 13.2 to 1. Ink on parchment mid: 11.1 to 1. Ink on the parchment dark line color: 5.0 to 1.
+- Wood-extra dark numbers on parchment light: 8.2 to 1, and on parchment mid 6.9 to 1. The mid wood extra is only 3.4 to 1 on parchment light, so it is never used for text.
+- Gold light title on the wood extra dark frame: 7.0 to 1, and 4.6 to 1 on the lighter wood of the tabs. White on wood dark: 14.6 to 1.
 - Dark green on parchment: 6.5 to 1. Dark red on parchment: 8.3 to 1.
-- White on the mid green is only 4.2 to 1 and on the mid orange 2.8 to 1, so text on a colored fill always gets a 1-pixel ink outline (the numbers on the bars have one all round). Text without a fill behind it never goes below 4.5 to 1.
+- White on the mid red: 5.4 to 1, white on the mid green only 4.2 to 1 and on the mid orange 3.7 to 1, so text on a colored fill always gets a 1-pixel ink outline (the numbers on the bars have one all round). Text without a fill behind it never goes below 4.5 to 1.
 
 ## 3. Icons
 
-The game has three icon sets, found when the gallery was built (Icons tab):
+Every icon of the game is one icon set (`pixelIcons.tsx`), on the 16 by 16 grid, drawn from rows of letters: the creature icons (stats, traits, genes) in `traitIcons.ts`, the dock tool icons in `toolIcons.ts` and all the others in `interfaceIcons.ts`. The dock turns an icon into a picture with `artUrl.ts`. Only the terrain swatches, the tree and the creatures in the dock are the art of the map itself.
 
-- The letter set (`pixelIcons.tsx`, with the traits in `traitIcons.ts` and the menu icons in `menuIcons.ts`): drawn from rows of letters, mostly 9 by 9, used in windows, bars and toasts.
-- The small pictures drawn in code in `icons.ts` (the top bar, smite, wreck, hand): 12 by 12.
-- The pictures of the dock tools (`weatherIcons.ts`, `influenceIcons.ts`, the terrain, tree and creature swatches in `icons.ts`): 16 by 16.
-
-The rules below apply to all three, and the redraw moves the first two onto the 16 by 16 grid.
-
-- Size: 16 by 16 pixels, drawn centered with a margin of 1 pixel. Shown at 2x (32 px) in tiles and at whole steps only.
-- Outline: 1 pixel in ink around the whole silhouette. Inside lines are a darker tone of the fill, not ink.
-- Shading: three tones per material (dark, mid, light). Highlight at the top left, shade at the bottom right. At most 6 colors in one icon besides the outline.
+- Size: 16 by 16 pixels, drawn centered with a margin of 1 pixel. Shown at whole steps only: each icon pixel is a whole number of screen pixels (counted in the pixels of the phone, not CSS pixels), so no icon is ever blurred or uneven.
+- Outline: 1 pixel in ink around the whole silhouette (the letter o). Inside lines are a darker tone of the fill, not ink.
+- Shading: three tones per material (dark, mid, light). Highlight at the top left, shade at the bottom right. At most 7 colors in one icon besides the outline.
 - Silhouette first: an icon has to be told from the others by its outline alone, in black on white. One main shape, no tiny parts.
-- Meaning by color family (section 2), so an icon can be tinted by the game (for a kingdom color) only in one marked area, the banner or the cloth.
+- Meaning by color family (section 2). An icon can be tinted by the game only in one marked area, the letter c (the cloth of a banner, the face of a shield, the clothes of a person, the flecks of an ore).
 - Tone rim for traits: good green, bad red, neutral stone; the rim is part of the tile, not of the icon.
-- Test every icon on the parchment and on the wood dark, at 1x and 2x, in the gallery before it is accepted.
+- Test every icon on the parchment and on the wood dark, at 1x and 2x, in the gallery before it is accepted. `tests/icons16.test.ts` checks the grid, the colors, the outline and that no pixel is loose.
 - Portraits and map units follow the same outline and light, but keep their own 18 by 20 grid.
 
 ## 4. Type
@@ -76,7 +70,7 @@ The rules below apply to all three, and the redraw moves the first two onto the 
 - What you can press is raised and dips 2 pixels when pressed, with the pressed edge: title bar, tabs, buttons, menu rows and switches, dock tools, the tiles of traits. The choice that is picked is pressed in.
 - What only tells you something is sunken: slots, rows of facts, text boxes, the track of a bar, the portrait, the year plate.
 - Title bar: 48 px tall, wood mid, gold title. Tabs: 48 px, wood light, the selected one is parchment with an accent top edge and no bevel.
-- Button: 48 px tall at least. Danger buttons are red, nothing else is.
+- Button: 48 px tall at least. Danger buttons are red.
 - Slot (icon over a number): 64 px tall.
 - Bar: 24 px tall, a sunken track, a fill in one family with a 2-pixel highlight along its top, and the number over it in Silkscreen with a 1-pixel ink outline all round. Fills: health green, hunger orange then red, mood green, orange, red.
 - Touch targets are 48 px at least, with 8 px between them.
@@ -92,18 +86,17 @@ The rules below apply to all three, and the redraw moves the first two onto the 
 
 ## 7. How the art is made and checked
 
-- Icons and panels are drawn in code from pixel maps, as now, so they stay small and need no image files.
-- The gallery (open the game address with `#gallery`) shows every font, icon, color and control on parchment, oak paper and dark wood, at 1x and 2x, with the real size of each icon and what is wrong with it. An icon or control is accepted only after it has been seen there, on the target phone.
+- Icons and panels are drawn in code from pixel maps, so they stay small and need no image files.
+- The gallery (open the game address with `#gallery`) shows every font, icon, color and control on parchment, oak paper and dark wood, at 1x and 2x, with what is wrong with each icon, and the dock tool by tool. An icon or control is accepted only after it has been seen there, on the target phone.
 - The sharpness lab (`#sharp`) shows both fonts at every size in screen pixels.
 - A change to this page comes before a change to the art.
 
 ## 8. Order of work
 
-Done: this page; the fonts bundled and in every window and screen; the gallery and the sharpness lab; the panel kit; the motion.
+Done: this page; the fonts bundled and in every window and screen; the gallery and the sharpness lab; the panel kit; the motion; every icon on the 16 by 16 grid (creature, interface and dock tools); the oak theme on the palette.
 
 Next:
 
-1. Redraw the creature set (traits, genes, stats, bars) on the 16 by 16 grid.
-2. Redraw the rest of the letter set and the 12 by 12 pictures, then the dock tools, on the same grid.
-3. Bring the theme colors of `theme.ts` together with the palette of section 2.
-4. The kingdom and building windows in the WorldBox structure.
+1. The kingdom and building windows in the WorldBox structure.
+2. Bring the colors of the bars and fills in the creature and kingdom windows onto the palette.
+3. Remove what the redraw left behind: the empty menu icon registration and the old gallery text.
