@@ -14,17 +14,18 @@ import { themeVars } from './theme';
 // A tool's name is in its aria-label and its title, so a screen reader and a long press still tell it.
 // Sizes are on the 8-pixel grid: 48-pixel buttons with 8 pixels around them, so the tool row is 68 pixels high and the tab row 72 (plus the safe area of the phone).
 // The dock measures its own height and passes it to the screen as --dk-h, so the windows and the frame rate counter always keep clear of it, folded or not.
-// The classes start with dk-, so they never meet the classes of the windows.
+// The classes start with dk-, so they never meet the classes of the windows. The buttons are raised and the picked one is pressed in (the bevel of theme.ts).
 const CSS = `
-.dk-dock{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;flex-direction:column;pointer-events:none;font-family:'Courier New',monospace}
+.dk-dock{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;flex-direction:column;pointer-events:none;font-family:var(--font-body,'Courier New',monospace)}
 .dk-tools{pointer-events:auto;display:flex;gap:8px;overflow-x:auto;padding:8px;background:var(--wb-wood);border-top:4px solid var(--wb-wood-dark);scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .dk-tools::-webkit-scrollbar{display:none}
-.dk-tile{position:relative;flex:none;width:48px;height:48px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--wb-wood-light);border:2px solid var(--wb-wood-dark);box-shadow:inset 0 -4px 0 rgba(0,0,0,.25);cursor:pointer;color:#fff}
-.dk-tile:active{transform:translateY(2px)}
+.dk-tile{position:relative;flex:none;width:48px;height:48px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--wb-wood-light);border:2px solid var(--wb-wood-dark);box-shadow:var(--bv-raised,inset 0 -4px 0 rgba(0,0,0,.25));cursor:pointer;color:#fff}
+.dk-tile:active{transform:translateY(2px);box-shadow:var(--bv-pressed,none)}
 .dk-tile img{width:32px;height:32px;image-rendering:pixelated;display:block}
-.dk-tile.on{background:var(--wb-accent);border-color:var(--wb-gold)}
+.dk-tile.on{background:var(--wb-accent);border-color:var(--wb-gold);box-shadow:var(--bv-pressed,none)}
 .dk-bar{pointer-events:auto;display:flex;justify-content:space-around;align-items:flex-end;gap:8px;padding:12px 8px calc(8px + env(safe-area-inset-bottom,0px));background:var(--wb-wood-dark);border-top:4px solid var(--wb-wood-dark);box-shadow:inset 0 4px 0 rgba(255,255,255,.08)}
-.dk-tab{position:relative;flex:1;max-width:56px;height:48px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--wb-wood-light);border:2px solid var(--wb-wood-dark);box-shadow:inset 0 -4px 0 rgba(0,0,0,.25);cursor:pointer;color:#fff}
+.dk-tab{position:relative;flex:1;max-width:56px;height:48px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--wb-wood-light);border:2px solid var(--wb-wood-dark);box-shadow:var(--bv-raised,inset 0 -4px 0 rgba(0,0,0,.25));cursor:pointer;color:#fff}
+.dk-tab:active{box-shadow:var(--bv-pressed,none)}
 .dk-tab img{width:32px;height:32px;image-rendering:pixelated;display:block}
 .dk-tab.on{transform:translateY(-8px);background:var(--wb-accent);border-color:var(--wb-gold)}
 .dk-tab.shut.on{background:var(--wb-wood);border-color:var(--wb-gold)}

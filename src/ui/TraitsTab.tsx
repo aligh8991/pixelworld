@@ -7,6 +7,7 @@ import { PixelIcon } from './pixelIcons';
 
 // The tab of the creature window that shows what a person is made of: the traits as icons (green rim for a good one, red for a bad one, grey for neither),
 // and the eight genes with their level. Tap an icon to read what it is; the card with the words is under the icons.
+// The tiles are raised like every button (the bevel of theme.ts), and the one that is read is lit with a ring.
 const STAT_NAMES: Record<StatKey, string> = {
   damage: 'damage',
   speed: 'speed',
@@ -47,7 +48,7 @@ function tile(color: string, on: boolean, dim: boolean): CSSProperties {
     gap: 2,
     background: 'var(--wb-paper-dark)',
     border: '3px solid ' + color,
-    boxShadow: on ? '0 0 0 3px var(--wb-accent)' : 'none',
+    boxShadow: on ? 'var(--bv-pressed, none), 0 0 0 3px var(--wb-accent)' : 'var(--bv-raised, none)',
     opacity: dim ? 0.45 : 1,
     cursor: 'pointer',
     color: 'var(--wb-num)',

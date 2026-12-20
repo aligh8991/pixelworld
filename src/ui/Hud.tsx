@@ -5,13 +5,14 @@ import { themeVars } from './theme';
 // The bar along the top of the screen, in the colours of the theme: the menu button, a plate with the year, the time of day and what is going on in the world,
 // and the buttons of pause, game speed and time of day. Everything is on the 8-pixel grid: a 48-pixel button, 8 pixels of space, a 64-pixel bar.
 // The icons are 12 pixels wide and drawn three times as big (36 pixels), so every pixel of them stays square and sharp. The text is in the pixel font at the sizes of type.ts.
+// The buttons are raised and dip when pressed, the plate is sunken (the bevel of theme.ts).
 const CSS = `
 .hd-bar{position:absolute;left:0;right:0;top:0;z-index:4;display:flex;align-items:center;gap:8px;padding:8px 8px 8px;padding-top:calc(8px + env(safe-area-inset-top,0px));background:var(--wb-wood);border-bottom:4px solid var(--wb-wood-dark);box-shadow:0 4px 0 rgba(0,0,0,.25);font-family:var(--font-body,'Courier New',monospace);-webkit-font-smoothing:none;text-rendering:optimizeSpeed}
-.hd-btn{flex:none;width:48px;height:48px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--wb-wood-light);border:2px solid var(--wb-wood-dark);box-shadow:inset 0 -4px 0 rgba(0,0,0,.25);color:var(--wb-title);font-weight:bold;font-size:var(--fs-m,16px);font-family:inherit;cursor:pointer}
-.hd-btn:active{transform:translateY(2px)}
-.hd-btn.on{background:var(--wb-accent);color:#fff}
+.hd-btn{flex:none;width:48px;height:48px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--wb-wood-light);border:2px solid var(--wb-wood-dark);box-shadow:var(--bv-raised,inset 0 -4px 0 rgba(0,0,0,.25));color:var(--wb-title);font-weight:bold;font-size:var(--fs-m,16px);font-family:inherit;cursor:pointer}
+.hd-btn:active{transform:translateY(2px);box-shadow:var(--bv-pressed,none)}
+.hd-btn.on{background:var(--wb-accent);color:#fff;box-shadow:var(--bv-pressed,none)}
 .hd-btn img{width:36px;height:36px;image-rendering:pixelated;display:block}
-.hd-plate{flex:1;min-width:0;height:48px;padding:0 12px;display:flex;flex-direction:column;justify-content:center;background:var(--wb-paper);border:2px solid var(--wb-wood-dark);color:var(--wb-ink)}
+.hd-plate{flex:1;min-width:0;height:48px;padding:0 12px;display:flex;flex-direction:column;justify-content:center;background:var(--wb-paper);border:2px solid var(--wb-wood-dark);box-shadow:var(--bv-sunk,none);color:var(--wb-ink)}
 .hd-year{display:flex;align-items:baseline;gap:8px;font-weight:bold;font-size:var(--fs-m,16px);line-height:20px;white-space:nowrap}
 .hd-period{font-size:var(--fs-s,12px);color:var(--wb-accent)}
 .hd-sub{font-size:var(--fs-s,12px);line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

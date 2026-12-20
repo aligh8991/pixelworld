@@ -8,19 +8,19 @@ import { portraitUrl, hungerColor } from './UnitWindow';
 
 // The bar at the bottom of the screen that a tap on a creature opens first: the portrait, the name and what it is doing, its health, hunger and mood, and a few of its traits.
 // Open opens the full window (see UnitWindow.tsx), Follow keeps the camera on the creature. The bar is refreshed every half second by the screen (see Game.tsx).
-// The type sizes come from type.ts (--fs-s, --fs-m), the same as in the windows.
+// The type sizes come from type.ts (--fs-s, --fs-m) and the edges from the bevel of theme.ts, the same as in the windows: the portrait is sunken like a picture in a frame, the trait tiles you can tap are raised.
 const UB_CSS = `
 .ub-wrap{position:absolute;left:0;right:0;bottom:calc(var(--dk-h,calc(140px + env(safe-area-inset-bottom,0px))) + 8px);z-index:5;display:flex;justify-content:center;padding:0 16px;pointer-events:none;font-family:'Courier New',monospace}
 .ub-card{padding:8px;gap:8px;max-height:none}
 .ub-top{display:flex;align-items:center;gap:8px}
-.ub-pic{flex:none;box-sizing:content-box;width:36px;height:40px;padding:4px;border:4px solid var(--wb-wood-dark);background:linear-gradient(#5d8a4a,#3f6a38)}
+.ub-pic{flex:none;box-sizing:content-box;width:36px;height:40px;padding:4px;border:4px solid var(--wb-wood-dark);box-shadow:var(--bv-sunk,none);background:linear-gradient(#5d8a4a,#3f6a38)}
 .ub-pic img{display:block;width:36px;height:40px;image-rendering:pixelated}
 .ub-name{flex:1;min-width:0;display:flex;flex-direction:column;font-weight:bold}
 .ub-name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-m,16px);color:var(--wb-ink)}
 .ub-name small{font-size:var(--fs-s,12px);color:var(--wb-num)}
 .ub-bars{display:flex;flex-direction:column;gap:4px}
 .ub-traits{display:flex;gap:4px;align-items:center;min-height:44px;padding:0;border:0;background:none;cursor:pointer;color:var(--wb-num);font-weight:bold;font-size:var(--fs-s,12px)}
-.ub-t{width:36px;height:36px;display:flex;align-items:center;justify-content:center;background:var(--wb-paper-dark);border:3px solid var(--wb-paper-line)}
+.ub-t{width:36px;height:36px;display:flex;align-items:center;justify-content:center;background:var(--wb-paper-dark);border:3px solid var(--wb-paper-line);box-shadow:var(--bv-raised,none)}
 .ub-more{padding:0 8px}
 `;
 
