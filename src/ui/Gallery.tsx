@@ -1,12 +1,20 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { ICONS, PixelIcon } from './pixelIcons';
+import { registerMenuIcons } from './menuIcons';
 import { WB_CSS, Slot, Bar, IconButton } from './wbWindow';
 import { THEMES, themeVars } from './theme';
 import { menuIcon, pauseIcon, playIcon, sunIcon, moonIcon, autoIcon, smiteIcon, wreckIcon, handIcon } from './icons';
+import { rainIcon, snowIcon, heatIcon, clearSkyIcon, lightningIcon, fireIcon, putOutIcon, meteorIcon, quakeIcon } from './weatherIcons';
+import { magnetIcon, editIcon, lawsIcon, boulderIcon, clearResourceIcon, raiseIcon, smoothIcon, islandIcon } from './influenceIcons';
+import { buildTools, CATS, CAT_LABEL } from './tools';
 
 // The developer gallery (docs/art-bible.md, section 7): every icon, font and control on the surfaces of the game, at the size it is used and at twice that size,
 // so each one can be judged on the phone before it is accepted. It is not part of the game: open the game address with #gallery after it.
+// The icons come in three kinds: the letter set of pixelIcons.ts (drawn from rows of letters, mostly 9 by 9), the small pictures drawn in code in icons.ts (12 by 12),
+// and the pictures of the weather, influence and dock tools (16 by 16). Each card shows the real size of what it holds.
+
+registerMenuIcons();
 
 const PARCH = '#f3e6c4';
 const OAK_PAPER = THEMES.oak.paper;
@@ -29,13 +37,24 @@ const BIBLE: [string, string, string, string][] = [
 ];
 
 const FONTS: { name: string; family: string }[] = [
-  { name: 'Courier New (the game now)', family: "'Courier New',monospace" },
+  { name: 'Courier New (the old font)', family: "'Courier New',monospace" },
   { name: 'Pixelify Sans', family: "'Pixelify Sans',monospace" },
   { name: 'Silkscreen', family: "'Silkscreen',monospace" },
 ];
 
-const CANVAS_ICONS: [string, () => string][] = [
+type Maker = [string, () => string];
+
+const CANVAS_ICONS: Maker[] = [
   ['menu', menuIcon], ['pause', pauseIcon], ['play', playIcon], ['sun', sunIcon], ['moon', moonIcon], ['auto', autoIcon], ['smite', smiteIcon], ['wreck', wreckIcon], ['hand', handIcon],
+];
+
+const WEATHER_ICONS: Maker[] = [
+  ['rain', rainIcon], ['snow', snowIcon], ['heat', heatIcon], ['clear sky', clearSkyIcon], ['lightning', lightningIcon], ['fire', fireIcon], ['put out', putOutIcon], ['meteor', meteorIcon], ['quake', quakeIcon],
+];
+
+const INFLUENCE_ICONS: Maker[] = [
+  ['magnet', magnetIcon], ['edit', editIcon], ['laws', lawsIcon], ['boulder (gold)', () => boulderIcon('#ffd23a', '#fff4a8', '#c4901a')], ['clear resource', clearResourceIcon],
+  ['raise', () => raiseIcon(true)], ['lower', () => raiseIcon(false)], ['smooth', smoothIcon], ['island', islandIcon],
 ];
 
 function lum(hex: string): number {
@@ -57,7 +76,7 @@ interface Art {
   palette: Record<string, string>;
 }
 
-// what is wrong with an icon, by the rules of the art bible
+// what is wrong with an icon of the letter set, by the rules of the art bible
 function problems(a: Art): string[] {
   const out: string[] = [];
   const w = a.rows[0].length;
@@ -96,50 +115,70 @@ function IconCell({ name }: { name: string }) {
   );
 }
 
+// a picture made in code (a data address), shown at its real size, at twice that on parchment, and at twice that on dark wood; its size is read from the picture itself
+function PicCell({ name, src }: { name: string; src: string }) {
+  const [size, setSize] = useState<[number, number]>([0, 0]);
+  const img = (scale: number) => (
+    <img
+      alt=""
+      src={src}
+      onLoad={(e) => setSize([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])}
+      style={{ display: 'block', imageRendering: 'pixelated', width: size[0] ? size[0] * scale : undefined, height: size[1] ? size[1] * scale : undefined }}
+    />
+  );
+  const off = size[0] !== 0 && (size[0] !== 16 || size[1] !== 16);
+  return (
+    <div style={{ background: '#4a3322', border: '2px solid #1f1620', padding: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <Pad bg={PARCH}>{img(1)}</Pad>
+        <Pad bg={PARCH}>{img(2)}</Pad>
+        <Pad bg={WOOD_DARK}>{img(2)}</Pad>
+      </div>
+      <div style={{ fontSize: 12, color: PARCH }}>{name} - {size[0]}x{size[1]}</div>
+      {off && <div style={{ fontSize: 11, color: '#e8705a' }}>not 16x16</div>}
+    </div>
+  );
+}
+
 function group(name: string): string {
   if (name.startsWith('trait')) return 'traits';
   if (name.startsWith('gene')) return 'genes';
   return 'interface';
 }
 
+const PIC_GROUPS: Record<string, Maker[]> = { canvas: CANVAS_ICONS, weather: WEATHER_ICONS, influence: INFLUENCE_ICONS };
+
 function IconsTab() {
   const [g, setG] = useState('interface');
   const names = Object.keys(ICONS).filter((n) => group(n) === g);
   const all = Object.keys(ICONS);
   const on16 = all.filter((n) => problems(ICONS[n] as Art).indexOf('not 16x16') < 0).length;
+  const tools = useMemo(() => buildTools(), []);
   const btn = (id: string, label: string) => (
     <button key={id} onClick={() => setG(id)} style={{ ...tabStyle, background: g === id ? '#d9a62b' : '#7a5434', color: g === id ? INK : PARCH }}>{label}</button>
   );
+  const grid = (children: ReactNode) => <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(190px,1fr))', gap: 8 }}>{children}</div>;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ color: PARCH, fontSize: 14 }}>{all.length} icons of the 9x9 set, {on16} of them on the 16x16 grid of the art bible. Each card shows 1x on parchment, 2x on parchment and 2x on dark wood.</div>
+      <div style={{ color: PARCH, fontSize: 14 }}>{all.length} icons in the letter set, {on16} of them on the 16x16 grid of the art bible. Interface, Traits and Genes are that set. Drawn in code, Weather, Influence and Dock tools are pictures made in code, and each card shows the real size of its picture. Each card shows 1x on parchment, 2x on parchment and 2x on dark wood.</div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {btn('interface', 'Interface')}
         {btn('traits', 'Traits')}
         {btn('genes', 'Genes')}
         {btn('canvas', 'Drawn in code')}
+        {btn('weather', 'Weather')}
+        {btn('influence', 'Influence')}
+        {btn('dock', 'Dock tools')}
       </div>
-      {g !== 'canvas' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(190px,1fr))', gap: 8 }}>
-          {names.map((n) => <IconCell key={n} name={n} />)}
-        </div>
-      )}
-      {g === 'canvas' && (
-        <>
-          <div style={{ color: PARCH, fontSize: 14 }}>The 12x12 icons drawn in icons.ts (the top bar and the powers), at 3x and 2x. The weather, menu and influence icons are not in the gallery yet.</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(150px,1fr))', gap: 8 }}>
-            {CANVAS_ICONS.map(([name, fn]) => (
-              <div key={name} style={{ background: '#4a3322', border: '2px solid #1f1620', padding: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <Pad bg={PARCH}><img alt="" src={fn()} width={36} height={36} style={{ imageRendering: 'pixelated', display: 'block' }} /></Pad>
-                  <Pad bg={WOOD_DARK}><img alt="" src={fn()} width={24} height={24} style={{ imageRendering: 'pixelated', display: 'block' }} /></Pad>
-                </div>
-                <div style={{ fontSize: 12, color: PARCH }}>{name} - 12x12</div>
-              </div>
-            ))}
+      {(g === 'interface' || g === 'traits' || g === 'genes') && grid(names.map((n) => <IconCell key={n} name={n} />))}
+      {PIC_GROUPS[g] && grid(PIC_GROUPS[g].map(([name, fn]) => <PicCell key={name} name={name} src={fn()} />))}
+      {g === 'dock' &&
+        CATS.map((c) => (
+          <div key={c} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ color: '#ffd23a', fontWeight: 700, fontSize: 14 }}>{CAT_LABEL[c]} - {tools[c].length} tools</div>
+            {grid(tools[c].map((t) => <PicCell key={t.id} name={t.label} src={t.icon} />))}
           </div>
-        </>
-      )}
+        ))}
     </div>
   );
 }
@@ -168,7 +207,7 @@ function FontsTab() {
           <div style={{ fontSize: 14 }}>The quick brown fox jumps over the lazy dog.</div>
         </div>
       ))}
-      <div style={{ color: PARCH, fontSize: 14 }}>Judge: are the letters sharp and the same weight at 14, 16 and 20? Does a long line stay easy to read? Silkscreen is for short labels only.</div>
+      <div style={{ color: PARCH, fontSize: 14 }}>The game uses Pixelify Sans for text and Silkscreen for labels (docs/fonts.md). The sizes here are plain CSS sizes, not the snapped ones of the game.</div>
     </div>
   );
 }
@@ -260,7 +299,7 @@ function ControlsTab() {
       </div>
       <div style={{ display: 'flex', gap: 8 }}>
         {[1, -1, 0].map((tone) => (
-          <span key={tone} style={{ width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', background: THEMES.oak.paperDark, border: '3px solid ' + (tone > 0 ? '#4f8a2f' : tone < 0 ? '#c2392b' : '#8a8a8a') }}>
+          <span key={tone} style={{ width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', background: THEMES.oak.paperDark, border: '3px solid ' + (tone > 0 ? '#4f8a2f' : tone < 0 ? '#c2392b' : '#8a8a8a'), boxShadow: 'var(--bv-raised)' }}>
             <PixelIcon name="trait0" size={18} />
           </span>
         ))}
