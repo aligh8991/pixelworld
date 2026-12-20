@@ -8,16 +8,16 @@ import { buildUnitView } from '../src/sim/unitView';
 import { flatWorld } from './helpers';
 
 describe('the icons of the traits and the genes', () => {
-  it('exist for all 30 traits, all 8 genes and the tab, with rows of one width and a colour for every letter', () => {
+  it('exist for all 30 traits, all 8 genes and the tab, 16 by 16, with a colour for every letter', () => {
     const names: string[] = ['dna'];
     for (let t = 0; t < TRAIT_COUNT; t++) names.push('trait' + t);
     for (let g = 0; g < GENE_COUNT; g++) names.push('gene' + g);
     for (const name of names) {
       const art = ICONS[name];
       expect(art, name).toBeDefined();
-      expect(art.rows.length, name).toBeGreaterThanOrEqual(4);
+      expect(art.rows.length, name).toBe(16);
       for (const row of art.rows) {
-        expect(row.length, name + ' ' + row).toBe(9);
+        expect(row.length, name + ' ' + row).toBe(16);
         for (const c of row) if (c !== '.') expect(art.palette[c], name + ' letter ' + c).toBeDefined();
       }
     }
