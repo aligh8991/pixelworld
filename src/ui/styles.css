@@ -17,3 +17,10 @@ img, canvas { image-rendering: pixelated; }
 .map-host { position: absolute; inset: 0; touch-action: none; }
 .map-host canvas { display: block; }
 .loading { position: absolute; inset: 0; display: grid; place-items: center; background: var(--ink); z-index: 20; font-size: var(--fs-l, 18px); }
+
+/* ---- no motion in the interface: the setting Interface motion is off (see ui/motion.ts), or the phone asks for reduced motion ---- */
+
+html.no-motion *, html.no-motion *::before, html.no-motion *::after { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

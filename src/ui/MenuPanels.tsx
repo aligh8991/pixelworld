@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { GameEvent } from '../shared/protocol';
 import type { Settings, TimeMode } from '../save/settings';
 import { setWindTuning } from '../render/windTuning';
+import { applyMotion } from './motion';
 
 // The inside of the menu windows (history, settings and the pieces they are made of; the kingdoms are in KingdomsWindow.tsx), in the colours of the theme.
 // They sit in the frame of wbWindow.tsx, so they use the same spaces: 8 pixels inside a group, 16 between groups, and controls 48 pixels high.
@@ -78,9 +79,10 @@ export function MToggle({ label, on, onClick, hint }: { label: string; on: boole
 }
 
 export function MenuSettings({ settings, onChange }: { settings: Settings; onChange: (s: Settings) => void }) {
-  // wind, water, day and quality changes reach the renderer straight away
+  // wind, water, day and quality changes reach the renderer straight away, and so does the motion of the interface
   const change = (s: Settings): void => {
     setWindTuning(s);
+    applyMotion(s.uiMotion);
     onChange(s);
   };
   const set = <K extends keyof Settings>(key: K, value: Settings[K]): void => change({ ...settings, [key]: value });
@@ -91,6 +93,7 @@ export function MenuSettings({ settings, onChange }: { settings: Settings; onCha
         <p className="wb-hint">Applies at once. Low draws fewer flowers, reflections, sparkles and night glows, at a lower resolution, for a smoother game on weaker phones.</p>
         <MToggle label="Frame rate counter" on={settings.showFps} onClick={() => set('showFps', !settings.showFps)} />
         <MToggle label="Screen shaking" on={settings.screenShake} onClick={() => set('screenShake', !settings.screenShake)} hint="The screen shakes in an earthquake and when a meteor hits. Off keeps it still." />
+        <MToggle label="Interface motion" on={settings.uiMotion} onClick={() => set('uiMotion', !settings.uiMotion)} hint="Windows open in a few steps, bars slide and a number flashes when it changes. Off keeps the interface still." />
       </MSection>
       <MSection title="Time of day">
         <MSeg<TimeMode> options={['auto', 'day', 'night']} labels={['Auto', 'Day', 'Night']} value={settings.timeMode} onChange={(v) => set('timeMode', v)} />

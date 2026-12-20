@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { PixelIcon } from './pixelIcons';
 import { themeVars } from './theme';
+import { useChanged } from './motion';
 
 // Every information window is built from this one frame, so they all look and measure the same.
 // A centered pop-up on an 8-pixel grid (spaces of 4, 8, 16 and 24, boxes and buttons of 48 and 64): a 48-pixel title bar with the name and the close button,
@@ -10,9 +11,11 @@ import { themeVars } from './theme';
 // The style is shared (WB_CSS), so the bar that shows a creature at the bottom of the screen (UnitBar.tsx) is made of the same boxes, bars and buttons.
 // The text is in Pixelify Sans, the numbers on the bars in Silkscreen, at the sizes of type.ts; the selectors that set the font are two classes deep so they win over the older rule of the screen.
 // The depth is one system (the bevel of theme.ts): what you can press is raised (title bar, tabs, buttons) and dips when pressed, what only tells you something is sunken (slots, rows, text boxes, the track of a bar).
+// The motion is in steps (see motion.ts): a window rises into place in three steps, a bar slides to its new value in four, and a number that is asked to flash turns gold for a third of a second.
 export const WB_CSS = `
 .wb-win{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:calc(80px + env(safe-area-inset-top,0px)) 16px calc(var(--dk-h,calc(140px + env(safe-area-inset-bottom,0px))) + 8px);pointer-events:none;font-family:'Courier New',monospace}
-.wb-card{pointer-events:auto;width:100%;max-width:416px;max-height:100%;display:flex;flex-direction:column;background:var(--wb-paper);border:4px solid var(--wb-wood-dark);box-shadow:inset 2px 2px 0 rgba(255,255,255,.3),inset -2px -2px 0 rgba(0,0,0,.12),0 0 0 4px var(--wb-wood),0 4px 0 4px rgba(0,0,0,.35);color:var(--wb-ink)}
+.wb-card{pointer-events:auto;width:100%;max-width:416px;max-height:100%;display:flex;flex-direction:column;background:var(--wb-paper);border:4px solid var(--wb-wood-dark);box-shadow:inset 2px 2px 0 rgba(255,255,255,.3),inset -2px -2px 0 rgba(0,0,0,.12),0 0 0 4px var(--wb-wood),0 4px 0 4px rgba(0,0,0,.35);color:var(--wb-ink);animation:wbopen .12s steps(3,end)}
+@keyframes wbopen{0%{opacity:0;transform:translateY(16px)}100%{opacity:1;transform:translateY(0)}}
 .wb-card,.wb-card *{font-family:var(--font-body,'Courier New',monospace);font-kerning:none;font-synthesis:none}
 .wb-card .wb-bartext,.wb-card .ub-name small{font-family:var(--font-label,'Courier New',monospace)}
 .wb-head{flex:none;height:48px;display:flex;align-items:center;gap:8px;padding:0 4px 0 16px;background:var(--wb-wood);border-bottom:4px solid var(--wb-wood-dark);box-shadow:var(--bv-raised,none);color:var(--wb-title);font-weight:bold;font-size:var(--fs-l,20px)}
@@ -30,8 +33,10 @@ export const WB_CSS = `
 .wb-row .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--wb-ink)}
 .wb-chip{display:flex;align-items:center;gap:4px}
 .wb-bar{position:relative;flex:1;height:24px;background:var(--wb-paper-line);border:2px solid var(--wb-wood-dark);box-shadow:var(--bv-sunk,none)}
-.wb-fill{height:100%;box-shadow:inset 0 2px 0 rgba(255,255,255,.35),inset 0 -2px 0 rgba(0,0,0,.25)}
+.wb-fill{height:100%;box-shadow:inset 0 2px 0 rgba(255,255,255,.35),inset 0 -2px 0 rgba(0,0,0,.25);transition:width .2s steps(4,end)}
 .wb-bartext{position:absolute;left:0;right:0;top:0;text-align:center;font-size:var(--fs-s,12px);line-height:20px;font-weight:bold;color:#fff;text-shadow:-1px 0 var(--wb-wood-dark),1px 0 var(--wb-wood-dark),0 -1px var(--wb-wood-dark),0 1px var(--wb-wood-dark)}
+.wb-bartext.wb-flash{animation:wbflash .3s steps(1,end)}
+@keyframes wbflash{from{color:var(--wb-gold,#ffd23a)}to{color:#fff}}
 .wb-btnrow{display:flex;flex-wrap:wrap;gap:8px}
 .wb-btn{min-width:48px;height:48px;padding:0 12px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--wb-wood);border:2px solid var(--wb-wood-dark);box-shadow:var(--bv-raised,inset 0 -4px 0 rgba(0,0,0,.25));color:var(--wb-title);font-weight:bold;font-size:var(--fs-m,16px);cursor:pointer}
 .wb-btn:active{transform:translateY(2px);box-shadow:var(--bv-pressed,none)}
@@ -101,15 +106,17 @@ export function Chip(p: { icon: string; value: ReactNode; color?: string; title?
   );
 }
 
-// a bar that fills with a share of a maximum, with a number over it
-export function Bar(p: { icon: string; value: number; max: number; color: string; text: string }) {
+// a bar that fills with a share of a maximum, with a number over it; with flash set, the number turns gold for a moment whenever it changes (used for health, which matters at once)
+export function Bar(p: { icon: string; value: number; max: number; color: string; text: string; flash?: boolean }) {
   const share = p.max > 0 ? Math.max(0, Math.min(1, p.value / p.max)) : 0;
+  const changed = useChanged(p.text);
+  const flashing = !!p.flash && changed > 0;
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
       <PixelIcon name={p.icon} size={18} />
       <div className="wb-bar">
         <div className="wb-fill" style={{ width: Math.round(share * 100) + '%', background: p.color }} />
-        <div className="wb-bartext">{p.text}</div>
+        <div key={flashing ? changed : 0} className={'wb-bartext' + (flashing ? ' wb-flash' : '')}>{p.text}</div>
       </div>
     </div>
   );

@@ -17,10 +17,12 @@ export interface Settings {
   showFps: boolean;
   // the screen shakes in an earthquake or when a meteor hits; off keeps the screen still
   screenShake: boolean;
+  // the interface moves a little (windows open in steps, bars slide, a number flashes when it changes); off keeps it still
+  uiMotion: boolean;
 }
 
 const KEY = 'pixelworld.settings';
-export const DEFAULT_SETTINGS: Settings = { quality: 'medium', autosave: 3, sound: true, windStrength: 1, windSpeed: 1, reflectStrength: 1, dayMinutes: 8, timeMode: 'auto', showFps: false, screenShake: true };
+export const DEFAULT_SETTINGS: Settings = { quality: 'medium', autosave: 3, sound: true, windStrength: 1, windSpeed: 1, reflectStrength: 1, dayMinutes: 8, timeMode: 'auto', showFps: false, screenShake: true, uiMotion: true };
 
 export function loadSettings(): Settings {
   try {

@@ -9,6 +9,7 @@ import { portraitUrl, hungerColor } from './UnitWindow';
 // The bar at the bottom of the screen that a tap on a creature opens first: the portrait, the name and what it is doing, its health, hunger and mood, and a few of its traits.
 // Open opens the full window (see UnitWindow.tsx), Follow keeps the camera on the creature. The bar is refreshed every half second by the screen (see Game.tsx).
 // The type sizes come from type.ts (--fs-s, --fs-m) and the edges from the bevel of theme.ts, the same as in the windows: the portrait is sunken like a picture in a frame, the trait tiles you can tap are raised.
+// The health number flashes gold when it changes, so a fight can be followed by eye.
 const UB_CSS = `
 .ub-wrap{position:absolute;left:0;right:0;bottom:calc(var(--dk-h,calc(140px + env(safe-area-inset-bottom,0px))) + 8px);z-index:5;display:flex;justify-content:center;padding:0 16px;pointer-events:none;font-family:'Courier New',monospace}
 .ub-card{padding:8px;gap:8px;max-height:none}
@@ -64,7 +65,7 @@ export function UnitBar({ info, view, following, onOpen, onFollow, onClose }: Pr
           <button className="wb-x" aria-label="Close" onClick={onClose}>x</button>
         </div>
         <div className="ub-bars">
-          <Bar icon="heart" value={view.hp} max={view.maxHp} color="#4f8a2f" text={view.hp + '/' + view.maxHp} />
+          <Bar icon="heart" value={view.hp} max={view.maxHp} color="#4f8a2f" text={view.hp + '/' + view.maxHp} flash />
           {person && <Bar icon="bread" value={view.hunger} max={100} color={hungerColor(view.hunger)} text={view.hunger + '%'} />}
           {person && view.mood !== undefined && <Bar icon="trait14" value={view.mood} max={100} color={moodColor(view.mood)} text={view.moodWord || ''} />}
         </div>
