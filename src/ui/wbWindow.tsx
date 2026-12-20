@@ -9,33 +9,36 @@ import { themeVars } from './theme';
 // is the unfolded dock, used until it has measured itself), so the window uses the room a folded dock gives back.
 // The style is shared (WB_CSS), so the bar that shows a creature at the bottom of the screen (UnitBar.tsx) is made of the same boxes, bars and buttons.
 // The text is in Pixelify Sans, the numbers on the bars in Silkscreen, at the sizes of type.ts; the selectors that set the font are two classes deep so they win over the older rule of the screen.
+// The depth is one system (the bevel of theme.ts): what you can press is raised (title bar, tabs, buttons) and dips when pressed, what only tells you something is sunken (slots, rows, text boxes, the track of a bar).
 export const WB_CSS = `
 .wb-win{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:calc(80px + env(safe-area-inset-top,0px)) 16px calc(var(--dk-h,calc(140px + env(safe-area-inset-bottom,0px))) + 8px);pointer-events:none;font-family:'Courier New',monospace}
-.wb-card{pointer-events:auto;width:100%;max-width:416px;max-height:100%;display:flex;flex-direction:column;background:var(--wb-paper);border:4px solid var(--wb-wood-dark);box-shadow:0 0 0 4px var(--wb-wood),0 8px 0 4px rgba(0,0,0,.35);color:var(--wb-ink)}
+.wb-card{pointer-events:auto;width:100%;max-width:416px;max-height:100%;display:flex;flex-direction:column;background:var(--wb-paper);border:4px solid var(--wb-wood-dark);box-shadow:inset 2px 2px 0 rgba(255,255,255,.3),inset -2px -2px 0 rgba(0,0,0,.12),0 0 0 4px var(--wb-wood),0 4px 0 4px rgba(0,0,0,.35);color:var(--wb-ink)}
 .wb-card,.wb-card *{font-family:var(--font-body,'Courier New',monospace);font-kerning:none;font-synthesis:none}
 .wb-card .wb-bartext,.wb-card .ub-name small{font-family:var(--font-label,'Courier New',monospace)}
-.wb-head{flex:none;height:48px;display:flex;align-items:center;gap:8px;padding:0 4px 0 16px;background:var(--wb-wood);border-bottom:4px solid var(--wb-wood-dark);color:var(--wb-title);font-weight:bold;font-size:var(--fs-l,20px)}
+.wb-head{flex:none;height:48px;display:flex;align-items:center;gap:8px;padding:0 4px 0 16px;background:var(--wb-wood);border-bottom:4px solid var(--wb-wood-dark);box-shadow:var(--bv-raised,none);color:var(--wb-title);font-weight:bold;font-size:var(--fs-l,20px)}
 .wb-head span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wb-x{flex:none;width:44px;height:40px;padding:0;background:var(--wb-accent);border:4px solid var(--wb-wood-dark);color:#fff;font-weight:bold;font-size:var(--fs-l,20px);line-height:1;cursor:pointer}
+.wb-x{flex:none;width:44px;height:40px;padding:0;background:var(--wb-accent);border:4px solid var(--wb-wood-dark);box-shadow:var(--bv-raised,none);color:#fff;font-weight:bold;font-size:var(--fs-l,20px);line-height:1;cursor:pointer}
+.wb-x:active{box-shadow:var(--bv-pressed,none)}
 .wb-tabs{flex:none;display:flex;gap:4px;padding:4px 4px 0;background:var(--wb-wood-dark)}
-.wb-tab{flex:1;min-width:44px;height:48px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--wb-wood-light);border:0;border-top:4px solid var(--wb-wood-light);cursor:pointer}
-.wb-tab.on{background:var(--wb-paper);border-top-color:var(--wb-accent)}
+.wb-tab{flex:1;min-width:44px;height:48px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--wb-wood-light);border:0;border-top:4px solid var(--wb-wood-light);box-shadow:var(--bv-raised,none);cursor:pointer}
+.wb-tab.on{background:var(--wb-paper);border-top-color:var(--wb-accent);box-shadow:none}
 .wb-body{flex:1;min-height:0;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:16px;font-size:var(--fs-m,16px)}
 .wb-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.wb-slot{height:64px;min-width:0;padding:0 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);font-weight:bold;font-size:var(--fs-m,16px);color:var(--wb-num)}
+.wb-slot{height:64px;min-width:0;padding:0 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);box-shadow:var(--bv-sunk,none);font-weight:bold;font-size:var(--fs-m,16px);color:var(--wb-num)}
 .wb-slot span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wb-row{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);font-weight:bold;color:var(--wb-num)}
+.wb-row{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);box-shadow:var(--bv-sunk,none);font-weight:bold;color:var(--wb-num)}
 .wb-row .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--wb-ink)}
 .wb-chip{display:flex;align-items:center;gap:4px}
-.wb-bar{position:relative;flex:1;height:24px;background:var(--wb-paper-line);border:2px solid var(--wb-wood-dark)}
-.wb-bartext{position:absolute;left:0;right:0;top:0;text-align:center;font-size:var(--fs-s,12px);line-height:20px;font-weight:bold;color:#fff;text-shadow:1px 1px 0 var(--wb-wood-dark)}
+.wb-bar{position:relative;flex:1;height:24px;background:var(--wb-paper-line);border:2px solid var(--wb-wood-dark);box-shadow:var(--bv-sunk,none)}
+.wb-fill{height:100%;box-shadow:inset 0 2px 0 rgba(255,255,255,.35),inset 0 -2px 0 rgba(0,0,0,.25)}
+.wb-bartext{position:absolute;left:0;right:0;top:0;text-align:center;font-size:var(--fs-s,12px);line-height:20px;font-weight:bold;color:#fff;text-shadow:-1px 0 var(--wb-wood-dark),1px 0 var(--wb-wood-dark),0 -1px var(--wb-wood-dark),0 1px var(--wb-wood-dark)}
 .wb-btnrow{display:flex;flex-wrap:wrap;gap:8px}
-.wb-btn{min-width:48px;height:48px;padding:0 12px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--wb-wood);border:2px solid var(--wb-wood-dark);box-shadow:inset 0 -4px 0 rgba(0,0,0,.25);color:var(--wb-title);font-weight:bold;font-size:var(--fs-m,16px);cursor:pointer}
-.wb-btn:active{transform:translateY(2px)}
+.wb-btn{min-width:48px;height:48px;padding:0 12px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--wb-wood);border:2px solid var(--wb-wood-dark);box-shadow:var(--bv-raised,inset 0 -4px 0 rgba(0,0,0,.25));color:var(--wb-title);font-weight:bold;font-size:var(--fs-m,16px);cursor:pointer}
+.wb-btn:active{transform:translateY(2px);box-shadow:var(--bv-pressed,none)}
 .wb-btn.danger{background:var(--wb-danger);color:#fff}
 .wb-btn.wide{width:100%;justify-content:flex-start}
 .wb-lines{display:flex;flex-direction:column;gap:8px;line-height:1.3}
-.wb-text{padding:8px;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);line-height:1.3}
+.wb-text{padding:8px;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);box-shadow:var(--bv-sunk,none);line-height:1.3}
 `;
 
 export interface WbTab {
@@ -105,7 +108,7 @@ export function Bar(p: { icon: string; value: number; max: number; color: string
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
       <PixelIcon name={p.icon} size={18} />
       <div className="wb-bar">
-        <div style={{ width: Math.round(share * 100) + '%', height: '100%', background: p.color }} />
+        <div className="wb-fill" style={{ width: Math.round(share * 100) + '%', background: p.color }} />
         <div className="wb-bartext">{p.text}</div>
       </div>
     </div>

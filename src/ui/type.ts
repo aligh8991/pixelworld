@@ -15,9 +15,14 @@ export function snapFont(wanted: number, dpr: number): number {
 const BODY = "'Pixelify Sans','Courier New',monospace";
 const LABEL = "'Silkscreen','Courier New',monospace";
 
+// the ratio of the screen (1 where there is no screen, as in the tests)
+function screenRatio(): number {
+  return typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+}
+
 // the sizes and fonts as CSS variables for the root of a window or a screen: --fs-s (labels and bar numbers), --fs-m (text), --fs-l (titles), --fs-xl, --fs-logo, --font-body and --font-label.
 // The page itself gets them too (see App.tsx), so anything outside a window can use them.
-export function typeVars(dpr: number = window.devicePixelRatio || 1): CSSProperties {
+export function typeVars(dpr: number = screenRatio()): CSSProperties {
   const out: Record<string, string> = {
     '--fs-s': snapFont(12, dpr) + 'px',
     '--fs-m': snapFont(16, dpr) + 'px',

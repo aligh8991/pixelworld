@@ -38,6 +38,15 @@ export const DEFAULT_THEME = 'oak';
 const LETTERS: Record<string, string> = { a: 'slate', b: 'oak', c: 'midnight', d: 'oxblood' };
 const KEY = 'pw-theme';
 
+// The one depth system of the interface (docs/art-bible.md): light comes from the top left, so a raised thing (a button, a tab, a title bar) has a light edge on the top and left
+// and a dark edge, thicker, on the bottom and right; a pressed thing has them the other way round; a sunken thing (a slot, a row of facts, a bar's track) has a dark edge on the top and left and a light one on the bottom and right.
+// These are shadows with no blur, so every edge is a whole line of pixels. Every surface of the interface takes its edges from these three variables.
+export const BEVEL: Record<string, string> = {
+  '--bv-raised': 'inset 2px 2px 0 rgba(255,255,255,.3), inset -2px -4px 0 rgba(0,0,0,.3)',
+  '--bv-pressed': 'inset 2px 2px 0 rgba(0,0,0,.3), inset -2px -2px 0 rgba(255,255,255,.2)',
+  '--bv-sunk': 'inset 2px 2px 0 rgba(0,0,0,.3), inset -2px -2px 0 rgba(255,255,255,.35)',
+};
+
 // the theme to use: one named in the address (and remembered), else the one remembered, else the default
 export function currentThemeId(): string {
   try {
@@ -56,11 +65,12 @@ export function currentThemeId(): string {
 }
 
 // the colours as CSS variables (--wb-wood, --wb-wood-dark and so on) for the root of a window, together with the type variables of type.ts (--fs-m, --font-body and so on)
+// and the three edges of the bevel (--bv-raised, --bv-pressed and --bv-sunk)
 export function themeVars(id: string = currentThemeId()): CSSProperties {
   const t = THEMES[id] || THEMES[DEFAULT_THEME];
   const out: Record<string, string> = {};
   (Object.keys(t) as (keyof Theme)[]).forEach((k) => {
     out['--wb-' + k.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())] = t[k];
   });
-  return { ...(out as CSSProperties), ...typeVars() };
+  return { ...(out as CSSProperties), ...typeVars(), ...(BEVEL as CSSProperties) };
 }
