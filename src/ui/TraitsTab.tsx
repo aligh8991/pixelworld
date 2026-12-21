@@ -7,7 +7,7 @@ import { PixelIcon } from './pixelIcons';
 
 // The tab of the creature window that shows what a person is made of: the traits as icons (green rim for a good one, red for a bad one, grey for neither),
 // and the eight genes with their level. Tap an icon to read what it is; the card with the words is under the icons.
-// The tiles are raised like every button (the bevel of theme.ts), and the one that is read is lit with a ring.
+// The tiles are raised like every button (the bevel of theme.ts), and the one that is read is lit with a ring. Its colors are those of the palette of docs/art-bible.md.
 const STAT_NAMES: Record<StatKey, string> = {
   damage: 'damage',
   speed: 'speed',
@@ -33,7 +33,7 @@ function effectText(effects: Partial<Record<StatKey, number>>): string[] {
 }
 
 function rim(tone: number): string {
-  return tone > 0 ? '#4f8a2f' : tone < 0 ? '#c2392b' : '#8a8a8a';
+  return tone > 0 ? '#4f8a2f' : tone < 0 ? '#c2392b' : '#6b6b78';
 }
 
 function tile(color: string, on: boolean, dim: boolean): CSSProperties {

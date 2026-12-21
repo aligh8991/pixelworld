@@ -7,6 +7,7 @@ import { PixelIcon } from './pixelIcons';
 // the clock shows how long the war has lasted, and a bar under a kingdom fills in the colour of the enemy as that enemy takes its village.
 // Every war being plotted is a card with a dagger and a bar that fills until the war is declared.
 // Tapping a kingdom flies you to it. A white flag ends a war and a cross stops a plot. The text sizes are those of type.ts.
+// Its colors are those of the palette of docs/art-bible.md (the colors of the kingdoms themselves are the game's own).
 export interface WarsPanelProps {
   stats: Stats | null;
   onJump: (x: number, y: number) => void;
@@ -19,7 +20,7 @@ function find(list: KingdomInfo[], id: number): KingdomInfo | null {
 }
 
 function colorOf(k: KingdomInfo | null): string {
-  return k ? KINGDOM_COLORS[k.color % KINGDOM_COLORS.length] : '#888888';
+  return k ? KINGDOM_COLORS[k.color % KINGDOM_COLORS.length] : '#6b6b78';
 }
 
 function clock(seconds: number): string {
