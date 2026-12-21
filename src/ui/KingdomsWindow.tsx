@@ -11,8 +11,8 @@ import { portraitUrl, hungerColor } from './UnitWindow';
 // The window is built in the manner of WorldBox, from the frame of wbWindow.tsx: a header with the banner in the colour of the kingdom, its name and its ruler, then tabs.
 // A kingdom has the tabs Realm (the header, the bars of villages and popularity, the main numbers), Ruler (the ruler as a card: portrait, bars, numbers, traits, and the facts about the realm),
 // Stores (food, wood, stone and wealth, kingdom-wide and village by village), Villages, Diplomacy (the wars it fights, and the buttons of war, peace, alliance and rebellion) and Powers (rename, gift supplies, teach, taxes).
-// A village has the tabs Village (the bars of housing, popularity and loyalty, and its numbers), Stores and Powers.
-// The parts are shared with the window of a building (BuildingWindow.tsx), which shows the same village and realm tabs for the village the building is in.
+// A village has the tabs Village (the bars of housing, popularity and loyalty, and its numbers), Stores, Diplomacy (a single button: rebel against its kingdom) and Powers.
+// The parts are shared with the window of a building (BuildingWindow.tsx), which shows the village, realm and ruler tabs for the village the building is in, and nothing to command.
 // The ruler and the facts about the realm are asked of the simulation once a second while the window is open (see Game.tsx); what comes back is in the peek.
 // Its colors are those of the palette of docs/art-bible.md (the colors of the kingdoms themselves are the game's own, see KINGDOM_COLORS).
 export interface KingdomGroup {
@@ -303,12 +303,11 @@ function colorOf(stats: Stats | null, id: number): string {
   return k ? colorOfKingdom(k.color) : NEUTRAL;
 }
 
-// the wars the kingdom fights, with the dead and the soldiers of both sides, and the buttons of war, peace, alliance and rebellion, which act on the nearest other kingdom;
-// target is the number the orders go to (the kingdom, unless a building of one village was tapped)
-export function Diplomacy({ group, hooks, target }: { group: KingdomGroup; hooks: KingdomHooks; target?: number }) {
+// the wars the kingdom fights, with the dead and the soldiers of both sides, and the buttons of war, peace, alliance and rebellion, which act on the nearest other kingdom
+function Diplomacy({ group, hooks }: { group: KingdomGroup; hooks: KingdomHooks }) {
   const stats = hooks.stats;
   const wars = stats && stats.wars ? stats.wars.filter((w) => w.a === group.id || w.b === group.id) : [];
-  const id = target === undefined ? group.id : target;
+  const id = group.id;
   return (
     <>
       {wars.length === 0 && <div className="wb-text">Peace</div>}
@@ -339,8 +338,21 @@ export function Diplomacy({ group, hooks, target }: { group: KingdomGroup; hooks
   );
 }
 
+// the diplomacy of one village: only the rebellion (a capital has nothing to rebel against)
+function Rebellion({ village, hooks }: { village: KingdomInfo; hooks: KingdomHooks }) {
+  if (village.capital) return <div className="wb-text">The capital rules the kingdom, so it has nothing to rebel against.</div>;
+  return (
+    <>
+      <div className="wb-btnrow">
+        <IconButton icon="dagger" label="Rebellion" text="Rebel" danger onClick={() => hooks.onEdit('rebel', village.id)} />
+      </div>
+      <div className="kd-hint">The village rebels against its kingdom.</div>
+    </>
+  );
+}
+
 // the powers of the god over a realm: give it a new name, gift it supplies, teach it (30 points of knowledge) or set its taxes (low, normal, high, and back to the ruler's own choice)
-export function Powers({ kingdom, hooks }: { kingdom: number; hooks: KingdomHooks }) {
+function Powers({ kingdom, hooks }: { kingdom: number; hooks: KingdomHooks }) {
   return (
     <>
       <div className="wb-btnrow">
@@ -417,18 +429,24 @@ export function KingdomWindow(p: { group: KingdomGroup; village: number | null; 
     return () => clearInterval(id);
   }, [p.group.id, p.group.rulerUnit, head ? head.x : 0, head ? head.y : 0, onPeek]);
   if (village) {
-    const t = tab === 'stores' || tab === 'powers' ? tab : 'village';
+    const t = tab === 'stores' || tab === 'diplomacy' || tab === 'powers' ? tab : 'village';
     return (
       <WbWindow
         title={village.name}
         titleIcons={[village.capital ? 'crown' : 'keep']}
-        tabs={[{ id: 'village', icon: 'keep', label: 'Village' }, { id: 'stores', icon: 'coin', label: 'Stores' }, { id: 'powers', icon: 'bolt', label: 'Powers' }]}
+        tabs={[
+          { id: 'village', icon: 'keep', label: 'Village' },
+          { id: 'stores', icon: 'coin', label: 'Stores' },
+          { id: 'diplomacy', icon: 'swords', label: 'Diplomacy' },
+          { id: 'powers', icon: 'bolt', label: 'Powers' },
+        ]}
         tab={t}
         onTab={setTab}
         onClose={p.onClose}
       >
         <style>{KD_CSS}</style>
         {t === 'stores' && <VillageStores village={village} />}
+        {t === 'diplomacy' && <Rebellion village={village} hooks={p.hooks} />}
         {t === 'powers' && <Powers kingdom={village.id} hooks={p.hooks} />}
         {t === 'village' && <VillageView group={p.group} village={village} onBack={() => p.onVillage(null)} onJump={p.onJump} />}
       </WbWindow>
