@@ -9,12 +9,12 @@ import { portraitUrl, hungerColor } from './UnitWindow';
 // The bar at the bottom of the screen that a tap on a creature opens first: the portrait, the name and what it is doing, its health, hunger and mood, and a few of its traits.
 // Open opens the full window (see UnitWindow.tsx), Follow keeps the camera on the creature. The bar is refreshed every half second by the screen (see Game.tsx).
 // The type sizes come from type.ts (--fs-s, --fs-m) and the edges from the bevel of theme.ts, the same as in the windows: the portrait is sunken like a picture in a frame, the trait tiles you can tap are raised.
-// The health number flashes gold when it changes, so a fight can be followed by eye.
+// The health number flashes gold when it changes, so a fight can be followed by eye. Its colors are those of the palette of docs/art-bible.md.
 const UB_CSS = `
 .ub-wrap{position:absolute;left:0;right:0;bottom:calc(var(--dk-h,calc(140px + env(safe-area-inset-bottom,0px))) + 8px);z-index:5;display:flex;justify-content:center;padding:0 16px;pointer-events:none;font-family:'Courier New',monospace}
 .ub-card{padding:8px;gap:8px;max-height:none}
 .ub-top{display:flex;align-items:center;gap:8px}
-.ub-pic{flex:none;box-sizing:content-box;width:36px;height:40px;padding:4px;border:4px solid var(--wb-wood-dark);box-shadow:var(--bv-sunk,none);background:linear-gradient(#5d8a4a,#3f6a38)}
+.ub-pic{flex:none;box-sizing:content-box;width:36px;height:40px;padding:4px;border:4px solid var(--wb-wood-dark);box-shadow:var(--bv-sunk,none);background:linear-gradient(#4f8a2f,#2f5a2a)}
 .ub-pic img{display:block;width:36px;height:40px;image-rendering:pixelated}
 .ub-name{flex:1;min-width:0;display:flex;flex-direction:column;font-weight:bold}
 .ub-name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-m,16px);color:var(--wb-ink)}
@@ -35,11 +35,11 @@ interface Props {
 }
 
 function rim(tone: number): string {
-  return tone > 0 ? '#4f8a2f' : tone < 0 ? '#c2392b' : '#8a8a8a';
+  return tone > 0 ? '#4f8a2f' : tone < 0 ? '#c2392b' : '#6b6b78';
 }
 
 function moodColor(m: number): string {
-  return m >= 60 ? '#4f8a2f' : m <= 30 ? '#c2392b' : '#d98a2b';
+  return m >= 60 ? '#4f8a2f' : m <= 30 ? '#c2392b' : '#c2711c';
 }
 
 export function UnitBar({ info, view, following, onOpen, onFollow, onClose }: Props) {

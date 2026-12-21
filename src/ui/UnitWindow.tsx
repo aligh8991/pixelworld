@@ -15,6 +15,7 @@ import { TraitsTab } from './TraitsTab';
 // The portrait wears and carries what the creature does on the map (its weapon, crown or tool).
 // The window keeps its tab when the creature is edited: it is refreshed by the creature's number.
 // A tap on a creature opens the bar at the bottom of the screen first (see UnitBar.tsx), and the window opens from there.
+// Its colors are those of the palette of docs/art-bible.md.
 interface Props {
   info: InspectInfo;
   view: UnitView;
@@ -49,12 +50,12 @@ export function portraitUrl(v: UnitView): string {
 
 // 72 by 80 pixels of picture, 8 of padding and a 4-pixel rim: a frame of 96 by 104
 function frameStyle(v: UnitView): CSSProperties {
-  const rim = v.king ? '#f0c75e' : v.general ? '#c8d0dc' : 'var(--wb-wood-dark)';
-  return { boxSizing: 'content-box', width: 18 * SCALE, height: 20 * SCALE, padding: 8, background: 'linear-gradient(#5d8a4a, #3f6a38)', border: '4px solid ' + rim, position: 'relative', flex: 'none' };
+  const rim = v.king ? '#ffd23a' : v.general ? '#a8a8b4' : 'var(--wb-wood-dark)';
+  return { boxSizing: 'content-box', width: 18 * SCALE, height: 20 * SCALE, padding: 8, background: 'linear-gradient(#4f8a2f, #2f5a2a)', border: '4px solid ' + rim, position: 'relative', flex: 'none' };
 }
 
 export function hungerColor(h: number): string {
-  return h > 75 ? '#c2392b' : h > 50 ? '#d98a2b' : '#4f8a2f';
+  return h > 75 ? '#c2392b' : h > 50 ? '#c2711c' : '#4f8a2f';
 }
 
 export function UnitWindow({ info, view, stats, onClose, onEdit, onRename, onJump }: Props) {
@@ -93,7 +94,7 @@ export function UnitWindow({ info, view, stats, onClose, onEdit, onRename, onJum
             </div>
             <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8, justifyContent: 'center' }}>
               <div className="wb-row" style={{ justifyContent: 'center' }}>
-                {person && <span style={{ color: view.sex === 0 ? '#2f6fc0' : '#c0407f', fontSize: 18 }}>{view.sex === 0 ? '\u2642' : '\u2640'}</span>}
+                {person && <span style={{ color: view.sex === 0 ? '#2f6fc0' : '#e8705a', fontSize: 18 }}>{view.sex === 0 ? '\u2642' : '\u2640'}</span>}
                 <span className="name" style={{ flex: 'none' }}>{KIND_NAMES[view.kind]}</span>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -114,7 +115,7 @@ export function UnitWindow({ info, view, stats, onClose, onEdit, onRename, onJum
             <Slot icon="boot" value={view.speed} title="Speed" />
             <Slot icon="cake" value={view.age} title="Age" />
             <Slot icon="clock" value={yearsLeft} title="Years left" />
-            <Slot icon="banner" value={realm} color={info.kingdom >= 0 ? col : '#8a8a8a'} title="Kingdom" />
+            <Slot icon="banner" value={realm} color={info.kingdom >= 0 ? col : '#6b6b78'} title="Kingdom" />
           </div>
         </>
       )}
@@ -141,8 +142,8 @@ export function UnitWindow({ info, view, stats, onClose, onEdit, onRename, onJum
 
       {shown === 'kingdom' && info.kingdom >= 0 && (
         <>
-          <KingdomPanel kingdom={info.kingdom} stats={stats} lines={[]} section="overview" diplomacy={false} onEdit={onEdit} onRename={onRename} onJump={onJump} />
-          <KingdomPanel kingdom={info.kingdom} stats={stats} lines={[]} section="powers" diplomacy={false} onEdit={onEdit} onRename={onRename} onJump={onJump} />
+          <KingdomPanel kingdom={info.kingdom} stats={stats} section="overview" onEdit={onEdit} onRename={onRename} onJump={onJump} />
+          <KingdomPanel kingdom={info.kingdom} stats={stats} section="powers" onEdit={onEdit} onRename={onRename} onJump={onJump} />
         </>
       )}
     </WbWindow>
