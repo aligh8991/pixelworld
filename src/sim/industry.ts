@@ -5,8 +5,11 @@ import { onLot } from './layout';
 import { popularityBonus } from './bonus';
 import { lawsOf } from './laws';
 import { courtEffects } from './court';
-import { cultureEffects } from './culture';
+import { cultureEffects, chanceOf, personName } from './culture';
 import { knowledgeEffects } from './knowledge';
+import { rulerOf } from './ruler';
+import { modsOf } from './traits';
+import { record } from './chronicle';
 import type { World, Kingdom } from './world';
 
 // Economy buildings are 2x2 lots with a clear ring, like houses. Ids 9 to 19 (windmill to tavern).
@@ -59,6 +62,19 @@ export const FARM_FOOD_PER_SECOND = 0.55;
 export const GOLD_RESERVE = 5;
 export const GOLD_SALE = { food: 8, wood: 6, stone: 4 };
 export const TREASURE_CAP = 6;
+
+// What the traits of the people add to a village (see traits.ts), worked out every second for the grown-ups of each village:
+// the happiness points of the people count as an average (0.7 points of popularity for each point), up to 8 either way;
+// the aura of kind and cruel people counts for the whole village (0.15 points for each point), up to 4 either way;
+// a ruler's rule stat shapes the court (8 points of popularity for a full 1.0 above or below the plain value), when the rulers law is on;
+// and luck: every second a person with luck points has a small chance (this much for each point) to find a nugget of gold, or, with bad luck, to spill a sack of grain.
+const HAPPY_WEIGHT = 0.7;
+const HAPPY_LIMIT = 8;
+const AURA_WEIGHT = 0.15;
+const AURA_LIMIT = 4;
+const RULE_WEIGHT = 8;
+const LUCK_CHANCE = 0.0004;
+const GRAIN_SPILLED = 8;
 
 // in the order a kingdom wants them
 const ORDER = [BX.WELL, BX.SAWMILL, BX.GRANARY, BX.WINDMILL, BX.QUARRY, BX.TAVERN, BX.MINE, BX.MARKET, BX.SMITHY, BX.BREWERY, BX.TEMPLE];
@@ -210,12 +226,35 @@ function copies(n: number): number {
   return n >= 2 ? 1.5 : n;
 }
 
+// a person with luck points finds a nugget of gold for the treasury, or spills a sack of grain (the chronicle says so)
+function luckHappens(w: World, i: number, luck: number): void {
+  const kd = w.kingdoms[w.units.kingdom[i]];
+  const name = personName(w, i);
+  if (luck > 0) {
+    kd.gold = (kd.gold || 0) + 1;
+    record(w, 'life', name + ' found a nugget of gold', kd.id, w.units.pid[i], 0, false);
+  } else {
+    kd.food = Math.max(0, kd.food - GRAIN_SPILLED);
+    record(w, 'life', name + ' spilled a sack of grain', kd.id, w.units.pid[i], 0, false);
+  }
+}
+
 export function updateIndustry(w: World): void {
   popularityBonus.length = 0;
   const u = w.units;
   const adults: number[] = new Array(w.kingdoms.length).fill(0);
+  const happy: number[] = new Array(w.kingdoms.length).fill(0);
+  const aura: number[] = new Array(w.kingdoms.length).fill(0);
   for (let i = 0; i < u.count; i++) {
-    if (u.alive[i] === 1 && u.kind[i] < 4 && u.kingdom[i] >= 0 && u.age[i] >= ADULT_AGE) adults[u.kingdom[i]]++;
+    if (u.alive[i] === 1 && u.kind[i] < 4 && u.kingdom[i] >= 0 && u.age[i] >= ADULT_AGE) {
+      const k = u.kingdom[i];
+      adults[k]++;
+      // what the traits and genes of this person add to the spirit of the village, and the chance of luck (worked out from a hash, so it never touches the random numbers)
+      const m = modsOf(w, i);
+      happy[k] += m.happy;
+      aura[k] += m.aura;
+      if (m.luck !== 0 && chanceOf(w, i, 23, LUCK_CHANCE * Math.abs(m.luck))) luckHappens(w, i, m.luck);
+    }
   }
   const relief: number[] = new Array(w.kingdoms.length).fill(0);
   for (const kd of w.kingdoms) {
@@ -270,8 +309,16 @@ export function updateIndustry(w: World): void {
     }
     // gold and gems in the treasury
     bonus += Math.min(TREASURE_CAP, (kd.gold || 0) * 0.25 + (kd.gems || 0) * 1.5);
-    // taxes and the ruler's mark, when the rulers law is on
-    if (lawsOf(w).rulers) bonus += courtEffects(w, kd);
+    // the spirit of the people: the happiness of their traits, as an average, and the aura of the kind and the cruel
+    const folk = Math.max(1, adults[kd.id]);
+    bonus += Math.max(-HAPPY_LIMIT, Math.min(HAPPY_LIMIT, (happy[kd.id] / folk) * HAPPY_WEIGHT));
+    bonus += Math.max(-AURA_LIMIT, Math.min(AURA_LIMIT, aura[kd.id] * AURA_WEIGHT));
+    // taxes and the ruler's mark, when the rulers law is on; a wise ruler rules better and a dull one worse (the rule stat of the ruler)
+    if (lawsOf(w).rulers) {
+      bonus += courtEffects(w, kd);
+      const ruler = rulerOf(w, kd.id);
+      if (ruler) bonus += (modsOf(w, ruler.unit).rule - 1) * RULE_WEIGHT;
+    }
     // the kingdom's culture and what it knows, when the culture law is on
     if (lawsOf(w).culture) {
       bonus += cultureEffects(w, kd);

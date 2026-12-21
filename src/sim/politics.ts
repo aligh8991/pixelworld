@@ -8,12 +8,15 @@ import { lawsOf } from './laws';
 import { atWar, declareWar, makePeace, enemiesOf, warReady, soldier } from './war';
 import { allied, setAlliance, alliesOf, opinionOf, addOpinion } from './relations';
 import { sameKingdom } from './kingdoms';
+import { modsOf } from './traits';
 
 // Diplomacy and rebellions.
 // The player's buttons (war, peace, alliance, rebellion) always work and act on the kingdom that was inspected: war and alliance on the nearest other kingdom that is not already an enemy or an ally,
 // peace and ending alliances on all of them. With the politics law on, kingdoms also act on their own, every ten seconds of game time:
 // near kingdoms form opinions of each other (kind and wise rulers are liked, greedy ones are not, neighbors rub against each other, trade helps),
 // a pair that likes each other enough becomes allies (at most three alliances each), allies who come to dislike each other part ways, and a pair that dislikes each other may go to war.
+// The diplomacy stat of a ruler (see traits.ts: charismatic and hotheaded rulers) sways it too: 20 points of liking for each 1.0 above or below the plain value,
+// and a hotheaded ruler makes the chance of a war between rivals greater, up to half as much again, a charismatic one smaller.
 // A kingdom whose people are unhappy may rebel.
 // Villages of the same kingdom are not allies, they are one kingdom: they have no opinions of each other, never part ways and never make or end an alliance (their alliance is only how the war code sees them).
 export const ALLY_AT = 12;
@@ -24,6 +27,7 @@ export const REBEL_BELOW = 25;
 export const REBEL_MIN_POP = 16;
 export const REBEL_SHARE = 0.35;
 export const REBEL_COOLDOWN = 3000;
+const DIPLOMACY_WEIGHT = 20;
 
 const lastRebellion = new WeakMap<World, Map<number, number>>();
 
@@ -214,14 +218,21 @@ export function startRebellion(w: World, id: number): boolean {
   return true;
 }
 
-// how much a ruler is liked by other kingdoms
+// the diplomacy stat of the ruler of a kingdom (1 is the plain value, and also what a kingdom with no ruler has)
+function temper(w: World, id: number): number {
+  const r = rulerOf(w, id);
+  return r ? modsOf(w, r.unit).diplomacy : 1;
+}
+
+// how much a ruler is liked by other kingdoms: by the trait of the ruler, and by how well they get on with others
 function bias(w: World, id: number): number {
   const r = rulerOf(w, id);
   if (!r) return 0;
-  if (r.trait === 'kind') return 10;
-  if (r.trait === 'wise') return 6;
-  if (r.trait === 'greedy') return -10;
-  return 2;
+  const manner = (temper(w, id) - 1) * DIPLOMACY_WEIGHT;
+  if (r.trait === 'kind') return 10 + manner;
+  if (r.trait === 'wise') return 6 + manner;
+  if (r.trait === 'greedy') return -10 + manner;
+  return 2 + manner;
 }
 
 // the lines the inspect window shows about a kingdom's allies and enemies (the other villages of its own kingdom are not allies)
@@ -263,7 +274,7 @@ export function updatePolitics(w: World): void {
       } else if (op >= ALLY_AT && alliesOf(w, a).length < MAX_ALLIES && alliesOf(w, b).length < MAX_ALLIES) {
         setAlliance(w, a, b, true);
         pushEvent(w, 'alliance', ka.name + ' and ' + kb.name + ' formed an alliance', ka.cx, ka.cy, a);
-      } else if (op <= RIVALS_AT && warReady(w, a, b) && w.rng.chance(0.02)) {
+      } else if (op <= RIVALS_AT && warReady(w, a, b) && w.rng.chance(0.02 * (2 - Math.min(temper(w, a), temper(w, b))))) {
         declareWar(w, a, b, ka.name + ' declared war on ' + kb.name + ', its old rival');
       }
     }
