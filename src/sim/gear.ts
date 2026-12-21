@@ -4,12 +4,13 @@ import { isSoldier } from './war';
 import { shopRole } from './units';
 import { rulerOf } from './ruler';
 import { tiersOf, weaponOfLook } from './arms';
+import { loadoutOf } from './loadout';
 import type { World } from './world';
 
 // What every person carries and wears, in the packed form of the gear byte (see WEAPON in shared/look.ts).
 // Every soldier has one of the five weapons, picked from the look of the person so every army has all of them and the pictures stay few; the metal of the weapon, helmet, armour and shield
-// follows what the kingdom has (see arms.ts, which also says what the weapons and the metal do in a fight). A ruler wears a crown (a man's or a woman's) and holds a scepter.
-// Some farmers swing a scythe instead of a hoe.
+// follows what the kingdom has (see arms.ts, which also says what the weapons and the metal do in a fight). The god can hand a person a weapon and a metal of their own (see loadout.ts), which win over both.
+// A ruler wears a crown (a man's or a woman's) and holds a scepter. Some farmers swing a scythe instead of a hoe.
 export interface FrameGear {
   crowned: Set<number>;
   tier: number[];
@@ -40,7 +41,10 @@ export function gearBits(w: World, i: number, g: FrameGear, role: number): numbe
   if (g.crowned.has(i)) return packGear(u.sex[i] === 1 ? WEAPON.QUEEN : WEAPON.KING, TIER.WOOD);
   if (role === ROLE.SOLDIER) {
     const k = u.kingdom[i];
-    return packGear(weaponOfLook(u.look[i]), k >= 0 ? g.tier[k] || TIER.WOOD : TIER.WOOD);
+    const given = loadoutOf(w, i);
+    const weapon = given && given.weapon > 0 ? given.weapon : weaponOfLook(u.look[i]);
+    const tier = given && given.metal >= 0 ? given.metal : k >= 0 ? g.tier[k] || TIER.WOOD : TIER.WOOD;
+    return packGear(weapon, tier);
   }
   if (role === ROLE.FARM && (u.look[i] & 8) !== 0) return GEAR_SCYTHE;
   return 0;

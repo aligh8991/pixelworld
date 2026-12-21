@@ -15,7 +15,7 @@ import { TraitsTab } from './TraitsTab';
 // The portrait wears and carries what the creature does on the map (its weapon, crown or tool).
 // The window keeps its tab when the creature is edited: it is refreshed by the creature's number.
 // A tap on a creature opens the bar at the bottom of the screen first (see UnitBar.tsx), and the window opens from there.
-// Its colors are those of the palette of docs/art-bible.md. The traits and genes can be changed from their tab (see TraitsTab.tsx).
+// Its colors are those of the palette of docs/art-bible.md. The traits and genes can be changed from their tab (see TraitsTab.tsx), and the weapon and metal of a person from the Powers tab.
 interface Props {
   info: InspectInfo;
   view: UnitView;
@@ -27,6 +27,10 @@ interface Props {
 }
 
 const SCALE = 4;
+
+// the five weapons (the numbers of WEAPON in shared/look.ts) and the three metals (TIER) the god can hand to a person
+const WEAPONS = ['Sword', 'Spear', 'Bow', 'Mace', 'Crossbow'];
+const METALS = ['Wood', 'Copper', 'Iron'];
 
 // the portrait of the creature, drawn by the same code as the map and enlarged without blurring
 export function portraitUrl(v: UnitView): string {
@@ -129,15 +133,35 @@ export function UnitWindow({ info, view, stats, onClose, onEdit, onRename, onJum
       {shown === 'traits' && person && <TraitsTab view={view} onEdit={onEdit} />}
 
       {shown === 'powers' && (
-        <div className="wb-btnrow">
-          <IconButton icon="heart" label="Heal" onClick={() => onEdit('heal')} />
-          <IconButton icon="bread" label="Feed" onClick={() => onEdit('feed')} />
-          <IconButton icon="cake" label="+10 years" text="+10" onClick={() => onEdit('older')} />
-          <IconButton icon="cake" label="-10 years" text="-10" onClick={() => onEdit('younger')} />
-          {hasLifespan && <IconButton icon="clock" label="Longer life" text="+" onClick={() => onEdit('longer')} />}
-          {hasLifespan && <IconButton icon="clock" label="Shorter life" text="-" onClick={() => onEdit('shorter')} />}
-          <IconButton icon="bolt" label="Smite" danger onClick={() => onEdit('smite')} />
-        </div>
+        <>
+          <div className="wb-btnrow">
+            <IconButton icon="heart" label="Heal" onClick={() => onEdit('heal')} />
+            <IconButton icon="bread" label="Feed" onClick={() => onEdit('feed')} />
+            <IconButton icon="cake" label="+10 years" text="+10" onClick={() => onEdit('older')} />
+            <IconButton icon="cake" label="-10 years" text="-10" onClick={() => onEdit('younger')} />
+            {hasLifespan && <IconButton icon="clock" label="Longer life" text="+" onClick={() => onEdit('longer')} />}
+            {hasLifespan && <IconButton icon="clock" label="Shorter life" text="-" onClick={() => onEdit('shorter')} />}
+            <IconButton icon="bolt" label="Smite" danger onClick={() => onEdit('smite')} />
+          </div>
+          {person && (
+            <>
+              <div className="wb-text" style={{ fontWeight: 'bold' }}>Weapon</div>
+              <div className="wb-btnrow">
+                {WEAPONS.map((name, n) => (
+                  <IconButton key={name} icon="sword" label={'Hand over a ' + name.toLowerCase()} text={name} onClick={() => onEdit('setweapon', String(n + 1))} />
+                ))}
+              </div>
+              <div className="wb-text" style={{ fontWeight: 'bold' }}>Metal</div>
+              <div className="wb-btnrow">
+                {METALS.map((name, n) => (
+                  <IconButton key={name} icon="shield" label={name + ' arms and armour'} text={name} onClick={() => onEdit('setmetal', String(n))} />
+                ))}
+                <IconButton icon="scroll" label="Take back what was handed over" text="Reset" onClick={() => onEdit('gearreset')} />
+              </div>
+              <div style={{ fontSize: 'var(--fs-s, 12px)', lineHeight: 1.3, opacity: 0.75 }}>The weapon and the metal show, and count in a fight, whenever this person is a soldier.</div>
+            </>
+          )}
+        </>
       )}
 
       {shown === 'kingdom' && info.kingdom >= 0 && (

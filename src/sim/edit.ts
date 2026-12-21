@@ -8,6 +8,7 @@ import { cycleTax } from './court';
 import { playerWar, playerPeace, playerAlly, playerUnally, startRebellion } from './politics';
 import { addKnowledge, TEACH_AMOUNT } from './knowledge';
 import { giveTrait, geneLevel, setGene, modsOf } from './traits';
+import { giveWeapon, giveMetal, clearLoadout } from './loadout';
 
 export const MAX_NAME = 24;
 // the lifespan editor changes how long a person may live by twenty years at a time, between 20 and 200 years
@@ -71,6 +72,21 @@ export function editTraits(w: World, id: number, op: EditOp, arg: string | undef
   }
 }
 
+// The powers over a person's equipment: hand them a weapon (1 sword, 2 spear, 3 bow, 4 mace, 5 crossbow) or a metal (0 wood, 1 copper, 2 iron), or take back what was handed to them.
+// It is kept for the person (see loadout.ts) and shows, and counts in a fight, whenever they are soldiers. Only people carry anything.
+export function editGear(w: World, id: number, op: EditOp, arg: string | undefined): void {
+  const u = w.units;
+  if (id < 0 || id >= u.count || u.alive[id] === 0 || u.kind[id] >= 4) return;
+  if (op === 'gearreset') {
+    clearLoadout(w, id);
+    return;
+  }
+  const n = Math.floor(Number(arg));
+  if (!isFinite(n)) return;
+  if (op === 'setweapon') giveWeapon(w, id, n);
+  else if (op === 'setmetal') giveMetal(w, id, n);
+}
+
 export function renameKingdom(w: World, id: number, name: string): void {
   const kd = w.kingdoms[id];
   const clean = cleanName(name);
@@ -104,5 +120,6 @@ export function applyEdit(w: World, m: { op: EditOp; unit: number; kingdom: numb
   else if (m.op === 'unally') playerUnally(w, m.kingdom);
   else if (m.op === 'rebel') startRebellion(w, m.kingdom);
   else if (m.op === 'givetrait' || m.op === 'taketrait' || m.op === 'geneup' || m.op === 'genedown') editTraits(w, m.unit, m.op, m.name);
+  else if (m.op === 'setweapon' || m.op === 'setmetal' || m.op === 'gearreset') editGear(w, m.unit, m.op, m.name);
   else editUnit(w, m.unit, m.op);
 }

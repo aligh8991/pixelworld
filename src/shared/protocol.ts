@@ -207,7 +207,8 @@ export interface Laws {
 // war, peace, ally, unally and rebel act on the nearest other kingdom (see politics.ts), or, for rebel, split the kingdom itself
 // longer and shorter change how long a person may live (the lifespan gene); teach gives a kingdom 30 points of knowledge
 // givetrait and taketrait give or take away the trait whose number is in the name of the order; geneup and genedown raise or lower the gene whose number is in the name (see editTraits in sim/edit.ts)
-export type EditOp = 'heal' | 'feed' | 'older' | 'younger' | 'longer' | 'shorter' | 'smite' | 'rename' | 'gift' | 'teach' | 'tax' | 'war' | 'peace' | 'ally' | 'unally' | 'rebel' | 'givetrait' | 'taketrait' | 'geneup' | 'genedown';
+// setweapon hands a person the weapon whose number is in the name (1 to 5), setmetal the metal (0 to 2), and gearreset takes back what was handed (see editGear in sim/edit.ts)
+export type EditOp = 'heal' | 'feed' | 'older' | 'younger' | 'longer' | 'shorter' | 'smite' | 'rename' | 'gift' | 'teach' | 'tax' | 'war' | 'peace' | 'ally' | 'unally' | 'rebel' | 'givetrait' | 'taketrait' | 'geneup' | 'genedown' | 'setweapon' | 'setmetal' | 'gearreset';
 
 // resource: paints a resource (see R in constants.ts: rock, iron, copper, gold or gems) on the land, or clears whatever lies there when res is 0
 // map: raise or lower the ground one step (sea, shore, meadow, hills, mountain), smooth out odd patches, or stamp an island into the sea

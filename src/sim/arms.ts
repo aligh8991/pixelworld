@@ -1,6 +1,7 @@
 import { TIER } from '../shared/look';
 import { BX } from '../shared/buildings';
 import { builtCounts } from './industry';
+import { loadoutOf } from './loadout';
 import type { World } from './world';
 
 // What the weapons and the metal of a soldier do in a fight (the pictures are in render/art/gear.ts, who carries what is in gear.ts).
@@ -9,6 +10,7 @@ import type { World } from './world';
 //   Every army has all five, so the differences even out across an army.
 // - The metal of the kingdom: wood 1, copper 1.1, iron 1.25 times the damage. It is iron when the kingdom has a smithy and iron, copper when it has copper, wood otherwise.
 // - The armour: a soldier takes 0.6 of the damage a villager would (wood, as before), 0.54 in copper and 0.46 in iron.
+// The god can hand a person a weapon and a metal of their own (see loadout.ts), which win over the look and over the metal of the kingdom.
 export const BASE_TAKEN = 0.6;
 const WEAPON_POWER = [1, 1.1, 1.0, 0.85, 1.2, 0.95];
 const TIER_POWER = [1.0, 1.1, 1.25];
@@ -39,14 +41,26 @@ export function weaponOfLook(look: number): number {
   return ((look * 7 + (look >> 3)) % 5) + 1;
 }
 
-// how much harder than a plain soldier this soldier hits, by his weapon and the metal of his kingdom; 1 for anyone who is not a living person
+// the weapon this person carries: the one the god gave, or the one of their look
+export function weaponOf(w: World, i: number): number {
+  const given = loadoutOf(w, i);
+  return given && given.weapon > 0 ? given.weapon : weaponOfLook(w.units.look[i]);
+}
+
+// the metal this person has: the one the god gave, or the metal of their kingdom
+export function metalOf(w: World, i: number): number {
+  const given = loadoutOf(w, i);
+  return given && given.metal >= 0 ? given.metal : tierOf(w, w.units.kingdom[i]);
+}
+
+// how much harder than a plain soldier this soldier hits, by his weapon and his metal; 1 for anyone who is not a living person
 export function attackOf(w: World, i: number): number {
   const u = w.units;
   if (i < 0 || i >= u.count || u.alive[i] !== 1 || u.kind[i] >= 4) return 1;
-  return WEAPON_POWER[weaponOfLook(u.look[i])] * TIER_POWER[tierOf(w, u.kingdom[i])];
+  return WEAPON_POWER[weaponOf(w, i)] * TIER_POWER[metalOf(w, i)];
 }
 
-// how much of the damage of a blow this soldier takes, by the metal of his kingdom
+// how much of the damage of a blow this soldier takes, by his metal
 export function takenOf(w: World, i: number): number {
-  return TIER_TAKEN[tierOf(w, w.units.kingdom[i])];
+  return TIER_TAKEN[metalOf(w, i)];
 }
