@@ -33,7 +33,7 @@ Color meaning is fixed: green is good, red is bad, gold is rank, orange is a war
 
 The windows take their colors from `src/ui/theme.ts` (the oak theme), and it uses only colors of this palette: the frame is Wood extra dark, the page is Parchment light with Parchment mid for boxes and Parchment dark for lines, text is Ink, numbers are Wood extra dark, the accent and danger are Red mid, good news is Green mid, and gold and the title are Gold light. `tests/theme.test.ts` keeps it so.
 
-The creature window and bar, the kingdom and building windows, the notices and the start screens use only palette colors in their own code too (the bars, the rims of the traits, the portrait ground, the male and female marks), and `tests/uicolors.test.ts` keeps it so: a file goes on its list once it is on the palette. The colors of the kingdoms themselves (the banners and the names) are the game's own. Still to bring onto the palette: the Wars page, the traits tab, the menu panels and the dock.
+Every window, the menus, the dock, the top bar, the notices and the start screens use only palette colors (and white or black) in their own code too: the bars, the rims of the traits, the portrait ground, the male and female marks. `tests/uicolors.test.ts` keeps it so; it reads the source of the files on its list and fails on a color that is not in the palette, naming the file. A new window goes on that list when it is made. The colors of the kingdoms themselves (the banners and the names) are the game's own. Not on the list: the label tip and the kingdom labels in `Game.tsx` (the tip still has a gold of its own), the gallery and the sharpness lab (developer pages that show colors on purpose), and the icon art (see below).
 
 ### Extra families for icons
 
@@ -94,13 +94,15 @@ Every icon of the game is one icon set (`pixelIcons.tsx`), on the 16 by 16 grid,
 - Spacing scale: 4, 8, 16, 24. Nothing else.
 - One kit for every screen: windows, the creature bar, the top bar, the dock, the menus and the start screens all take their edges from the same three shadows.
 
-### The windows of a kingdom and a building
+### The windows of a kingdom, a village and a building
 
-The kingdom window (`KingdomsWindow.tsx`) and the building window (`BuildingWindow.tsx`) are built in the manner of WorldBox from the same parts, so a change to one is a change to both.
+The kingdom window (`KingdomsWindow.tsx`, opened from the Kingdoms page, with the village window inside it) and the building window (`BuildingWindow.tsx`, opened by tapping a building) are built in the manner of WorldBox from the same parts, so a change to one is a change to the other.
 
 - A header on a sunken plate: a 56-pixel wooden square with the banner of the kingdom in its color (or the icon of the building), the name in the large size, and a line of small text under it.
 - Bars under the header for the numbers that have a limit or a mood: villages against the most the kingdom may have, popularity, housing, loyalty. Slots under the bars for the plain numbers.
-- Tabs of a kingdom: Realm, Ruler, Stores, Villages, Diplomacy, Powers. Tabs of a village: Village, Stores, Powers. Tabs of a building: Building, Village, Realm, Ruler, Diplomacy, Powers.
+- Tabs of a kingdom: Realm, Ruler, Stores, Villages, Diplomacy, Powers. Its Diplomacy tab shows the wars and has the buttons War, Peace, Ally, Unally and Rebel. Its Powers tab has Rename, Gift supplies, Teach and Taxes.
+- Tabs of a village (opened from the Villages tab of a kingdom): Village, Stores, Diplomacy, Powers. Its Diplomacy tab has one button, Rebel (a capital has none, since it rules the kingdom). Its Powers tab is the same as the kingdom's.
+- Tabs of a building: Building, Village, Realm, Ruler. A building only shows information: it has no Diplomacy or Powers tab, because a building has nothing of its own to command. A ship or a building of nobody has the Building tab only.
 - The ruler is a card: the portrait in a sunken frame, the name and task, the bars of health, hunger and mood, the numbers, the traits as tiles with a tone rim, and the facts of the realm.
 - The buttons of the powers and the diplomacy carry a word beside the icon, since they change a whole realm.
 
@@ -120,10 +122,10 @@ The kingdom window (`KingdomsWindow.tsx`) and the building window (`BuildingWind
 
 ## 8. Order of work
 
-Done: this page; the fonts bundled and in every window and screen; the gallery and the sharpness lab; the panel kit; the motion; every icon on the 16 by 16 grid (creature, interface and dock tools); the oak theme on the palette; the kingdom and building windows; the creature, kingdom, building, notice and start windows on the palette.
+Done: this page; the fonts bundled and in every window and screen; the gallery and the sharpness lab; the panel kit; the motion; every icon on the 16 by 16 grid (creature, interface and dock tools); the oak theme on the palette; the kingdom, village and building windows; every window, menu, the dock, the top bar, the notices and the start screens on the palette, with a test.
 
 Next:
 
-1. Bring the Wars page, the traits tab, the menu panels, the dock and the bar and fill colors of the title screen onto the palette, and add each to the list of `tests/uicolors.test.ts`.
-2. Look at the whole interface on the phone, window by window, and note what still feels off.
+1. Look at the whole interface on the phone, window by window, and note what still feels off (the kingdom, village and building windows have only been seen in code so far).
+2. Bring the label tip of `Game.tsx` onto the palette, and add that file to the list of `tests/uicolors.test.ts`.
 3. Redraw the icons that looked weakest (the snail, the flower, the genes).
