@@ -10,11 +10,8 @@ import { getSave, listSaves } from '../save/storage';
 import type { Settings } from '../save/settings';
 import type { StartConfig } from './Game';
 import { PixelIcon } from './pixelIcons';
-import { registerMenuIcons } from './menuIcons';
 import { MENU_CSS, MSection, MSeg, MenuSettings } from './MenuPanels';
 import { themeVars } from './theme';
-
-registerMenuIcons();
 
 // The screens before the game, in the colours of the theme and on the same 8-pixel grid as the windows: the title, the new world, the saved worlds and the settings.
 // A screen is a 64-pixel bar with a back button and the title, a body that scrolls (one column, at most 480 pixels wide, 16 pixels from the edges, 16 pixels between its groups),
@@ -209,7 +206,7 @@ export function SavesScreen({ onLoad, onBack }: { onLoad: (d: SaveData) => void;
             <div className="ss-slotnums">
               <span className="ss-chip"><PixelIcon name="clock" size={18} />{m.year}</span>
               <span className="ss-chip"><PixelIcon name="person" size={18} />{m.pop}</span>
-              <span className="ss-chip"><PixelIcon name="banner" size={18} color="#b8452f" />{m.kingdoms}</span>
+              <span className="ss-chip"><PixelIcon name="banner" size={18} color="#c2392b" />{m.kingdoms}</span>
             </div>
             <span className="wb-hint">{new Date(m.savedAt).toLocaleString()}</span>
           </button>

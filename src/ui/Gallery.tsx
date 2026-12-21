@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { ICONS, PixelIcon } from './pixelIcons';
-import { registerMenuIcons } from './menuIcons';
 import { WB_CSS, Slot, Bar, IconButton } from './wbWindow';
 import { THEMES, themeVars } from './theme';
 import { buildTools, CATS, CAT_LABEL } from './tools';
@@ -10,8 +9,6 @@ import { buildTools, CATS, CAT_LABEL } from './tools';
 // so each one can be judged on the phone before it is accepted. It is not part of the game: open the game address with #gallery after it.
 // Every icon of the game is in the icon set (pixelIcons.tsx), on the 16 by 16 grid: Interface, Traits, Genes and Tools show it, each card with what is wrong with the icon by the rules of the art bible.
 // Dock tools shows the dock itself, tab by tab: the swatches of the terrain, the tree and the creatures are the art of the map, so each card shows the real size of its picture.
-
-registerMenuIcons();
 
 const PARCH = '#f3e6c4';
 const OAK_PAPER = THEMES.oak.paper;
@@ -31,6 +28,18 @@ const BIBLE: [string, string, string, string][] = [
   ['Orange', '#8a4a10', '#c2711c', '#f0a040'],
   ['Purple', '#5a2f7a', '#9a5ac8', ''],
   ['Stone', '#3a3a44', '#6b6b78', '#a8a8b4'],
+];
+
+// the families the icons use besides the palette, for things the palette has no color for (skin, bone, cool grey, bright yellow, lime, leather and pink); the windows do not use them
+const EXTRA: [string, string, string, string][] = [
+  ['Skin', '#b0764a', '#e8b88a', '#ffe0c0'],
+  ['Bone', '#9a9aa8', '#e8e4d8', '#ffffff'],
+  ['Grey', '#4a4a58', '#8a8a98', '#c0c0cc'],
+  ['Yellow', '#b8860b', '#ffd23a', '#fff4a8'],
+  ['Lime', '#3a6a1a', '#7ac03a', '#c8f080'],
+  ['Leather', '#3a2414', '#8a5a30', '#c0884a'],
+  ['Pink', '#9a2a4a', '#e8709a', '#ffc0d8'],
+  ['Night', '#1f1620', '#3a2a4a', '#6a5a8a'],
 ];
 
 const FONTS: { name: string; family: string }[] = [
@@ -199,7 +208,7 @@ function ColorsTab() {
     ['title on wood', o.title, o.wood],
     ['white on wood dark', '#ffffff', o.woodDark],
     ['white on green bar', '#ffffff', '#4f8a2f'],
-    ['white on orange bar', '#ffffff', '#d98a2b'],
+    ['white on orange bar', '#ffffff', '#c2711c'],
     ['white on red bar', '#ffffff', '#c2392b'],
   ];
   const sw = (hex: string) => (
@@ -208,18 +217,23 @@ function ColorsTab() {
       <span style={{ fontSize: 13, color: PARCH }}>{hex}</span>
     </div>
   );
+  const family = (rows: [string, string, string, string][]) => (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(170px,1fr))', gap: 8 }}>
+      {rows.map(([fam, d, m, l]) => (
+        <div key={fam} style={{ background: '#4a3322', border: '2px solid #1f1620', padding: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ color: '#ffd23a', fontWeight: 700, fontSize: 14 }}>{fam}</div>
+          {[d, m, l].filter((x) => x).map(sw)}
+        </div>
+      ))}
+    </div>
+  );
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ color: PARCH, fontSize: 14 }}>The palette of the art bible: dark, mid and light of each family.</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(170px,1fr))', gap: 8 }}>
-        {BIBLE.map(([fam, d, m, l]) => (
-          <div key={fam} style={{ background: '#4a3322', border: '2px solid #1f1620', padding: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <div style={{ color: '#ffd23a', fontWeight: 700, fontSize: 14 }}>{fam}</div>
-            {[d, m, l].filter((x) => x).map(sw)}
-          </div>
-        ))}
-      </div>
-      <div style={{ color: PARCH, fontSize: 14 }}>The oak theme the game uses now, colour by colour:</div>
+      <div style={{ color: PARCH, fontSize: 14 }}>The palette of the art bible: dark, mid and light of each family. The windows use only these.</div>
+      {family(BIBLE)}
+      <div style={{ color: PARCH, fontSize: 14 }}>The extra families of the icons: for skin, bone, leather and the like, which the palette has no color for. The windows do not use them.</div>
+      {family(EXTRA)}
+      <div style={{ color: PARCH, fontSize: 14 }}>The oak theme the game uses, colour by colour:</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(170px,1fr))', gap: 8 }}>
         {(Object.keys(o) as (keyof typeof o)[]).map((k) => (
           <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -228,7 +242,7 @@ function ColorsTab() {
           </div>
         ))}
       </div>
-      <div style={{ color: PARCH, fontSize: 14 }}>Contrast of the pairs the windows use (4.5 or more is good for text):</div>
+      <div style={{ color: PARCH, fontSize: 14 }}>Contrast of the pairs the windows use (4.5 or more is good for text; the numbers on a colored bar have an outline):</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         {pairs.map(([n, a, b]) => {
           const r = ratio(a, b);
@@ -258,7 +272,7 @@ function ControlsTab() {
         <div className="wb-body">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <Bar icon="heart" value={40} max={40} color="#4f8a2f" text="40/40" />
-            <Bar icon="bread" value={60} max={100} color="#d98a2b" text="60%" />
+            <Bar icon="bread" value={60} max={100} color="#c2711c" text="60%" />
             <Bar icon="bread" value={90} max={100} color="#c2392b" text="90%" />
           </div>
           <div className="wb-grid">
@@ -277,7 +291,7 @@ function ControlsTab() {
       </div>
       <div style={{ display: 'flex', gap: 8 }}>
         {[1, -1, 0].map((tone) => (
-          <span key={tone} style={{ width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', background: THEMES.oak.paperDark, border: '3px solid ' + (tone > 0 ? '#4f8a2f' : tone < 0 ? '#c2392b' : '#8a8a8a'), boxShadow: 'var(--bv-raised)' }}>
+          <span key={tone} style={{ width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', background: THEMES.oak.paperDark, border: '3px solid ' + (tone > 0 ? '#4f8a2f' : tone < 0 ? '#c2392b' : '#6b6b78'), boxShadow: 'var(--bv-raised)' }}>
             <PixelIcon name="trait0" size={18} />
           </span>
         ))}

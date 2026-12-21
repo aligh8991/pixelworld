@@ -31,7 +31,24 @@ Each family is a ramp of dark, mid and light. Use the mid for fills, the light f
 
 Color meaning is fixed: green is good, red is bad, gold is rank, orange is a warning, grey is nothing. Never use red for something good. The close button and the open tab are red as well, because red is also the color of the accent.
 
-The windows take their colors from `src/ui/theme.ts` (the oak theme), and since the theme step it uses only colors of this palette: the frame is Wood extra dark, the page is Parchment light with Parchment mid for boxes and Parchment dark for lines, text is Ink, numbers are Wood extra dark, the accent and danger are Red mid, good news is Green mid, and gold and the title are Gold light. `tests/theme.test.ts` keeps it so. The colors of the bars and a few fills in the creature and kingdom windows are still their own and are brought in with the redesign of those windows.
+The windows take their colors from `src/ui/theme.ts` (the oak theme), and it uses only colors of this palette: the frame is Wood extra dark, the page is Parchment light with Parchment mid for boxes and Parchment dark for lines, text is Ink, numbers are Wood extra dark, the accent and danger are Red mid, good news is Green mid, and gold and the title are Gold light. `tests/theme.test.ts` keeps it so.
+
+The creature window and bar, the kingdom and building windows, the notices and the start screens use only palette colors in their own code too (the bars, the rims of the traits, the portrait ground, the male and female marks), and `tests/uicolors.test.ts` keeps it so: a file goes on its list once it is on the palette. The colors of the kingdoms themselves (the banners and the names) are the game's own. Still to bring onto the palette: the Wars page, the traits tab, the menu panels and the dock.
+
+### Extra families for icons
+
+The icons need colors the palette has none for, so they use a few extra families. They are for drawing things, not for windows: skin, bone, cool grey, bright yellow, lime, leather, pink and a night purple. Each is dark, mid and light like the others, and the gallery (Colors tab) shows them. The genes and a few tools also have an extra tint of their own to tell them apart.
+
+| Family | Dark | Mid | Light |
+| --- | --- | --- | --- |
+| Skin | #b0764a | #e8b88a | #ffe0c0 |
+| Bone | #9a9aa8 | #e8e4d8 | #ffffff |
+| Grey | #4a4a58 | #8a8a98 | #c0c0cc |
+| Yellow | #b8860b | #ffd23a | #fff4a8 |
+| Lime | #3a6a1a | #7ac03a | #c8f080 |
+| Leather | #3a2414 | #8a5a30 | #c0884a |
+| Pink | #9a2a4a | #e8709a | #ffc0d8 |
+| Night | #1f1620 | #3a2a4a | #6a5a8a |
 
 ### Contrast (measured)
 
@@ -51,7 +68,7 @@ Every icon of the game is one icon set (`pixelIcons.tsx`), on the 16 by 16 grid,
 - Silhouette first: an icon has to be told from the others by its outline alone, in black on white. One main shape, no tiny parts.
 - Meaning by color family (section 2). An icon can be tinted by the game only in one marked area, the letter c (the cloth of a banner, the face of a shield, the clothes of a person, the flecks of an ore).
 - Tone rim for traits: good green, bad red, neutral stone; the rim is part of the tile, not of the icon.
-- Test every icon on the parchment and on the wood dark, at 1x and 2x, in the gallery before it is accepted. `tests/icons16.test.ts` checks the grid, the colors, the outline and that no pixel is loose.
+- Test every icon on the parchment and on the wood dark, at 1x and 2x, in the gallery before it is accepted. `tests/icons16.test.ts` checks the grid, the colors, the outline and that no pixel is loose. Check the direction of every ray, hand and arrow too: a ray that points the wrong way was missed once.
 - Portraits and map units follow the same outline and light, but keep their own 18 by 20 grid.
 
 ## 4. Type
@@ -72,10 +89,20 @@ Every icon of the game is one icon set (`pixelIcons.tsx`), on the 16 by 16 grid,
 - Title bar: 48 px tall, wood mid, gold title. Tabs: 48 px, wood light, the selected one is parchment with an accent top edge and no bevel.
 - Button: 48 px tall at least. Danger buttons are red.
 - Slot (icon over a number): 64 px tall.
-- Bar: 24 px tall, a sunken track, a fill in one family with a 2-pixel highlight along its top, and the number over it in Silkscreen with a 1-pixel ink outline all round. Fills: health green, hunger orange then red, mood green, orange, red.
+- Bar: 24 px tall, a sunken track, a fill in one family with a 2-pixel highlight along its top, and the number over it in Silkscreen with a 1-pixel ink outline all round. Fills: health green, hunger orange then red, mood green, orange, red, housing blue, loyalty gold.
 - Touch targets are 48 px at least, with 8 px between them.
 - Spacing scale: 4, 8, 16, 24. Nothing else.
 - One kit for every screen: windows, the creature bar, the top bar, the dock, the menus and the start screens all take their edges from the same three shadows.
+
+### The windows of a kingdom and a building
+
+The kingdom window (`KingdomsWindow.tsx`) and the building window (`BuildingWindow.tsx`) are built in the manner of WorldBox from the same parts, so a change to one is a change to both.
+
+- A header on a sunken plate: a 56-pixel wooden square with the banner of the kingdom in its color (or the icon of the building), the name in the large size, and a line of small text under it.
+- Bars under the header for the numbers that have a limit or a mood: villages against the most the kingdom may have, popularity, housing, loyalty. Slots under the bars for the plain numbers.
+- Tabs of a kingdom: Realm, Ruler, Stores, Villages, Diplomacy, Powers. Tabs of a village: Village, Stores, Powers. Tabs of a building: Building, Village, Realm, Ruler, Diplomacy, Powers.
+- The ruler is a card: the portrait in a sunken frame, the name and task, the bars of health, hunger and mood, the numbers, the traits as tiles with a tone rim, and the facts of the realm.
+- The buttons of the powers and the diplomacy carry a word beside the icon, since they change a whole realm.
 
 ## 6. Motion
 
@@ -93,10 +120,10 @@ Every icon of the game is one icon set (`pixelIcons.tsx`), on the 16 by 16 grid,
 
 ## 8. Order of work
 
-Done: this page; the fonts bundled and in every window and screen; the gallery and the sharpness lab; the panel kit; the motion; every icon on the 16 by 16 grid (creature, interface and dock tools); the oak theme on the palette.
+Done: this page; the fonts bundled and in every window and screen; the gallery and the sharpness lab; the panel kit; the motion; every icon on the 16 by 16 grid (creature, interface and dock tools); the oak theme on the palette; the kingdom and building windows; the creature, kingdom, building, notice and start windows on the palette.
 
 Next:
 
-1. The kingdom and building windows in the WorldBox structure.
-2. Bring the colors of the bars and fills in the creature and kingdom windows onto the palette.
-3. Remove what the redraw left behind: the empty menu icon registration and the old gallery text.
+1. Bring the Wars page, the traits tab, the menu panels, the dock and the bar and fill colors of the title screen onto the palette, and add each to the list of `tests/uicolors.test.ts`.
+2. Look at the whole interface on the phone, window by window, and note what still feels off.
+3. Redraw the icons that looked weakest (the snail, the flower, the genes).
