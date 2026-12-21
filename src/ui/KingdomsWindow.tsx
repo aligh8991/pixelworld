@@ -14,6 +14,7 @@ import { portraitUrl, hungerColor } from './UnitWindow';
 // A village has the tabs Village (the bars of housing, popularity and loyalty, and its numbers), Stores and Powers.
 // The parts are shared with the window of a building (BuildingWindow.tsx), which shows the same village and realm tabs for the village the building is in.
 // The ruler and the facts about the realm are asked of the simulation once a second while the window is open (see Game.tsx); what comes back is in the peek.
+// Its colors are those of the palette of docs/art-bible.md (the colors of the kingdoms themselves are the game's own, see KINGDOM_COLORS).
 export interface KingdomGroup {
   id: number;
   name: string;
@@ -46,7 +47,7 @@ export interface KingdomHooks {
 export const KD_CSS = `
 .kd-head{display:flex;align-items:center;gap:8px;padding:8px;background:var(--wb-paper-dark);border:2px solid var(--wb-paper-line);box-shadow:var(--bv-sunk,none)}
 .kd-flag{flex:none;width:56px;height:56px;display:flex;align-items:center;justify-content:center;background:var(--wb-wood);border:2px solid var(--wb-wood-dark);box-shadow:var(--bv-raised,none)}
-.kd-pic{flex:none;box-sizing:content-box;width:36px;height:40px;padding:4px;border:4px solid var(--wb-wood-dark);box-shadow:var(--bv-sunk,none);background:linear-gradient(#5d8a4a,#3f6a38)}
+.kd-pic{flex:none;box-sizing:content-box;width:36px;height:40px;padding:4px;border:4px solid var(--wb-wood-dark);box-shadow:var(--bv-sunk,none);background:linear-gradient(#4f8a2f,#2f5a2a)}
 .kd-pic img{display:block;width:36px;height:40px;image-rendering:pixelated}
 .kd-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 .kd-title b{font-size:var(--fs-l,20px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--wb-ink)}
@@ -57,14 +58,15 @@ export const KD_CSS = `
 .kd-hint{font-size:var(--fs-s,12px);line-height:1.3;opacity:.75}
 `;
 
-// palette colours of the bars (docs/art-bible.md): green, orange and red for how well things are, blue for housing, gold for loyalty
+// palette colours of the bars (docs/art-bible.md): green, orange and red for how well things are, blue for housing, gold for loyalty, stone for nothing in particular
 const GOOD = '#4f8a2f';
 const MIDDLE = '#c2711c';
 const BAD = '#c2392b';
 const HOUSING = '#2f6fc0';
 const LOYAL = '#d9a62b';
+const NEUTRAL = '#6b6b78';
 
-// the facts of the realm that the numbers of the other tabs show already, so the Ruler tab leaves them out (the same as in KingdomPanel.tsx)
+// the facts of the realm that the numbers of the other tabs show already, so the Ruler tab leaves them out
 const NUMBERS = ['Kingdom:', 'Population', 'Food ', 'Popularity', 'Castle stage'];
 
 function mood(v: number): string {
@@ -72,7 +74,7 @@ function mood(v: number): string {
 }
 
 function rim(tone: number): string {
-  return tone > 0 ? GOOD : tone < 0 ? BAD : '#8a8a8a';
+  return tone > 0 ? GOOD : tone < 0 ? BAD : NEUTRAL;
 }
 
 function sum(list: KingdomInfo[], pick: (v: KingdomInfo) => number): number {
@@ -298,7 +300,7 @@ function nameOf(stats: Stats | null, id: number): string {
 
 function colorOf(stats: Stats | null, id: number): string {
   const k = stats ? stats.list.filter((x) => x.id === id)[0] : null;
-  return k ? colorOfKingdom(k.color) : '#8a8a8a';
+  return k ? colorOfKingdom(k.color) : NEUTRAL;
 }
 
 // the wars the kingdom fights, with the dead and the soldiers of both sides, and the buttons of war, peace, alliance and rebellion, which act on the nearest other kingdom;
@@ -328,8 +330,8 @@ export function Diplomacy({ group, hooks, target }: { group: KingdomGroup; hooks
       <div className="wb-btnrow">
         <IconButton icon="swords" label="Make war" text="War" danger onClick={() => hooks.onEdit('war', id)} />
         <IconButton icon="banner" label="Make peace" text="Peace" color="#ffffff" onClick={() => hooks.onEdit('peace', id)} />
-        <IconButton icon="shield" label="Ally" text="Ally" color="#4cbf3f" onClick={() => hooks.onEdit('ally', id)} />
-        <IconButton icon="shield" label="End alliances" text="Unally" color="#d23a3a" onClick={() => hooks.onEdit('unally', id)} />
+        <IconButton icon="shield" label="Ally" text="Ally" color="#8cc04a" onClick={() => hooks.onEdit('ally', id)} />
+        <IconButton icon="shield" label="End alliances" text="Unally" color="#c2392b" onClick={() => hooks.onEdit('unally', id)} />
         <IconButton icon="dagger" label="Rebellion" text="Rebel" danger onClick={() => hooks.onEdit('rebel', id)} />
       </div>
       <div className="kd-hint">War, peace and alliance act on the nearest other kingdom. Rebellion splits this kingdom.</div>

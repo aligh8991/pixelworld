@@ -43,7 +43,7 @@ export function BuildingWindow({ info, stats, hooks, onClose, onJump }: Props) {
     tabs.push({ id: 'powers', icon: 'bolt', label: 'Powers' });
   }
   const shown = tabs.some((t) => t.id === tab) ? tab : 'building';
-  const col = k ? colorOfKingdom(k.color) : '#8a8a8a';
+  const col = k ? colorOfKingdom(k.color) : '#6b6b78';
   const role = info.building !== undefined ? BUILDING_ROLES[info.building] || '' : '';
   const name = info.building !== undefined ? BUILDING_LABELS[info.building] || info.title : info.title;
   // the realm facts of this tap are the answer for the Ruler tab, and the orders go to the village that was tapped

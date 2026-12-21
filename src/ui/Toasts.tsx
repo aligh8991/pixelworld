@@ -2,15 +2,13 @@ import type { ReactNode } from 'react';
 import { KINGDOM_COLORS } from '../shared/constants';
 import type { KingdomInfo } from '../shared/protocol';
 import { PixelIcon } from './pixelIcons';
-import { registerMenuIcons } from './menuIcons';
 import { themeVars } from './theme';
 import { typeVars } from './type';
-
-registerMenuIcons();
 
 // The event notices, as small as they can be: a little icon for the kind of event and a line of text with a dark outline (no box behind it), stacked in the top left corner under the top bar.
 // Every kingdom named in a notice is written in the colour of that kingdom. Tapping a notice flies you to where it happened.
 // The frame rate counter is a small plate just above the dock (the dock tells the screen its height as --dk-h). The text is in the pixel fonts at the sizes of type.ts.
+// Its colors are those of the palette of docs/art-bible.md.
 const CSS = `
 .tk-stack{position:absolute;left:8px;top:calc(80px + env(safe-area-inset-top,0px));z-index:6;max-width:calc(100% - 16px);display:flex;flex-direction:column;align-items:flex-start;gap:4px;pointer-events:none;font-family:var(--font-body,'Courier New',monospace);-webkit-font-smoothing:none;text-rendering:optimizeSpeed}
 .tk-toast{pointer-events:auto;display:flex;align-items:center;gap:4px;padding:0;text-align:left;background:none;border:0;box-shadow:none;color:#fff;font-weight:bold;font-size:var(--fs-s,12px);line-height:16px;font-family:inherit;text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000,1px 1px 0 #000,-1px -1px 0 #000;cursor:pointer;animation:tkin .24s steps(4,end)}
@@ -29,7 +27,7 @@ const KIND_ICON: Record<string, { icon: string; color?: string }> = {
   war: { icon: 'swords' },
   peace: { icon: 'banner', color: '#ffffff' },
   rebel: { icon: 'dagger' },
-  alliance: { icon: 'shield', color: '#4cbf3f' },
+  alliance: { icon: 'shield', color: '#8cc04a' },
   info: { icon: 'scroll' },
   discovery: { icon: 'book' },
 };
@@ -75,7 +73,7 @@ export function Toasts({ toasts, kingdoms, onJump }: { toasts: ToastItem[]; king
 // the frame rate on a small plate; it turns red when the game runs below 30 frames a second
 export function FpsCounter({ fps }: { fps: number }) {
   return (
-    <div className="tk-fps" style={{ ...themeVars(), color: fps < 30 ? '#ff8a7a' : 'var(--wb-title)' }}>
+    <div className="tk-fps" style={{ ...themeVars(), color: fps < 30 ? '#e8705a' : 'var(--wb-title)' }}>
       <style>{CSS}</style>
       {fps} fps
     </div>

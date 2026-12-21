@@ -7,11 +7,8 @@ import type { WbTab } from './wbWindow';
 import { MENU_CSS, MSection, MToggle, MenuSettings, HistoryList } from './MenuPanels';
 import { KingdomList, KingdomWindow, groupKingdoms } from './KingdomsWindow';
 import type { KingdomPeek } from './KingdomsWindow';
-import { registerMenuIcons } from './menuIcons';
 import { WarsPanel } from './WarsPanel';
 import { LAW_LIST } from './lawList';
-
-registerMenuIcons();
 
 // The menu is a pop-up window in the frame of the game: its tabs are the game menu, the history, the saves, the laws and the settings.
 // The kingdoms list and the wars page have their own buttons on the dock, so they are windows of their own with a single tab.
