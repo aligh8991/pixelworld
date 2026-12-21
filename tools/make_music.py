@@ -1,19 +1,23 @@
 """
-Music for pixelworld: five medieval pieces for a plucked nylon guitar with recorder, voices, a bowed drone, frame drum and tambourine.
-Made with numpy, scipy and numba only: no samples.
+Music for pixelworld: five medieval-fantasy pieces, composed, arranged, mixed and mastered in code. No samples.
 
-  lantern_road      day, peace    D Dorian, 6/8, a walking tune with a drone (the first piece)
-  harvest_fair      day, lively   G Mixolydian, fast 6/8, a saltarello with a jump and a hemiola
-  moonlit_cloister  night         E Phrygian, slow 3/4, a chant for voices over a drone, the guitar sparse
-  iron_banners      war           D Phrygian, a heavy 6/8 march, the guitar muted and low, big frame drums
-  hearth_and_rain   rain, cosy     F Lydian, 3/4, finger-picked, a soft recorder, the raised fourth for warmth
+Palette (after Skyrim and Stronghold): nylon guitar and lute-style strums, solo violin, flute, a string orchestra (violins, violas, cellos, basses), horns,
+a choir of men and women, bells, frame drums, tambourine and taiko-style war drums, over bowed drones.
 
-The music follows the medieval way of thinking: church modes (a final, a reciting tone, a characteristic interval), a drone on the final and the tenor, the dances of the time
-(the estampie and the saltarello, quick and triple, with a jump), chant that moves by step, and cadences that fall by a semitone in Phrygian. Chords are kept simple and open (roots and fifths).
+What was taken from the games (see docs/music.md):
+  Skyrim (Jeremy Soule): string themes in open octaves, horn calls, an ecclesiastical choir, long drones with the bass and the tune moving apart, rhythmic string ostinatos,
+  washes of static harmony, a few themes with many variations, an ABA form whose A "blossoms", minor with the sixth and seventh left natural (Aeolian, Dorian), taiko and low strings for power.
+  Stronghold (Robert Euvino): simple folk harmony (no sevenths or ninths), medieval instruments (even where not historically exact), one palette for many moods:
+  suspense, serenity, triumph, happiness, chaos.
+  Medieval modes: a final and a tenor, a drone on both, step-wise chant, the Phrygian semitone, triple-time dances with a leap (saltarello) and two against three (hemiola).
 
-The guitar is a physical model of a string (a waveguide with a loss filter, two slightly detuned strings per note, a pick-position comb, a finger click and thump),
-played through a modelled guitar body and a stone-hall reverb. The playing is humanised (timing, strength, a tempo that breathes).
-Each mix goes through an EQ, a soft bus compressor and a limiter, and is set to its own loudness (about -16 LUFS; quiet at night, strong in war); peaks stay under -1 dBFS.
+  lantern_road      day, peace    D Dorian, 6/8, the walking tune of the first piece, now with strings, violin, horn calls and a choir in the bridge
+  harvest_fair      day, lively   G Mixolydian, fast 6/8, a saltarello for fiddle, flute and strummed guitar over a stamping tabor
+  moonlit_cloister  night         E Phrygian, slow 3/4, a chant for men and women over drones, bells, string washes, a far horn
+  iron_banners      war           D Phrygian, a heavy 6/8 march: taiko, string ostinatos, horn stabs and a men's choir
+  hearth_and_rain   rain, cosy     F Lydian, 3/4, flowing strings and a finger-picked guitar, a flute, the raised fourth for warmth
+
+Every mix goes through an EQ, a soft bus compressor and a limiter, and is set to its own loudness (about -16 LUFS; quiet at night, strong in war); peaks stay under -1 dBFS.
 
 Run from the folder of the project:
   python tools/make_music.py                      all five pieces into public/music
@@ -53,6 +57,47 @@ def string_loop(x, n_out, delay, g, b):
         y[n] = s + g * ((1.0 - b) * d + b * prev)
         prev = d
     return y
+
+@njit(cache=True)
+def osc_bank(table, f, n, fs, vib_depth, vib_rate, vib_delay, dets, phases):
+    # several voices of one wave table, each a little out of tune and with its own vibrato: a section of players
+    m = table.shape[0]
+    out = np.zeros(n)
+    nv = dets.shape[0]
+    for v in range(nv):
+        ph = phases[v]
+        d = dets[v]
+        vr = vib_rate * (1.0 + 0.05 * v)
+        for i in range(n):
+            t = i / fs
+            vib = 0.0
+            if t > vib_delay:
+                a = min(1.0, (t - vib_delay) / 0.6)
+                vib = vib_depth * a * np.sin(2.0 * np.pi * vr * t + v)
+            ph += f * (1.0 + d + vib) / fs
+            ph -= np.floor(ph)
+            x = ph * m
+            i0 = int(x)
+            fr2 = x - i0
+            i1 = i0 + 1
+            if i1 >= m:
+                i1 = 0
+            out[i] += table[i0] * (1.0 - fr2) + table[i1] * fr2
+    return out / nv
+
+def make_table(amps):
+    # one cycle of a wave from the strengths of its harmonics (1, 2, 3, ...)
+    M = 2048
+    spec = np.zeros(M // 2 + 1, dtype=complex)
+    spec[1: len(amps) + 1] = -1j * amps
+    tab = np.fft.irfft(spec, M)
+    return tab / (np.abs(tab).max() + 1e-9)
+
+def env_of(n, dur, attack, release):
+    t = np.arange(n) / FS
+    e = np.clip(t / max(attack, 1e-3), 0, 1) ** 1.5
+    tail = np.clip((t - dur) / max(release, 1e-3), 0, 1)
+    return e * np.cos(tail * np.pi / 2) ** 2
 
 def gnote(f, vel, ring, pick=0.16, rt_scale=1.0):
     n = int(ring * FS)
@@ -97,6 +142,7 @@ def recorder(f, dur, vel):
     return (s + breath) * smooth(n, 0.06, 0.12) * vel * 0.5
 
 def bowed(f, dur, vel):
+    # a drone on a hurdy-gurdy or a low fiddle
     n = int((dur + 1.2) * FS)
     t = np.arange(n) / FS
     s = np.zeros(n)
@@ -109,22 +155,62 @@ def bowed(f, dur, vel):
     s *= 1 + 0.04 * np.sin(2 * np.pi * 4.6 * t)
     return s * smooth(n, 0.7, 0.9) * vel * 0.16
 
-# three singers (a little apart in tune) on an open "ah": the harmonics are shaped by the mouth, the formants of the vowel
-def choir(f, dur, vel):
+_CUT = {'violin': 3600, 'viola': 2300, 'cello': 1400, 'bass': 520}
+def strings(f, dur, vel, kind='viola', attack=0.28, release=0.45, vib=0.0045, trem=0.0, voices=4):
+    # a section of bowed strings: a bright saw wave from a wave table, four players a little out of tune, a slow bow and a vibrato that comes in late
+    n = int((dur + release + 0.1) * FS)
+    H = int(min(60, 16000 / f))
+    h = np.arange(1, H + 1)
+    amps = (1.0 / h) / np.sqrt(1 + (h * f / _CUT[kind]) ** 4)
+    table = make_table(amps)
+    dets = np.array([-0.0045, -0.0015, 0.0018, 0.0048])[:voices]
+    s = osc_bank(table, f, n, FS, vib, 5.2, 0.25, dets, rng.random(voices))
+    s *= env_of(n, dur, attack, release)
+    if trem > 0:
+        t = np.arange(n) / FS
+        s *= 1 - trem + trem * np.sin(2 * np.pi * 14 * t) ** 2
+    return s * vel * 0.30
+
+def horn(f, dur, vel):
+    # a french horn: dull when soft, bright when it swells
+    n = int((dur + 0.45) * FS)
+    t = np.arange(n) / FS
+    H = int(min(50, 12000 / f))
+    h = np.arange(1, H + 1)
+    dull = make_table((h ** -1.3) / np.sqrt(1 + (h * f / 800) ** 4))
+    bright = make_table((h ** -0.8) / np.sqrt(1 + (h * f / 3200) ** 4) * (1 + 0.8 * np.exp(-0.5 * ((h * f - 650) / 250) ** 2)))
+    dets = np.array([-0.002, 0.002])
+    ph = rng.random(2)
+    a = osc_bank(dull, f, n, FS, 0.002, 5.0, 0.4, dets, ph)
+    b = osc_bank(bright, f, n, FS, 0.002, 5.0, 0.4, dets, ph)
+    mixb = np.clip((t - 0.04) / 0.55, 0, 1) * (0.25 + 0.75 * vel)
+    s = a * (1 - mixb) + b * mixb
+    return s * env_of(n, dur, 0.10, 0.35) * vel * 0.34
+
+_VOWEL = {'male': ([600, 1050, 2450], [100, 130, 250], [1.0, 0.55, 0.2]), 'female': ([800, 1200, 2800], [120, 150, 280], [1.0, 0.6, 0.2])}
+def choir(f, dur, vel, kind='male'):
+    # three singers on an open "ah": the harmonics are shaped by the mouth, the formants of the vowel
     n = int((dur + 0.9) * FS)
     t = np.arange(n) / FS
-    s = np.zeros(n)
-    for det in (-0.0055, 0.0, 0.0065):
-        vib = 1 + 0.0042 * np.sin(2 * np.pi * (5.2 + 0.3 * det * 100) * t + rng.uniform(0, 6.28)) * np.clip((t - 0.35) / 0.6, 0, 1)
-        ph = 2 * np.pi * np.cumsum(f * (1 + det) * vib) / FS
-        for h in range(1, 36):
-            fh = h * f
-            if fh > 6500:
-                break
-            amp = 0.025 + np.exp(-0.5 * ((fh - 700) / 110) ** 2) + 0.6 * np.exp(-0.5 * ((fh - 1150) / 140) ** 2) + 0.2 * np.exp(-0.5 * ((fh - 2600) / 260) ** 2)
-            s += amp / h ** 0.35 * np.sin(h * ph)
+    H = int(min(40, 7000 / f))
+    h = np.arange(1, H + 1)
+    F, W, G = _VOWEL[kind]
+    amps = 0.025 + sum(g * np.exp(-0.5 * ((h * f - fc) / w) ** 2) for fc, w, g in zip(F, W, G))
+    table = make_table(amps / h ** 0.3)
+    dets = np.array([-0.0055, 0.0, 0.0065])
+    s = osc_bank(table, f, n, FS, 0.0042, 5.2, 0.35, dets, rng.random(3))
     s += sg.lfilter(*sg.butter(2, [900, 4200], 'band', fs=FS), rng.standard_normal(n)) * 0.02 * np.clip(t / 0.2, 0, 1)
-    return s * smooth(n, 0.4, 0.8) * vel * 0.045
+    return s * env_of(n, dur, 0.45, 0.8) * vel * 0.30
+
+def bell(f, dur, vel):
+    n = int(3.2 * FS)
+    t = np.arange(n) / FS
+    s = np.zeros(n)
+    for r, a, tau in ((1.0, 1.0, 1.9), (2.0, 0.5, 1.3), (2.99, 0.3, 0.9), (4.17, 0.18, 0.6), (5.43, 0.1, 0.4)):
+        if f * r < 9000:
+            s += a * np.sin(2 * np.pi * f * r * t) * np.exp(-t / tau)
+    s *= np.clip(t / 0.003, 0, 1)
+    return s * vel * 0.18
 
 def doum(vel):
     t = np.arange(int(0.55 * FS)) / FS
@@ -132,6 +218,15 @@ def doum(vel):
     s = np.sin(ph) * np.exp(-t * 8.5) + 0.35 * np.sin(1.58 * ph) * np.exp(-t * 14)
     s += sg.lfilter(*sg.butter(2, 1300, fs=FS), rng.standard_normal(len(t))) * np.exp(-t * 55) * 0.22
     return s * vel
+
+def taiko(vel):
+    # a big war drum: a deep skin that falls in pitch and rings
+    t = np.arange(int(1.7 * FS)) / FS
+    ph = 2 * np.pi * np.cumsum(44 + 70 * np.exp(-t * 20)) / FS
+    s = np.sin(ph) * np.exp(-t * 2.6)
+    s += 0.4 * np.sin(2 * np.pi * np.cumsum(120 + 50 * np.exp(-t * 16)) / FS) * np.exp(-t * 8)
+    s += sg.lfilter(*sg.butter(2, 900, fs=FS), rng.standard_normal(len(t))) * np.exp(-t * 70) * 0.35
+    return s * vel * 0.9
 
 def tak(vel):
     t = np.arange(int(0.25 * FS)) / FS
@@ -144,8 +239,15 @@ def tambourine(vel):
     s = sg.lfilter(*sg.butter(2, 6500, 'high', fs=FS), rng.standard_normal(len(t))) * np.exp(-t * 20) * (1 + 0.5 * np.sin(2 * np.pi * 30 * t))
     return s * vel * 0.25
 
+# ------------------------------------------------------------------ helpers for writing the pieces
+def S(name, bars, acc, dyn, lead=('gtr',), wash=0.0, bass=0.0, ost=0.0, call=0, stab=0.0, trem=0.0, choir=0.0, bells=0.0, flow=0.0, drone=0, drums=0.0, tamb=0, tai=0.0):
+    # one section: its bars; the guitar accompaniment (acc); the loudness (dyn) from the first bar to the last; who plays the tune (lead); and the other layers, each 0 (off) to 1:
+    # wash = string pads, bass = a cello line, ost = string ostinato, call = horn calls (1 at the start, 2 also at bar 5), stab = horn chords, trem = tremolo in the wash, choir = a held chord,
+    # bells, flow = flowing string arpeggios, drone = a bowed drone, drums = frame drum, tamb = tambourine, tai = taiko
+    return dict(name=name, bars=bars, acc=acc, dyn=dyn, lead=lead, wash=wash, bass=bass, ost=ost, call=call, stab=stab, trem=trem, choir=choir, bells=bells, flow=flow, drone=drone, drums=drums, tamb=tamb, tai=tai)
+
 # ------------------------------------------------------------------ piece 1: Lantern Road (D Dorian)
-# the six notes of each chord from the lowest: root, fifth, then the notes above
+# the six notes of each chord from the lowest: root, fifth, then the notes above (open and simple, as Stronghold kept its harmony: no sevenths, no ninths)
 LR_CH = {
     'Dm': [38, 45, 53, 57, 62, 65], 'C': [36, 43, 52, 55, 60, 64], 'F': [41, 48, 57, 60, 65, 69], 'Am': [45, 52, 57, 60, 64, 69], 'G': [43, 50, 55, 59, 62, 67],
 }
@@ -160,22 +262,19 @@ LR_BR = [('Dm', [(74, 3), (76, 3)]), ('Dm', [(77, 3), (76, 3)]), ('C', [(76, 3),
 LR_INTRO = [('Dm', []), ('Dm', [(74, 3), (77, 3)]), ('C', [(76, 3), (72, 3)]), ('Dm', [(69, 6)])]
 LR_OUTRO = [('Dm', [(74, 3), (72, 3)]), ('C', [(72, 3), (69, 3)]), ('Dm', [(69, 3), (62, 3)]), ('Dm', [])]
 
-def S(name, bars, acc, dyn, harm=0, rec=0, drone=0, drums=0.0, tamb=0, voice=0, carry=True):
-    return dict(name=name, bars=bars, acc=acc, dyn=dyn, harm=harm, rec=rec, drone=drone, drums=drums, tamb=tamb, voice=voice, carry=carry)
-
 LANTERN = dict(
-    name='lantern_road', seed=2026, E0=0.27, CH=LR_CH, pcs=[0, 2, 4, 5, 7, 9, 11], lufs=-16.0, perc='lantern', rubato=0.012, lean=1.045, reverb=(3.2, 1.6, 1.0), pad_oct=12, pad_gain=(0.42, 0.38),
+    name='lantern_road', seed=2026, E0=0.27, CH=LR_CH, pcs=[0, 2, 4, 5, 7, 9, 11], lufs=-16.0, perc='lantern', rubato=0.012, lean=1.045, reverb=(3.4, 1.7, 1.0), pad_oct=12, pad_gain=(0.42, 0.38), bus={},
     form=[
-        S('intro', LR_INTRO, 'arp', (0.55, 0.65)),
-        S('A1', LR_A1, 'drone', (0.72, 0.78)),
-        S('A2', LR_A2, 'drone', (0.80, 0.86), rec=1, drone=1, drums=0.5),
-        S('B1', LR_B, 'drone', (0.82, 0.88), harm=1, drone=1, drums=0.65),
-        S('B2', LR_B, 'arp', (0.88, 0.95), harm=1, rec=1, drone=1, drums=0.8, tamb=1),
-        S('bridge', LR_BR, 'arp', (0.70, 1.00), drone=1),
-        S('A3', LR_A2, 'strum', (1.00, 1.00), harm=1, rec=1, drone=1, drums=1.0, tamb=1),
-        S('B3', LR_B, 'arp', (0.62, 0.55), rec=1, drums=0.25, carry=False),
-        S('A4', LR_A1, 'drone', (0.80, 0.70), harm=1, drone=1, drums=0.4),
-        S('outro', LR_OUTRO, 'arp', (0.55, 0.40)),
+        S('intro', LR_INTRO, 'arp', (0.55, 0.65), lead=('gtr',), wash=0.35, drone=1),
+        S('A1', LR_A1, 'drone', (0.72, 0.78), lead=('gtr',), wash=0.45, bass=0.5),
+        S('A2', LR_A2, 'drone', (0.80, 0.86), lead=('gtr', 'flute'), wash=0.6, bass=0.7, drone=1, drums=0.5),
+        S('B1', LR_B, 'drone', (0.82, 0.88), lead=('gtr', 'harm', 'violin'), wash=0.7, bass=0.8, drone=1, drums=0.65),
+        S('B2', LR_B, 'arp', (0.88, 0.95), lead=('flute', 'violin', 'harm'), wash=0.8, bass=0.9, call=1, drone=1, drums=0.8, tamb=1),
+        S('bridge', LR_BR, 'arp', (0.70, 1.00), lead=('gtr', 'cello'), wash=0.9, bass=1.0, call=2, choir=0.8, drone=1),
+        S('A3', LR_A2, 'strum', (1.00, 1.00), lead=('gtr', 'harm', 'flute8', 'violin8'), wash=1.0, bass=1.0, call=1, choir=0.7, drone=1, drums=1.0, tamb=1),
+        S('B3', LR_B, 'arp', (0.62, 0.55), lead=('flute', 'violin'), wash=0.5, drums=0.25),
+        S('A4', LR_A1, 'drone', (0.80, 0.70), lead=('gtr', 'harm'), wash=0.6, bass=0.6, drone=1, drums=0.4),
+        S('outro', LR_OUTRO, 'arp', (0.55, 0.40), lead=('gtr',), wash=0.35, drone=1),
     ])
 
 # ------------------------------------------------------------------ piece 2: Harvest Fair (G Mixolydian, a saltarello)
@@ -192,23 +291,24 @@ HF_BREAK = [('G', []), ('F', []), ('C', [(72, 2), (76, 2), (79, 2)]), ('G', [(79
 HF_OUTRO = [('G', [(79, 3), (74, 3)]), ('G', [(67, 6)])]
 
 HARVEST = dict(
-    name='harvest_fair', seed=1207, E0=0.19, CH=HF_CH, pcs=[0, 2, 4, 5, 7, 9, 11], lufs=-16.0, perc='fair', rubato=0.006, lean=1.02, reverb=(2.2, 1.2, 0.8), pad_oct=12, pad_gain=(0.34, 0.30),
+    name='harvest_fair', seed=1207, E0=0.19, CH=HF_CH, pcs=[0, 2, 4, 5, 7, 9, 11], lufs=-16.0, perc='fair', rubato=0.006, lean=1.02, reverb=(2.2, 1.2, 0.8), pad_oct=12, pad_gain=(0.30, 0.26), bus={'str': 0.8},
     form=[
-        S('intro', HF_INTRO, 'strum', (0.7, 0.8), drums=0.5),
-        S('A1', HF_A, 'strum', (0.82, 0.88), drone=1, drums=0.6),
-        S('A2', HF_A, 'strum', (0.88, 0.92), harm=1, rec=1, drone=1, drums=0.8, tamb=1),
-        S('B1', HF_B, 'strum', (0.90, 0.95), harm=1, rec=1, drone=1, drums=0.9, tamb=1),
-        S('A3', HF_A, 'strum', (0.95, 1.00), harm=1, rec=1, drone=1, drums=1.0, tamb=1),
-        S('B2', HF_B, 'strum', (0.92, 0.96), harm=1, rec=1, drone=1, drums=1.0, tamb=1),
-        S('break', HF_BREAK, 'drone', (0.8, 0.9), drone=1, drums=0.9, tamb=1),
-        S('A4', HF_A, 'strum', (0.95, 1.00), harm=1, rec=1, drone=1, drums=1.0, tamb=1),
-        S('B3', HF_B, 'strum', (0.95, 1.00), harm=1, rec=1, drone=1, drums=1.0, tamb=1),
-        S('A5', HF_A, 'strum', (0.90, 0.80), harm=1, rec=1, drone=1, drums=0.7, tamb=1),
-        S('outro', HF_OUTRO, 'drone', (0.75, 0.5), drums=0.3),
+        S('intro', HF_INTRO, 'strum', (0.7, 0.8), lead=('flute',), drums=0.5),
+        S('A1', HF_A, 'strum', (0.82, 0.88), lead=('violin', 'gtr'), wash=0.25, drone=1, drums=0.6),
+        S('A2', HF_A, 'strum', (0.88, 0.92), lead=('violin', 'flute', 'harm'), wash=0.35, bass=0.5, drone=1, drums=0.8, tamb=1),
+        S('B1', HF_B, 'strum', (0.90, 0.95), lead=('violin', 'flute', 'harm'), wash=0.4, bass=0.6, drone=1, drums=0.9, tamb=1),
+        S('A3', HF_A, 'strum', (0.95, 1.00), lead=('violin', 'violin8', 'gtr', 'harm'), wash=0.5, bass=0.7, drone=1, drums=1.0, tamb=1),
+        S('B2', HF_B, 'strum', (0.92, 0.96), lead=('violin', 'flute8', 'harm'), wash=0.5, bass=0.7, drone=1, drums=1.0, tamb=1),
+        S('break', HF_BREAK, 'drone', (0.8, 0.9), lead=('flute',), wash=0.3, drone=1, drums=0.9, tamb=1),
+        S('A4', HF_A, 'strum', (0.95, 1.00), lead=('violin', 'flute8', 'gtr', 'harm'), wash=0.55, bass=0.7, drone=1, drums=1.0, tamb=1),
+        S('B3', HF_B, 'strum', (0.95, 1.00), lead=('violin', 'violin8', 'flute', 'harm'), wash=0.55, bass=0.8, drone=1, drums=1.0, tamb=1),
+        S('A5', HF_A, 'strum', (0.90, 0.80), lead=('violin', 'flute', 'gtr', 'harm'), wash=0.5, bass=0.6, drone=1, drums=0.7, tamb=1),
+        S('outro', HF_OUTRO, 'drone', (0.75, 0.5), lead=('violin', 'gtr'), drums=0.3),
     ])
 
 # ------------------------------------------------------------------ piece 3: Moonlit Cloister (E Phrygian, a chant)
-# a church melody: it moves by step, rises to the reciting tone (C, the tenor of the mode) and falls back to the final (E) by the semitone F-E, which is the sound of Phrygian
+# a church melody: it moves by step, rises to the reciting tone (C, the tenor of the mode) and falls back to the final (E) by the semitone F-E, which is the sound of Phrygian;
+# long drones, a bass that moves under them, bells, washes of strings and a far horn (the exploration music of Skyrim)
 MC_CH = {
     'Em': [40, 47, 52, 55, 59, 64], 'F': [41, 48, 53, 57, 60, 65], 'Dm': [38, 45, 50, 53, 57, 62], 'Am': [45, 52, 57, 60, 64, 69], 'C': [36, 43, 52, 55, 60, 64],
 }
@@ -216,22 +316,25 @@ MC_A = [('Em', [(64, 3), (67, 3)]), ('Em', [(69, 4), (67, 2)]), ('Em', [(72, 3),
         ('Em', [(67, 3), (69, 3)]), ('Am', [(72, 3), (74, 3)]), ('F', [(72, 3), (69, 3)]), ('Em', [(64, 6)])]
 MC_B = [('Am', [(72, 3), (76, 3)]), ('Dm', [(74, 3), (72, 3)]), ('F', [(69, 2), (72, 2), (77, 2)]), ('Em', [(76, 4), (71, 2)]),
         ('Am', [(72, 3), (69, 3)]), ('Dm', [(74, 3), (77, 3)]), ('F', [(76, 3), (74, 3)]), ('Em', [(64, 6)])]
+MC_C = [('Em', [(71, 3), (76, 3)]), ('F', [(77, 3), (76, 3)]), ('Em', [(79, 3), (76, 3)]), ('Dm', [(74, 3), (72, 3)]),
+        ('Am', [(72, 3), (76, 3)]), ('F', [(77, 6)]), ('Em', [(76, 3), (71, 3)]), ('Em', [(64, 6)])]
 MC_INTRO = [('Em', []), ('Em', [(64, 6)])]
 MC_OUTRO = [('Em', [(67, 3), (64, 3)]), ('Em', [])]
 
 CLOISTER = dict(
-    name='moonlit_cloister', seed=1313, E0=0.42, CH=MC_CH, pcs=[0, 2, 4, 5, 7, 9, 11], lufs=-18.5, perc='soft', rubato=0.02, lean=1.05, reverb=(4.8, 2.8, 1.5), pad_oct=12, pad_gain=(0.55, 0.50),
+    name='moonlit_cloister', seed=1313, E0=0.42, CH=MC_CH, pcs=[0, 2, 4, 5, 7, 9, 11], lufs=-18.5, perc='soft', rubato=0.02, lean=1.05, reverb=(5.2, 3.0, 1.5), pad_oct=12, pad_gain=(0.30, 0.26), bus={'choir': 1.25, 'bell': 1.6, 'wood': 1.1},
     form=[
-        S('intro', MC_INTRO, 'sparse', (0.45, 0.55), drone=1),
-        S('A1', MC_A, 'sparse', (0.60, 0.68), drone=1, voice=1, carry=False),
-        S('A2', MC_A, 'sparse', (0.68, 0.75), harm=0, rec=1, drone=1, voice=1, carry=False),
-        S('B1', MC_B, 'sparse', (0.72, 0.80), rec=1, drone=1, voice=1, carry=False),
-        S('A3', MC_A, 'sparse', (0.78, 0.82), harm=1, rec=1, drone=1, drums=0.25, voice=1, carry=False),
-        S('outro', MC_OUTRO, 'sparse', (0.55, 0.35), drone=1),
+        S('intro', MC_INTRO, 'sparse', (0.45, 0.55), lead=('bell',), wash=0.3, drone=1, bells=0.8),
+        S('A1', MC_A, 'sparse', (0.60, 0.68), lead=('choir',), wash=0.45, bass=0.5, drone=1, bells=0.6),
+        S('A2', MC_A, 'sparse', (0.68, 0.75), lead=('choir', 'flute'), wash=0.6, bass=0.7, drone=1, bells=0.6),
+        S('B1', MC_B, 'sparse', (0.72, 0.80), lead=('choir', 'violin'), wash=0.7, bass=0.8, call=1, drone=1, bells=0.8),
+        S('C1', MC_C, 'sparse', (0.78, 0.86), lead=('choir', 'violin8'), wash=0.85, bass=0.9, choir=0.6, drone=1, bells=1.0, call=2),
+        S('A3', MC_A, 'sparse', (0.78, 0.82), lead=('choir', 'harm', 'flute'), wash=0.7, bass=0.8, choir=0.5, drone=1, drums=0.25, bells=0.8),
+        S('outro', MC_OUTRO, 'sparse', (0.55, 0.35), lead=('bell',), wash=0.3, drone=1, bells=0.8),
     ])
 
 # ------------------------------------------------------------------ piece 4: Iron Banners (D Phrygian, a march)
-# D Phrygian has a minor second above the final (D-Eb), the darkest of the church modes; the guitar is muted and low, the drums carry the step, and the tenor A is hammered
+# D Phrygian has a minor second above the final (D-Eb), the darkest of the church modes; low strings hammer the root, taiko carries the step, the horns stab and call, and men sing the climax
 IB_CH = {
     'Dm': [38, 45, 50, 53, 57, 62], 'Eb': [39, 46, 51, 55, 58, 63], 'C': [36, 43, 52, 55, 60, 64], 'Gm': [43, 50, 55, 58, 62, 67], 'Bb': [46, 53, 58, 62, 65, 70],
 }
@@ -239,27 +342,29 @@ IB_A = [('Dm', [(62, 2), (62, 1), (69, 3)]), ('Eb', [(70, 2), (69, 1), (67, 3)])
         ('Gm', [(70, 3), (74, 3)]), ('Eb', [(75, 2), (74, 1), (72, 3)]), ('C', [(70, 2), (69, 1), (67, 1), (65, 1), (63, 1)]), ('Dm', [(62, 3), (69, 3)])]
 IB_B = [('Dm', [(74, 3), (77, 3)]), ('Eb', [(75, 3), (77, 3)]), ('Dm', [(81, 3), (77, 3)]), ('C', [(79, 2), (77, 2), (75, 2)]),
         ('Gm', [(74, 2), (77, 2), (82, 2)]), ('Eb', [(81, 3), (79, 3)]), ('C', [(77, 2), (75, 2), (74, 2)]), ('Dm', [(74, 6)])]
+IB_C = [('Dm', [(69, 6)]), ('Eb', [(70, 3), (69, 3)]), ('Dm', [(74, 6)]), ('C', [(72, 3), (70, 3)]),
+        ('Gm', [(70, 6)]), ('Eb', [(75, 3), (74, 3)]), ('C', [(72, 6)]), ('Dm', [(69, 3), (62, 3)])]
 IB_INTRO = [('Dm', []), ('Dm', []), ('Dm', [(62, 3), (69, 3)]), ('Eb', [(70, 3), (69, 3)])]
 IB_BREAK = [('Dm', []), ('Eb', []), ('Dm', [(69, 3), (69, 3)]), ('Dm', [(62, 6)])]
 IB_OUTRO = [('Dm', [(62, 3), (69, 3)]), ('Dm', [(62, 6)])]
 
 BANNERS = dict(
-    name='iron_banners', seed=1415, E0=0.20, CH=IB_CH, pcs=[0, 2, 3, 5, 7, 9, 10], lufs=-15.0, perc='march', rubato=0.004, lean=1.0, reverb=(2.4, 1.3, 0.9), pad_oct=0, pad_gain=(0.36, 0.28),
+    name='iron_banners', seed=1415, E0=0.20, CH=IB_CH, pcs=[0, 2, 3, 5, 7, 9, 10], lufs=-14.5, perc='march', rubato=0.004, lean=1.0, reverb=(2.8, 1.4, 0.9), pad_oct=0, pad_gain=(0.16, 0.12), bus={'gtr': 0.8, 'brass': 0.9},
     form=[
-        S('intro', IB_INTRO, 'ostinato', (0.55, 0.8), drone=1, drums=0.7),
-        S('A1', IB_A, 'ostinato', (0.82, 0.88), drone=1, drums=0.85),
-        S('A2', IB_A, 'ostinato', (0.88, 0.92), harm=1, rec=1, drone=1, drums=0.95),
-        S('B1', IB_B, 'ostinato', (0.92, 0.98), harm=1, rec=1, drone=1, drums=1.0),
-        S('A3', IB_A, 'strum', (0.95, 1.0), harm=1, rec=1, drone=1, drums=1.0),
-        S('B2', IB_B, 'ostinato', (0.95, 1.0), harm=1, rec=1, drone=1, drums=1.0),
-        S('break', IB_BREAK, 'ostinato', (0.7, 0.95), drone=1, drums=1.0),
-        S('A4', IB_A, 'ostinato', (0.95, 1.0), harm=1, rec=1, drone=1, drums=1.0),
-        S('B3', IB_B, 'strum', (0.95, 1.0), harm=1, rec=1, drone=1, drums=1.0),
-        S('outro', IB_OUTRO, 'ostinato', (0.8, 0.5), drone=1, drums=0.5),
+        S('intro', IB_INTRO, 'ostinato', (0.55, 0.8), lead=('horn',), ost=0.6, call=1, drone=1, drums=0.7, tai=0.8),
+        S('A1', IB_A, 'ostinato', (0.82, 0.88), lead=('horn', 'gtr'), ost=0.8, wash=0.3, drone=1, drums=0.85, tai=0.9),
+        S('A2', IB_A, 'ostinato', (0.88, 0.92), lead=('horn', 'violin', 'harm'), ost=0.9, wash=0.5, bass=0.7, stab=0.5, drone=1, drums=0.95, tai=1.0),
+        S('B1', IB_B, 'ostinato', (0.92, 0.98), lead=('horn', 'violin8', 'flute8', 'harm'), ost=1.0, wash=0.7, bass=0.9, stab=0.8, choir=0.6, drone=1, drums=1.0, tai=1.0),
+        S('C1', IB_C, 'ostinato', (0.70, 0.90), lead=('horn', 'cello'), ost=0.5, wash=0.8, bass=0.9, trem=0.7, choir=0.9, call=2, drone=1, drums=0.6, tai=0.7),
+        S('A3', IB_A, 'strum', (0.95, 1.0), lead=('horn', 'violin', 'harm', 'gtr'), ost=1.0, wash=0.8, bass=1.0, stab=1.0, choir=0.8, call=1, drone=1, drums=1.0, tai=1.0),
+        S('break', IB_BREAK, 'ostinato', (0.7, 0.95), lead=('horn',), ost=0.9, wash=0.5, trem=0.8, drone=1, drums=1.0, tai=1.0),
+        S('B2', IB_B, 'ostinato', (0.95, 1.0), lead=('horn', 'violin8', 'flute8', 'harm'), ost=1.0, wash=0.9, bass=1.0, stab=1.0, trem=0.5, choir=1.0, call=1, drone=1, drums=1.0, tai=1.0),
+        S('A4', IB_A, 'ostinato', (0.95, 1.0), lead=('horn', 'violin', 'gtr', 'harm'), ost=1.0, wash=0.8, bass=1.0, stab=1.0, choir=0.9, drone=1, drums=1.0, tai=1.0),
+        S('outro', IB_OUTRO, 'ostinato', (0.8, 0.5), lead=('horn',), ost=0.7, wash=0.4, drone=1, drums=0.5, tai=0.8),
     ])
 
 # ------------------------------------------------------------------ piece 5: Hearth and Rain (F Lydian, 3/4)
-# F Lydian has a raised fourth (B natural over F): a bright, open colour that suits a warm room; the guitar is finger-picked in three, and the recorder is soft
+# F Lydian has a raised fourth (B natural over F): a bright, open colour that suits a warm room; flowing strings in a lush, Bach-like line, a finger-picked guitar and a flute
 HR_CH = {
     'F': [41, 48, 57, 60, 65, 69], 'G': [43, 50, 55, 59, 62, 67], 'C': [36, 43, 52, 55, 60, 64], 'Am': [45, 52, 57, 60, 64, 69], 'Dm': [38, 45, 53, 57, 62, 65],
 }
@@ -271,21 +376,24 @@ HR_INTRO = [('F', []), ('F', [(72, 3), (69, 3)])]
 HR_OUTRO = [('F', [(72, 3), (65, 3)]), ('F', [])]
 
 HEARTH = dict(
-    name='hearth_and_rain', seed=1621, E0=0.30, CH=HR_CH, pcs=[0, 2, 4, 5, 7, 9, 11], lufs=-17.0, perc='heart', rubato=0.015, lean=1.045, reverb=(3.0, 1.5, 1.1), pad_oct=12, pad_gain=(0.30, 0.26),
+    name='hearth_and_rain', seed=1621, E0=0.30, CH=HR_CH, pcs=[0, 2, 4, 5, 7, 9, 11], lufs=-17.0, perc='heart', rubato=0.015, lean=1.045, reverb=(3.4, 1.7, 1.1), pad_oct=12, pad_gain=(0.26, 0.22), bus={},
     form=[
-        S('intro', HR_INTRO, 'pick34', (0.5, 0.6)),
-        S('A1', HR_A, 'pick34', (0.70, 0.75)),
-        S('A2', HR_A, 'pick34', (0.75, 0.80), rec=1, drone=1, drums=0.4),
-        S('B1', HR_B, 'pick34', (0.80, 0.85), harm=1, drone=1, drums=0.5),
-        S('A3', HR_A, 'pick34', (0.82, 0.88), harm=1, rec=1, drone=1, drums=0.5),
-        S('B2', HR_B, 'pick34', (0.85, 0.90), harm=1, rec=1, drone=1, drums=0.6),
-        S('A4', HR_A, 'pick34', (0.70, 0.55), drone=1, drums=0.3),
-        S('outro', HR_OUTRO, 'pick34', (0.5, 0.35)),
+        S('intro', HR_INTRO, 'pick34', (0.5, 0.6), lead=('bell',), wash=0.3, bells=0.6),
+        S('A1', HR_A, 'pick34', (0.70, 0.75), lead=('gtr',), wash=0.35, flow=0.5, bass=0.4),
+        S('A2', HR_A, 'pick34', (0.75, 0.80), lead=('flute', 'gtr'), wash=0.45, flow=0.7, bass=0.6, drone=1, drums=0.4),
+        S('B1', HR_B, 'pick34', (0.80, 0.85), lead=('violin', 'harm'), wash=0.5, flow=0.8, bass=0.7, drone=1, drums=0.5, bells=0.6),
+        S('A3', HR_A, 'pick34', (0.82, 0.88), lead=('flute', 'violin8', 'gtr', 'harm'), wash=0.55, flow=1.0, bass=0.8, drone=1, drums=0.5),
+        S('B2', HR_B, 'pick34', (0.85, 0.90), lead=('violin', 'flute8', 'harm'), wash=0.6, flow=1.0, bass=0.9, choir=0.4, call=1, drone=1, drums=0.6, bells=0.8),
+        S('A4', HR_A, 'pick34', (0.70, 0.55), lead=('flute', 'gtr'), wash=0.4, flow=0.6, bass=0.5, drone=1, drums=0.3),
+        S('outro', HR_OUTRO, 'pick34', (0.5, 0.35), lead=('bell',), wash=0.3, bells=0.6),
     ])
 
 PIECES = [LANTERN, HARVEST, CLOISTER, BANNERS, HEARTH]
 
 # ------------------------------------------------------------------ the mix
+DRY = {'gtr': 1.0, 'wood': 0.85, 'str': 0.9, 'brass': 0.9, 'choir': 0.9, 'bell': 0.8, 'pad': 1.0, 'perc': 0.9}
+SEND = {'gtr': 0.34, 'wood': 0.55, 'str': 0.50, 'brass': 0.50, 'choir': 0.65, 'bell': 0.70, 'pad': 0.45, 'perc': 0.22}
+
 def body_ir():
     n = int(0.25 * FS)
     t = np.arange(n) / FS
@@ -396,7 +504,7 @@ def third_below(m, pcs):
         octv -= 1
     return octv * 12 + pcs[i]
 
-def render(P, out_dir):
+def render(P, out_dir, debug=False):
     global rng
     rng = np.random.default_rng(P['seed'])
     E0, CH, pcs, form = P['E0'], P['CH'], P['pcs'], P['form']
@@ -424,7 +532,7 @@ def render(P, out_dir):
         t += L
     LENGTH = t
     SIZE = int((LENGTH + TAIL) * FS)
-    BUS = {k: np.zeros((SIZE, 2)) for k in ('gtr', 'flute', 'pad', 'perc', 'voice')}
+    BUS = {k: np.zeros((SIZE, 2)) for k in DRY}
 
     def put(bus, start, sig, gain, pan):
         i = int(start * FS)
@@ -448,14 +556,14 @@ def render(P, out_dir):
     for k, (si, bi) in enumerate(bars):
         sec = form[si]
         name, acc, dyn = sec['name'], sec['acc'], sec['dyn']
-        harm, rec, drone, drums, tamb, voice = sec['harm'], sec['rec'], sec['drone'], sec['drums'], sec['tamb'], sec['voice']
+        drone, drums, tamb = sec['drone'], sec['drums'], sec['tamb']
         chord, melody = sec['bars'][bi]
         t0, L = T[k]
         E = L / 6
         nb = len(sec['bars'])
         dv = dyn[0] + (dyn[1] - dyn[0]) * (bi / max(1, nb - 1))
         ch = CH[chord]
-        # the accompaniment
+        # the guitar accompaniment
         if acc == 'drone':
             plan = [(0, 0, 0.50), (2, 3, 0.30), (3, 1, 0.38), (5, 2, 0.30)]
             if bi % 2 == 1:
@@ -467,8 +575,8 @@ def render(P, out_dir):
             for pos, idx in enumerate(order):
                 pluck(t0 + pos * E, ch[idx], 2 * E, (0.5 if pos == 0 else 0.36) * dv, -0.18 + 0.05 * idx)
         elif acc == 'strum':
-            for pos, strings, down, v in ((0, range(0, 6), True, 0.5), (2, range(2, 6), False, 0.28), (3, range(0, 6), True, 0.44), (5, range(2, 6), False, 0.26)):
-                seq = list(strings) if down else list(strings)[::-1]
+            for pos, strings_, down, v in ((0, range(0, 6), True, 0.5), (2, range(2, 6), False, 0.28), (3, range(0, 6), True, 0.44), (5, range(2, 6), False, 0.26)):
+                seq = list(strings_) if down else list(strings_)[::-1]
                 for j, idx in enumerate(seq):
                     pluck(t0 + pos * E, ch[idx], 1.5 * E, v * dv * (0.9 if j else 1.0), -0.2 + 0.06 * idx, spread=j * 0.012)
         elif acc == 'ostinato':                  # muted low strings: the root hammered, the fifth between
@@ -484,29 +592,80 @@ def render(P, out_dir):
             pluck(t0 + 3 * E, ch[1], 3 * E, 0.32 * dv, -0.12)
             if bi % 2 == 1:
                 pluck(t0 + 4.5 * E, ch[5], 1.5 * E, 0.2 * dv, 0.1)
-        # the melody (guitar), the second guitar a third below, the recorder, and the voices
+        # the tune: each player named in `lead` plays it
         pos = 0.0
         for m, d in melody:
             ts = t0 + pos * E + rng.normal(0, 0.004)
             accent = 1.0 if pos == 0 else 0.92
-            if sec['carry']:
-                pluck(ts, m, d * E, 0.95 * dv * accent, 0.17)
-                if harm:
+            for ld in sec['lead']:
+                if ld == 'gtr':
+                    pluck(ts, m, d * E, 0.95 * dv * accent, 0.17)
+                elif ld == 'harm':
                     pluck(ts + 0.012, third_below(m, pcs), d * E, 0.5 * dv, -0.28)
-            if rec:
-                put('flute', ts + 0.01, recorder(hz(m + (12 if name == 'A3' and m < 77 and P['name'] == 'lantern_road' else 0)), d * E * 0.96, 0.8 * dv), 0.55 if name != 'B3' else 0.8, 0.32)
-            if voice:
-                put('voice', ts, choir(hz(m - 12), d * E * 0.98, 0.8 * dv), 1.0, -0.1)
-                put('voice', ts, choir(hz(m), d * E * 0.98, 0.7 * dv), 0.8, 0.1)
-                if harm:
-                    put('voice', ts, choir(hz(third_below(m, pcs)), d * E * 0.98, 0.6 * dv), 0.8, -0.3)
+                elif ld in ('flute', 'flute8'):
+                    put('wood', ts + 0.01, recorder(hz(m + (12 if ld == 'flute8' else 0)), d * E * 0.96, 0.8 * dv), 0.55, 0.32)
+                elif ld in ('violin', 'violin8'):
+                    put('wood', ts, strings(hz(m + (12 if ld == 'violin8' else 0)), d * E * 1.0, 0.8 * dv * accent, 'violin', attack=0.06, release=0.22, vib=0.006, voices=2), 0.8, 0.28)
+                elif ld == 'cello':
+                    put('str', ts, strings(hz(m - 12), d * E, 0.8 * dv, 'cello', attack=0.1, release=0.3, voices=3), 0.9, -0.3)
+                elif ld == 'horn':
+                    put('brass', ts, horn(hz(m - 12), d * E, 0.9 * dv * accent), 0.9, 0.0)
+                elif ld == 'choir':
+                    put('choir', ts, choir(hz(m - 12), d * E * 0.98, 0.8 * dv, 'male'), 1.0, -0.15)
+                    put('choir', ts, choir(hz(m), d * E * 0.98, 0.7 * dv, 'female'), 0.9, 0.15)
+                elif ld == 'bell':
+                    put('bell', ts, bell(hz(m + 12), d * E, 0.8 * dv), 1.0, 0.1)
             pos += d
+        # string washes: the harmony held under the tune (the middle notes of the chord, open, as Skyrim holds its static harmonies)
+        if sec['wash'] > 0:
+            w = sec['wash'] * dv
+            tr = sec['trem']
+            put('str', t0 - 0.08, strings(hz(ch[2]), L * 1.03, 0.55 * w, 'viola', attack=0.22, release=0.5, trem=tr), 1.0, -0.3)
+            put('str', t0 - 0.08, strings(hz(ch[3]), L * 1.03, 0.55 * w, 'viola', attack=0.22, release=0.5, trem=tr), 1.0, -0.1)
+            put('str', t0 - 0.08, strings(hz(ch[4]), L * 1.03, 0.50 * w, 'violin', attack=0.22, release=0.5, trem=tr), 1.0, 0.25)
+        # a cello line under the drone: the root, then the fifth (the bass and the drone move apart)
+        if sec['bass'] > 0:
+            b = sec['bass'] * dv
+            put('str', t0 - 0.03, strings(hz(ch[0]), 3 * E * 1.02, 0.8 * b, 'cello', attack=0.12, release=0.4, voices=3), 1.0, -0.35)
+            put('str', t0 + 3 * E - 0.03, strings(hz(ch[1]), 3 * E * 1.02, 0.65 * b, 'cello', attack=0.12, release=0.4, voices=3), 1.0, -0.35)
+        # string ostinato: short, hammered notes on the root and the fifth, an octave up
+        if sec['ost'] > 0:
+            o = sec['ost'] * dv
+            for p_, idx, v in ((0, 0, 0.9), (1, 0, 0.45), (2, 1, 0.55), (3, 0, 0.8), (4, 0, 0.45), (5, 1, 0.55)):
+                put('str', t0 + p_ * E, strings(hz(ch[idx] + 12), 0.8 * E, v * o * 0.8, 'cello', attack=0.012, release=0.07, vib=0.0, voices=3), 0.85, -0.2)
+        # flowing strings: a line of notes that never stops, up and down the chord
+        if sec['flow'] > 0:
+            fl = sec['flow'] * dv
+            for p_, idx in enumerate((2, 3, 4, 5, 4, 3)):
+                put('str', t0 + p_ * E, strings(hz(ch[idx]), 1.8 * E, (0.55 if p_ == 0 else 0.38) * fl, 'violin' if idx >= 4 else 'viola', attack=0.05, release=0.28, vib=0.003, voices=3), 0.9, -0.3 + 0.12 * p_)
+        # horn calls (the root, the fifth, the octave) at the start of a section, and horn chords on the beat
+        if (sec['call'] >= 1 and bi == 0) or (sec['call'] >= 2 and bi == 4):
+            base = ch[0] + 24
+            q = 0.0
+            for iv, dl in ((0, 3), (7, 3), (12, 6)):
+                put('brass', t0 + q * E, horn(hz(base + iv), dl * E, 0.85 * dv), 1.0, 0.0)
+                q += dl
+        if sec['stab'] > 0:
+            for p_ in (0, 3):
+                for iv in (12, 19, 24):
+                    put('brass', t0 + p_ * E, horn(hz(ch[0] + iv), 1.8 * E, 0.7 * sec['stab'] * dv), 0.8, 0.0)
+        # a held chord for the choir
+        if sec['choir'] > 0:
+            c_ = sec['choir'] * dv
+            put('choir', t0 - 0.05, choir(hz(ch[0] + 12), L * 1.05, 0.7 * c_, 'male'), 0.9, -0.2)
+            put('choir', t0 - 0.05, choir(hz(ch[1] + 12), L * 1.05, 0.6 * c_, 'male'), 0.8, 0.0)
+            put('choir', t0 - 0.05, choir(hz(ch[4]), L * 1.05, 0.55 * c_, 'female'), 0.8, 0.2)
+        # bells on the first beat of every second bar
+        if sec['bells'] > 0 and bi % 2 == 0:
+            put('bell', t0, bell(hz(ch[5] + 12), 3 * E, 0.5 * sec['bells'] * dv), 1.0, 0.15)
+            if sec['bells'] > 0.7:
+                put('bell', t0 + 3 * E, bell(hz(ch[4] + 12), 3 * E, 0.35 * sec['bells'] * dv), 1.0, -0.15)
         # the drone strings (a bowed fiddle or hurdy-gurdy on the final and the fifth)
         if drone:
             oct_ = P['pad_oct']
             put('pad', t0, bowed(hz(ch[0] + oct_), L, 1.0), P['pad_gain'][0] * dv, -0.05)
             put('pad', t0, bowed(hz(ch[1] + oct_), L, 0.8), P['pad_gain'][1] * dv, 0.05)
-        # the frame drum and the tambourine
+        # the frame drum and the tambourine, and taiko
         if drums > 0:
             if kind == 'lantern':
                 pat = [(0, 'd', 0.48), (2, 't', 0.16), (3, 'd', 0.28), (5, 't', 0.2)]
@@ -517,9 +676,9 @@ def render(P, out_dir):
                 if bi == 7:
                     pat = [(0, 'd', 0.55), (2, 't', 0.24), (3, 't', 0.3), (4, 't', 0.34), (5, 'd', 0.5)]
             elif kind == 'march':
-                pat = [(0, 'd', 0.72), (1, 'd', 0.2), (2, 't', 0.38), (3, 'd', 0.58), (4, 'd', 0.2), (5, 't', 0.38)]
+                pat = [(0, 'd', 0.50), (1, 'd', 0.14), (2, 't', 0.38), (3, 'd', 0.40), (4, 'd', 0.14), (5, 't', 0.38)]
                 if bi == 7:
-                    pat = [(0, 'd', 0.72), (2, 't', 0.34), (3, 'd', 0.58), (4, 't', 0.44), (5, 'd', 0.66)]
+                    pat = [(0, 'd', 0.50), (2, 't', 0.34), (3, 'd', 0.40), (4, 't', 0.44), (5, 'd', 0.46)]
             elif kind == 'soft':
                 pat = [(0, 'd', 0.32), (4, 'd', 0.12)]
             else:                                # heart: a slow pulse, like something warm and far
@@ -531,13 +690,23 @@ def render(P, out_dir):
                 tp = ((2, 0.55), (5, 0.7)) if kind != 'fair' else ((1, 0.25), (2, 0.55), (4, 0.3), (5, 0.7))
                 for p, v in tp:
                     put('perc', t0 + p * E + rng.normal(0, 0.005), tambourine(v), 0.8, 0.38)
+        if sec['tai'] > 0:
+            ta = sec['tai']
+            hits = [(0, 1.0), (3, 0.7)]
+            if bi == 7:
+                hits += [(4, 0.45), (5, 0.9)]
+            for p, v in hits:
+                put('perc', t0 + p * E + rng.normal(0, 0.004), taiko(v * ta * dv), 0.42, 0.0)
 
     # the body of the guitar, and the hall
     bir = body_ir()
-    gtr = np.stack([sg.fftconvolve(BUS['gtr'][:, c], bir)[:SIZE] for c in range(2)], axis=1)
+    BUS['gtr'] = np.stack([sg.fftconvolve(BUS['gtr'][:, c], bir)[:SIZE] for c in range(2)], axis=1)
     rt_lo, rt_hi, wet_gain = P['reverb']
-    dry = gtr * 1.0 + BUS['flute'] * 0.85 + BUS['pad'] * 1.0 + BUS['perc'] * 0.9 + BUS['voice'] * 1.0
-    send = gtr * 0.34 + BUS['flute'] * 0.55 + BUS['pad'] * 0.45 + BUS['perc'] * 0.22 + BUS['voice'] * 0.6
+    scale = {k: P['bus'].get(k, 1.0) for k in DRY}
+    dry = sum(BUS[k] * DRY[k] * scale[k] for k in DRY)
+    send = sum(BUS[k] * SEND[k] * scale[k] for k in DRY)
+    if debug:
+        print({k: round(float(np.sqrt((BUS[k] ** 2).mean()) * DRY[k] * scale[k]), 4) for k in DRY})
     wet = conv(send, hall_ir(rt_lo, rt_hi))
     mix = dry + wet * wet_gain
 
@@ -572,8 +741,9 @@ def render(P, out_dir):
         print('ffmpeg not found: convert the wav to ogg by hand')
 
 if __name__ == '__main__':
-    out = os.path.join('public', 'music') if len(sys.argv) < 2 else sys.argv[1]
-    want = sys.argv[2:]
+    args = [a for a in sys.argv[1:] if a != '--debug']
+    out = os.path.join('public', 'music') if len(args) < 1 else args[0]
+    want = args[1:]
     for piece in PIECES:
         if not want or piece['name'] in want:
-            render(piece, out)
+            render(piece, out, debug='--debug' in sys.argv)

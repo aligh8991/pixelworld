@@ -25,19 +25,6 @@ jobs:
       - run: npm install
       - run: npm run typecheck
       - run: npm test
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      # the guitar music is made here, not kept in the repository (see tools/make_music.py); if this step fails, the game plays its made tunes instead
-      - name: Make the music
-        continue-on-error: true
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
-          pip install numpy scipy numba
-          python tools/make_music.py music_build
-          mkdir -p public/music
-          cp music_build/lantern_road.ogg public/music/lantern_road.ogg
       - run: npm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/

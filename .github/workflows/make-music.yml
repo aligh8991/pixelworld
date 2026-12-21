@@ -1,9 +1,14 @@
 name: Make music
 
-# Run by hand (Actions tab, Make music, Run workflow). It makes the five pieces with tools/make_music.py, offers the files as a download (the "music" zip on the run page),
-# puts them in public/music of the project, and starts the site deploy. Run it again only when the music script changes.
+# It runs by itself when tools/make_music.py is pushed, and by hand (Actions tab, Make music, Run workflow).
+# It makes the five pieces with tools/make_music.py, offers the files as a download (the "music" zip on the run page),
+# puts them in public/music of the project, and starts the site deploy. Pushing the files does not start this workflow again.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/make_music.py'
 
 permissions:
   contents: write
