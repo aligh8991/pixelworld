@@ -2,44 +2,33 @@
 
 Five pieces, composed, arranged, mixed and mastered in code (numpy, scipy, numba; no samples). The game plays the OGG files in `public/music/`.
 
-- `tools/pieces.py` has the tunes, the chords and the arrangement of each piece.
-- `tools/make_music.py` has the instruments (guitar, strings, horns, choir, bells, drums), the mix and the mastering. (It still holds an older set of pieces; they are not used.)
+- `tools/pieces.py` has the songs: the tune, the chord of every bar and the arrangement of each section.
+- `tools/make_music.py` has the studio: the instruments, the voice leading, the placement, the mix and the mastering.
 
 | Piece | For | Mode and meter | Loudness |
 |---|---|---|---|
-| `lantern_road` | day, peace | D Dorian, 6/8 | -16 LUFS |
-| `harvest_fair` | day, lively | G Mixolydian, fast 6/8 (a dance) | -16 LUFS |
-| `moonlit_cloister` | night | E Phrygian, slow 3/4 (a chant) | -18.5 LUFS |
-| `iron_banners` | war | D Phrygian, heavy 6/8 (a march) | -14.5 LUFS |
-| `hearth_and_rain` | rain | F Lydian, 3/4 | -17 LUFS |
+| `lantern_road` | day, peace | D Dorian, 6/8 | -17 LUFS |
+| `harvest_fair` | day, lively | G Mixolydian, 6/8 (a dance) | -16.5 LUFS |
+| `moonlit_cloister` | night | E Phrygian, 3/4 (a chant) | -19 LUFS |
+| `iron_banners` | war | D Phrygian, 6/8 (a march) | -16 LUFS |
+| `hearth_and_rain` | rain | F Lydian, 3/4 | -18 LUFS |
 
-Peaks stay under -1 dBFS. Each piece loops without a seam (the reverb tail is laid over the start).
+Each song has a verse, a chorus (the hook), a bridge or a lament, and a final chorus. True peak stays under -1 dBTP. Each piece loops without a seam (the reverb tail is laid over the start).
 
-## Rules for the tunes
+## How the studio works
 
-- Each tune is a short motif repeated, varied and sent up and down the chord, in phrases of 4 + 4 bars that answer each other.
-- The arrangement is open: one player carries the tune, a second at most answers it, and some bars are left to the drone.
-- Every melody note is checked against the mode when the script runs, so a wrong note stops the build.
+- **Harmony.** Every bar has a chord. A bass line and three inner voices are found by voice leading: each voice moves as little as it can, notes shared by two chords are held, parallel fifths and octaves are avoided, and the inner voices stay under the tune. The tune is checked against the chords, and every note against the mode.
+- **Tuning.** Equal temperament, A = 440 Hz, for the guitar, the bells and the tunes. Held strings and voices lean their thirds and fifths toward just intonation (60 percent). A section has a few cents of spread; a solo has none.
+- **Placement.** Each instrument has its own bus with a high-pass and an EQ: violins left, violas and cellos right, the guitar left, the flute right, the solo in front, horns and choir behind. A small room and a hall are sent in different amounts, so near sounds stay dry and far ones sit back. The low end is mono.
+- **Master.** A gentle EQ (a cut near 250 and 450 Hz, a lift near 3 kHz and above 6.5 kHz), a slow glue compressor, loudness set per piece, a limiter with a true-peak check, and dither to 16 bits.
 
-## What was taken from Skyrim (Jeremy Soule)
+## What was taken from Skyrim and Stronghold
 
-- String themes, horn calls, an ecclesiastical choir, and long drones with the bass and the tune moving apart.
-- Rhythmic string ostinatos, and washes of static harmony.
-- Minor with the sixth and seventh left natural (Aeolian, Dorian); taiko, low strings and a men's choir for power.
-
-## What was taken from Stronghold (Robert Euvino)
-
-- Simple folk harmony: no sevenths or ninths, open triads and fifths.
-- Medieval instruments, even where not historically exact, and one palette for many moods: suspense, serenity, triumph, happiness, chaos.
-
-## Medieval modes and rhythms
-
-- A mode has a final (where it ends) and a tenor (the reciting tone); the drone sits on the final and its fifth.
-- Chant moves by step. Phrygian ends on the semitone above the final falling to it (F-E, Eb-D). Lydian has a raised fourth.
-- Dances: the saltarello is quick and triple, with a leap; a hemiola (two against three) keeps it moving.
+- Skyrim (Jeremy Soule): string themes, horn calls, a church choir, long drones, rhythmic ostinatos, static harmony in the bridge, minor modes with the sixth and seventh left natural, taiko and low strings for power.
+- Stronghold (Robert Euvino): simple folk harmony, medieval instruments, one palette for many moods.
 
 ## How the files are made
 
 - `python tools/pieces.py [folder]` writes `.wav` and `.ogg` for each piece (needs numpy, scipy, numba and ffmpeg).
-- The **Make music** workflow (`.github/workflows/make-music.yml`) runs by itself when `tools/pieces.py` or `tools/make_music.py` is pushed, and by hand from the Actions tab. It commits the OGG files to `public/music/` and starts the site deploy. The deploy itself only serves the committed files.
-- Tuning the sound: the levels of each instrument are the numbers in `DRY`, `SEND` (make_music.py) and each piece's `bus` and `pad_gain`; the loudness of each piece is its `lufs`; the layers of each section are the arguments of `S(...)`.
+- The **Make music** workflow (`.github/workflows/make-music.yml`) runs by itself when `tools/pieces.py` or `tools/make_music.py` is pushed, and by hand from the Actions tab. It commits the OGG files to `public/music/` and starts the site deploy.
+- Tuning the sound: the level of each instrument group is in `BUS` (make_music.py) and in each piece's `bus`; the loudness of each piece is its `lufs`; the layers of each section are the arguments of `Sec(...)`.
