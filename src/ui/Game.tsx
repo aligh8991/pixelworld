@@ -14,6 +14,8 @@ import { SimClient } from './SimClient';
 import { putSave } from '../save/storage';
 import { resolutionCap, saveSettings } from '../save/settings';
 import type { Settings, TimeMode } from '../save/settings';
+import { sound } from '../audio/sound';
+import type { View } from '../audio/plan';
 import { InspectPanel } from './InspectPanel';
 import { UnitBar } from './UnitBar';
 import { GameMenu } from './GameMenu';
@@ -135,6 +137,13 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
         if (toolRef.current.brush && toolRef.current.brush.kind === 'magnet') post({ type: 'apply', brush: { kind: 'magnet', phase: 'drop' }, x: 0, y: 0, radius: sizeRef.current });
       },
     });
+    // the part of the map on the screen, in tiles, for the sound engine to place what it hears
+    const viewOf = (): View => {
+      const el = host.current;
+      const a = r.tileAt(0, 0);
+      const b = r.tileAt(el ? el.clientWidth : 360, el ? el.clientHeight : 640);
+      return { x0: a[0], y0: a[1], x1: b[0], y1: b[1] };
+    };
     const handle = (m: FromWorker) => {
       if (m.type === 'ready') {
         r.setTiles(m.tiles, m.kmeta);
@@ -151,6 +160,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
         r.applyFrame(m.units);
         r.setClouds(m.clouds);
         setFireData(m.fires, m.bolts, m.effects);
+        sound.frame({ fx: m.fx, effects: m.effects, bolts: m.bolts, clouds: m.clouds, events: m.events, view: viewOf() });
         // the camera stays on the creature that is followed; when it is not in the frame any more (it died), the following ends
         const f = followRef.current;
         if (f >= 0) {
@@ -218,6 +228,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     const client = new SimClient(handle);
     sim.current = client;
     rend.current = r;
+    sound.start();
     r.init(host.current as HTMLElement, resolutionCap(settings.quality)).then(() => {
       if (dead) return;
       if (start.mode === 'new') client.post({ type: 'init', seed: start.seed, size: start.size, style: start.style, options: start.options });
@@ -225,6 +236,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     });
     return () => {
       dead = true;
+      sound.stop();
       client.destroy();
       if (combat.current) {
         combat.current.destroy();
@@ -266,14 +278,22 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     }
   }, [unitShown]);
 
-  // the time of day on the top bar follows the sky on the map
+  // the time of day on the top bar follows the sky on the map, and so do the birds, the crickets and the music (a war makes the music dark)
   useEffect(() => {
     const id = setInterval(() => {
       const r = rend.current;
-      if (r) setPeriod(periodOf(r.getDay()));
+      if (!r) return;
+      setPeriod(periodOf(r.getDay()));
+      const st = statsRef.current;
+      sound.setScene(r.getDay(), !!(st && st.wars && st.wars.length > 0));
     }, 800);
     return () => clearInterval(id);
   }, []);
+
+  // the sound follows the settings: effects, music and volume
+  useEffect(() => {
+    sound.configure(localSettings);
+  }, [localSettings]);
 
   // the frame rate counter, only while it is switched on
   useEffect(() => {
@@ -384,7 +404,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     setPaused(false);
     sendSpeed(false, i);
   };
-  // settings from the menu and from the time button share one path: remember them and tell the renderer
+  // settings from the menu and from the time button share one path: remember them and tell the renderer (the sound hears them through localSettings)
   const applySettings = (s: Settings) => {
     setLocalSettings(s);
     saveSettings(s);
@@ -457,10 +477,11 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     setNote('Saving...');
     post({ type: 'save', slot: 'auto' });
   };
-  // every button that is pressed shows its name for a moment, since the buttons have no words
+  // every button that is pressed shows its name for a moment, since the buttons have no words, and clicks
   const flashLabel = (e: ReactMouseEvent) => {
     const b = (e.target as HTMLElement).closest('button');
     if (!b) return;
+    sound.click();
     const text = b.getAttribute('aria-label') || b.getAttribute('title');
     if (!text) return;
     setTip((t) => ({ text, n: (t ? t.n : 0) + 1 }));
