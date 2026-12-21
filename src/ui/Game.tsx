@@ -76,7 +76,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   const [log, setLog] = useState<GameEvent[]>([]);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [info, setInfo] = useState<InspectInfo | null>(null);
-  // what the kingdom window asked about: the ruler (a creature) and the capital (a building)
+  // what the kingdom window and the building window asked about: the ruler (a creature) and the capital (a building)
   const [peek, setPeek] = useState<KingdomPeek>({ ruler: null, realm: null });
   // the creature whose full window is open (-1 for none): a tap on a creature shows its bar first, and the window opens from the bar
   const [openId, setOpenId] = useState(-1);
@@ -430,7 +430,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     const next = window.prompt('New name for this realm', current);
     if (next) edit('rename', next);
   };
-  // the questions of the kingdom window: about the ruler (a creature, by its number) and about the capital (its building, by its tile); the answers go to the peek
+  // the questions of the kingdom window and the building window: about the ruler (a creature, by its number) and about the capital (its building, by its tile); the answers go to the peek
   const askPeek = useCallback((kind: 'ruler' | 'realm', x: number, y: number, unit: number) => {
     post({ type: 'inspect', x, y, req: kind === 'ruler' ? REQ_RULER : REQ_REALM, unit });
   }, [post]);
@@ -445,6 +445,8 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     const next = window.prompt('New name for this realm', current);
     if (next) kingdomEdit('rename', kingdom, next);
   };
+  // the building window uses the same parts as the kingdom window; its orders go through the edit of the tapped building, which also refreshes the window
+  const buildingHooks = { stats, peek, onPeek: askPeek, onEdit: (op: EditOp) => edit(op), onRename: () => rename() };
   const saveAndQuit = () => {
     if (!ready) {
       onExit();
@@ -495,7 +497,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
       <Toasts toasts={toasts} kingdoms={stats ? stats.list : []} onJump={jump} />
 
       {info && info.view && barOnly && <UnitBar info={info} view={info.view} following={following} onOpen={() => setOpenId(info.unit)} onFollow={toggleFollow} onClose={closeInfo} />}
-      {info && !barOnly && <InspectPanel info={info} stats={stats} onClose={closeInfo} onEdit={(op) => edit(op)} onRename={rename} onJump={jump} />}
+      {info && !barOnly && <InspectPanel info={info} stats={stats} hooks={buildingHooks} onClose={closeInfo} onEdit={(op) => edit(op)} onRename={rename} onJump={jump} />}
 
       {menu && (
         <GameMenu
