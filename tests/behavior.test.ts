@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import { KIND_HP } from '../src/shared/constants';
 import { TRAIT } from '../src/shared/traits';
 import { createKingdom } from '../src/sim/kingdom';
 import { spawnUnit } from '../src/sim/units';
@@ -68,11 +67,13 @@ describe('disasters and the blessed and the cursed', () => {
     expect(resistance(w, c)).toBe(1);
   });
 
-  // a meteor of radius 5 kills within 6 tiles and hurts within 11
+  // A meteor of radius 5 kills within 6 tiles and hurts (40 points) within 11. The person is given 1000 health, so being hurt can be told from being killed.
+  const HEALTH = 1000;
   function strike(trait: number | null, distance: number) {
     const w = flatWorld(64);
     lawsOf(w).harm = true;
     const i = person(w, 32 + distance, 32, -1, 30, trait);
+    w.units.hp[i] = HEALTH;
     summonMeteor(w, 32, 32, 2);
     for (let t = 0; t < 12; t++) {
       w.tick = t;
@@ -82,19 +83,23 @@ describe('disasters and the blessed and the cursed', () => {
   }
 
   it('a cursed person dies where an ordinary one is only hurt', () => {
-    expect(strike(null, 7).alive).toBe(true);
+    const plain = strike(null, 7);
+    expect(plain.alive).toBe(true);
+    expect(plain.hp).toBeLessThan(HEALTH);
     expect(strike(TRAIT.CURSED, 7).alive).toBe(false);
   });
 
   it('a blessed person is not hurt where an ordinary one is', () => {
     const plain = strike(null, 9);
     const blessed = strike(TRAIT.BLESSED, 9);
-    expect(plain.hp).toBeLessThan(KIND_HP[0]);
-    expect(blessed.hp).toBe(KIND_HP[0]);
+    expect(plain.hp).toBeLessThan(HEALTH);
+    expect(blessed.hp).toBe(HEALTH);
   });
 
-  it('a blessed person survives where an ordinary one dies', () => {
+  it('a blessed person is only hurt where an ordinary one dies', () => {
     expect(strike(null, 5).alive).toBe(false);
-    expect(strike(TRAIT.BLESSED, 5).alive).toBe(true);
+    const blessed = strike(TRAIT.BLESSED, 5);
+    expect(blessed.alive).toBe(true);
+    expect(blessed.hp).toBeLessThan(HEALTH);
   });
 });
