@@ -194,6 +194,10 @@ function markNoRoute(w: World, kd: Kingdom, p: number): void {
   }
 }
 
+// how far a stone worker looks for rock close to the village, and how far he looks when there is none close by, before he digs iron instead
+const ROCK_NEAR = 24;
+const ROCK_FAR = 48;
+
 function tryAssign(w: World, i: number, kd: Kingdom, job: number): boolean {
   const u = w.units;
   if (w.pathBudget <= 0) {
@@ -217,8 +221,10 @@ function tryAssign(w: World, i: number, kd: Kingdom, job: number): boolean {
     if (ore >= 0 && w.rng.chance(0.4)) {
       target = ore;
     } else {
-      target = findNearest(w, x, y, 0, R.ROCK, 24, kd);
-      if (target < 0) target = findNearest(w, x, y, 0, R.IRON, 24, kd);
+      target = findNearest(w, x, y, 0, R.ROCK, ROCK_NEAR, kd);
+      // no rock close by: real stone farther away is better than digging iron (the quarry and the stone count only need the workers, but the castle needs the stone)
+      if (target < 0) target = findNearest(w, x, y, 0, R.ROCK, ROCK_FAR, kd);
+      if (target < 0) target = findNearest(w, x, y, 0, R.IRON, ROCK_NEAR, kd);
       if (target < 0) target = ore;
     }
     if (target < 0) kd.noStoneUntil = w.tick + 300;
