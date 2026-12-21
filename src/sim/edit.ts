@@ -1,4 +1,5 @@
 import { KIND_HP } from '../shared/constants';
+import { TRAIT_COUNT, GENE_COUNT } from '../shared/traits';
 import type { EditOp } from '../shared/protocol';
 import { pushEvent } from './world';
 import type { World } from './world';
@@ -6,6 +7,7 @@ import { killUnit } from './units';
 import { cycleTax } from './court';
 import { playerWar, playerPeace, playerAlly, playerUnally, startRebellion } from './politics';
 import { addKnowledge, TEACH_AMOUNT } from './knowledge';
+import { giveTrait, geneLevel, setGene, modsOf } from './traits';
 
 export const MAX_NAME = 24;
 // the lifespan editor changes how long a person may live by twenty years at a time, between 20 and 200 years
@@ -36,6 +38,36 @@ export function editUnit(w: World, id: number, op: EditOp): void {
     u.maxAge[id] = Math.max(MIN_LIFESPAN, u.age[id] + 1, u.maxAge[id] - GENE_STEP);
   } else if (op === 'smite') {
     killUnit(w, id, 'smitten');
+  }
+}
+
+// Runs a change to a person's traits or genes and lets their lifespan follow it, the same way a child's does (see inheritFrom in traits.ts):
+// the lifespan they had is scaled by how much the lifespan stat has changed, and kept between the limits above and a year more than their age.
+function retune(w: World, id: number, change: () => void): void {
+  const u = w.units;
+  const before = modsOf(w, id).lifespan;
+  change();
+  const after = modsOf(w, id).lifespan;
+  u.maxAge[id] = Math.min(MAX_LIFESPAN, Math.max(MIN_LIFESPAN, u.age[id] + 1, (u.maxAge[id] / before) * after));
+}
+
+// The powers over a person's traits and genes: give a trait (a person who holds the opposite trait loses it), take a trait away, or raise or lower a gene by one level (0 to 3).
+// The number of the trait or gene comes as text in the name of the order. Only people have traits and genes.
+export function editTraits(w: World, id: number, op: EditOp, arg: string | undefined): void {
+  const u = w.units;
+  if (id < 0 || id >= u.count || u.alive[id] === 0 || u.kind[id] >= 4) return;
+  const n = Math.floor(Number(arg));
+  if (!isFinite(n) || n < 0) return;
+  if (op === 'givetrait' && n < TRAIT_COUNT) {
+    retune(w, id, () => {
+      giveTrait(w, id, n);
+    });
+  } else if (op === 'taketrait' && n < TRAIT_COUNT) {
+    retune(w, id, () => {
+      u.traits[id] &= ~(1 << n);
+    });
+  } else if ((op === 'geneup' || op === 'genedown') && n < GENE_COUNT) {
+    retune(w, id, () => setGene(w, id, n, geneLevel(w, id, n) + (op === 'geneup' ? 1 : -1)));
   }
 }
 
@@ -71,5 +103,6 @@ export function applyEdit(w: World, m: { op: EditOp; unit: number; kingdom: numb
   else if (m.op === 'ally') playerAlly(w, m.kingdom);
   else if (m.op === 'unally') playerUnally(w, m.kingdom);
   else if (m.op === 'rebel') startRebellion(w, m.kingdom);
+  else if (m.op === 'givetrait' || m.op === 'taketrait' || m.op === 'geneup' || m.op === 'genedown') editTraits(w, m.unit, m.op, m.name);
   else editUnit(w, m.unit, m.op);
 }

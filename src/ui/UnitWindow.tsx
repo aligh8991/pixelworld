@@ -15,13 +15,13 @@ import { TraitsTab } from './TraitsTab';
 // The portrait wears and carries what the creature does on the map (its weapon, crown or tool).
 // The window keeps its tab when the creature is edited: it is refreshed by the creature's number.
 // A tap on a creature opens the bar at the bottom of the screen first (see UnitBar.tsx), and the window opens from there.
-// Its colors are those of the palette of docs/art-bible.md.
+// Its colors are those of the palette of docs/art-bible.md. The traits and genes can be changed from their tab (see TraitsTab.tsx).
 interface Props {
   info: InspectInfo;
   view: UnitView;
   stats: Stats | null;
   onClose: () => void;
-  onEdit: (op: EditOp) => void;
+  onEdit: (op: EditOp, arg?: string) => void;
   onRename: () => void;
   onJump: (x: number, y: number) => void;
 }
@@ -126,7 +126,7 @@ export function UnitWindow({ info, view, stats, onClose, onEdit, onRename, onJum
         </div>
       )}
 
-      {shown === 'traits' && person && <TraitsTab view={view} />}
+      {shown === 'traits' && person && <TraitsTab view={view} onEdit={onEdit} />}
 
       {shown === 'powers' && (
         <div className="wb-btnrow">

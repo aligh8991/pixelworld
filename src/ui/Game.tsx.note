@@ -1,0 +1,1 @@
+The onEdit of InspectPanel in Game.tsx must pass the order's name: onEdit={(op, arg) => edit(op, arg)}. See the next commit.
