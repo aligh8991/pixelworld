@@ -1,13 +1,14 @@
 name: Make music
 
-# It runs by itself when tools/make_music.py is pushed, and by hand (Actions tab, Make music, Run workflow).
-# It makes the five pieces with tools/make_music.py, offers the files as a download (the "music" zip on the run page),
+# It runs by itself when tools/pieces.py (the tunes) or tools/make_music.py (the instruments and the mix) is pushed, and by hand (Actions tab, Make music, Run workflow).
+# It makes the five pieces with tools/pieces.py, offers the files as a download (the "music" zip on the run page),
 # puts them in public/music of the project, and starts the site deploy. Pushing the files does not start this workflow again.
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
+      - 'tools/pieces.py'
       - 'tools/make_music.py'
 
 permissions:
@@ -28,7 +29,7 @@ jobs:
           sudo apt-get install -y ffmpeg
           pip install numpy scipy numba
       - name: Make the music
-        run: python tools/make_music.py music_build
+        run: python tools/pieces.py music_build
       - name: Keep the files as a download
         uses: actions/upload-artifact@v4
         with:
@@ -41,7 +42,7 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add public/music
-          git commit -m "Music: made by the Make music workflow (tools/make_music.py)" || echo "nothing changed"
+          git commit -m "Music: made by the Make music workflow (tools/pieces.py)" || echo "nothing changed"
           git push
       - name: Deploy the site with the new music
         env:
