@@ -42,11 +42,11 @@ const REQ_RULER = 3;
 const REQ_REALM = 4;
 
 // Text and icons in the windows are drawn without smoothing, so the pixel art stays sharp. The font of the windows is set by the windows themselves (see wbWindow.tsx and type.ts).
-// The label of a button that was just pressed fades out under the top bar.
+// The label of a button that was just pressed fades out under the top bar. Its colors are those of the palette of docs/art-bible.md.
 const UI_CSS = `
 .wb-win,.wb-win *,.ub-wrap,.ub-wrap *{-webkit-font-smoothing:none;font-smooth:never;text-rendering:optimizeSpeed}
 .wb-win svg,.wb-win img,.ub-wrap svg,.ub-wrap img{image-rendering:pixelated}
-.btn-tip{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 80px);transform:translateX(-50%);z-index:30;padding:4px 16px;background:#3a2414;border:4px solid #7a5434;color:#f0c75e;font-weight:bold;font-size:var(--fs-m,14px);font-family:var(--font-body,'Courier New',monospace);white-space:nowrap;pointer-events:none;animation:btntip 1.5s steps(8,end) forwards}
+.btn-tip{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 80px);transform:translateX(-50%);z-index:30;padding:4px 16px;background:#3a2414;border:4px solid #7a5434;color:#ffd23a;font-weight:bold;font-size:var(--fs-m,14px);font-family:var(--font-body,'Courier New',monospace);white-space:nowrap;pointer-events:none;animation:btntip 1.5s steps(8,end) forwards}
 @keyframes btntip{0%{opacity:0}10%{opacity:1}75%{opacity:1}100%{opacity:0}}
 `;
 
@@ -445,7 +445,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     const next = window.prompt('New name for this realm', current);
     if (next) kingdomEdit('rename', kingdom, next);
   };
-  // the building window uses the same parts as the kingdom window; its orders go through the edit of the tapped building, which also refreshes the window
+  // the building window uses the same parts as the kingdom window; it only shows information, so it needs the questions and nothing to command
   const buildingHooks = { stats, peek, onPeek: askPeek, onEdit: (op: EditOp) => edit(op), onRename: () => rename() };
   const saveAndQuit = () => {
     if (!ready) {

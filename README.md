@@ -30,9 +30,11 @@ On a phone, open the site and use "Add to Home screen". It is a manifest-only PW
 
 - **God tab (default):** drag to pan, pinch to zoom, tap a creature or a building to inspect it.
 - **Other tabs:** paint terrain, trees and resources, raise or lower the ground, spawn races and animals, call weather and disasters, and use the magnet to carry creatures. One finger paints, two fingers pan and zoom. A button changes the brush size.
-- **A tap on a creature** opens a bar at the bottom of the screen with its portrait, name, what it is doing, health, hunger and mood, and its first traits. **Open** shows the full window (overview, details, traits and genes, powers, kingdom). **Follow** keeps the camera on it. A tap on a building opens its window straight away.
-- **Top bar:** menu, year and time of day, speed (pause, 1x, 2x, 5x, 10x), population and realms.
-- **Menu:** the kingdoms, the wars and plots, the chronicle, the world laws (fire, weather, harm, rulers, politics, culture), save slots and settings. Events also pop up as toasts you can tap to jump to.
+- **A tap on a creature** opens a bar at the bottom of the screen with its portrait, name, what it is doing, health, hunger and mood, and its first traits. **Open** shows the full window (overview, details, traits and genes, powers, kingdom). **Follow** keeps the camera on it.
+- **A tap on a building** opens its window straight away: the building, its village, its realm and its ruler.
+- **Top bar:** menu, year and time of day, pause, speed, and the time of day button.
+- **Dock:** the tools, in tabs, and at its right end the Kingdoms page and the Wars page. A kingdom opens a window with its realm, ruler, stores, villages, diplomacy and powers; a village in it has its own window, with a Rebel button.
+- **Menu:** the chronicle, save slots, the world laws (fire, weather, harm, rulers, politics, culture) and settings. Events also pop up as toasts you can tap to jump to.
 - Desktop: the mouse wheel zooms, right or middle drag pans.
 
 ## The people
@@ -49,18 +51,18 @@ src/
   save/     IndexedDB saves and settings
   ui/       React screens: title, new world, the game, the bar and windows, the gallery
 tests/      vitest tests: simulation, art, saves, performance and the interface data
-docs/       sim-overview.md (the simulation), art-bible.md (the rules of the interface art), fonts.md
+docs/       sim-overview.md (the simulation), art-bible.md (the rules of the interface art), fonts.md, backlog.md
 public/     manifest and icons
 ```
 
-How it fits together: the worker runs a fixed 10 Hz tick (up to 10x speed with a time budget per frame) and posts typed-array snapshots of the units plus a patch list of changed tiles. The renderer keeps its own copy of the tile arrays, repaints only dirty chunks into canvas textures, and interpolates unit positions between snapshots. The interface asks the worker about the creature on the screen twice a second.
+How it fits together: the worker runs a fixed 10 Hz tick (up to 10x speed with a time budget per frame) and posts typed-array snapshots of the units plus a patch list of changed tiles. The renderer keeps its own copy of the tile arrays, repaints only dirty chunks into canvas textures, and interpolates unit positions between snapshots. The interface asks the worker about the creature on the screen twice a second, and about the ruler and the capital of a kingdom once a second while its window is open.
 
 ## Art
 
-All art is generated in code from small pixel maps, so the game needs no image files. The map follows a warm, saturated, dark-outlined pixel look in the spirit of WorldBox, with original pixels and palette. The interface (wood frames, parchment, 48-pixel touch targets) follows `docs/art-bible.md`: one palette, one outline, light from the top left, a 16 by 16 icon grid, stepped motion. The interface fonts are Pixelify Sans and Silkscreen (see `docs/fonts.md`).
+All art is generated in code from small pixel maps, so the game needs no image files. The map follows a warm, saturated, dark-outlined pixel look in the spirit of WorldBox, with original pixels and palette. The interface (wood frames, parchment, 48-pixel touch targets) follows `docs/art-bible.md`: one palette, one outline, light from the top left, a 16 by 16 icon grid, stepped motion. The interface fonts are Pixelify Sans and Silkscreen (see `docs/fonts.md`). Every window uses only colors of the palette, and a test keeps it so.
 
-**The gallery** is a developer screen that shows every font, icon, color and control on the game's surfaces, so they can be judged on the phone. It has no button: open the game's address with `#gallery` at the end, for example `http://localhost:5173/pixelworld/#gallery`.
+**The gallery** is a developer screen that shows every font, icon, color and control on the game's surfaces, so they can be judged on the phone. It has no button: open the game's address with `#gallery` at the end, for example `http://localhost:5173/pixelworld/#gallery`. The sharpness lab is the same with `#sharp`.
 
 ## Status
 
-The interface is being reworked step by step: the creature window and bar are done in a first draft, the fonts are loaded but not used yet, and the icons are being redrawn on the 16 by 16 grid. Open work, including the trait effects that are not wired yet (mood, rule and diplomacy, aura and luck), the god powers for traits and equipment, family mechanics, audio, and a known problem where villages with no rock nearby mine iron instead of stone, is tracked in the conversation with the maintainer and will move into an issue list.
+The interface rework is done: fonts, 16 by 16 icons, the panel kit, stepped motion, the palette, and the creature, kingdom, village and building windows. What is still open, in order (the trait effects that are not wired, the god powers for traits and equipment, family mechanics, audio, a known problem where villages with no rock nearby mine iron instead of stone, a few icons to redraw) is in `docs/backlog.md`.
