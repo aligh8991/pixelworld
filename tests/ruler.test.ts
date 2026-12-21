@@ -85,6 +85,7 @@ describe('painting resources', () => {
     applyBrush(w, { kind: 'resource', res: R.COPPER }, 40.5, 40.5, 1);
     expect(w.res[40 * 64 + 40]).toBe(R.COPPER);
     applyBrush(w, { kind: 'resource', res: R.NONE }, 30.5, 30.5, 3);
-    expect(w.res[40 * 64 + 40]).toBe(R.NONE === R.NONE ? R.COPPER : R.COPPER);
+    expect(w.res[30 * 64 + 30]).toBe(R.NONE);
+    expect(w.res[40 * 64 + 40]).toBe(R.COPPER);
   });
 });
