@@ -2,13 +2,14 @@ import { KIND, YEAR_SEC, DT, ADULT_AGE, MAX_UNITS } from '../shared/constants';
 import { TRAIT, TRAITS } from '../shared/traits';
 import { lawsOf } from './laws';
 import { addOpinion } from './relations';
-import { inheritFrom, giveTrait } from './traits';
+import { inheritFrom, giveTrait, modsOf } from './traits';
 import { record } from './chronicle';
+import { queryNear } from './world';
 import type { World, Kingdom } from './world';
 
 // Culture: names, languages, traits, families, clans, faiths and the cultures of kingdoms. Animals have names, traits and mothers too.
 // Almost everything here is worked out from a hash of who or what it is, so it is the same every time and nothing needs saving; it never touches the world's random numbers.
-// Only families are remembered while the game runs (who was born to whom), and they are saved with the world (see exportFamilies).
+// Only families are remembered while the game runs (who was born to whom, and who is married to whom), and they are saved with the world (see exportFamilies).
 // With the culture law on, a kingdom's culture gives a small bonus and kingdoms of the same faith like each other more than kingdoms of different faiths.
 function mix(a: number, b: number, c: number): number {
   let h = Math.imul(a + 1, 2654435761) ^ Math.imul(b | 0, 2246822519) ^ Math.imul(c + 7, 374761393);
@@ -135,6 +136,8 @@ const KIN_DEPTH = 4;
 
 const families = new WeakMap<World, Family>();
 const kinMaps = new WeakMap<World, Map<number, number[]>>();
+// who is married to whom, by person number, both ways round
+const spouseMaps = new WeakMap<World, Map<number, number>>();
 
 function newFamily(): Family {
   return { owner: new Int32Array(MAX_UNITS), clan: new Int8Array(MAX_UNITS).fill(-1) };
@@ -158,6 +161,15 @@ function kinOf(w: World): Map<number, number[]> {
   return m;
 }
 
+function spousesOf(w: World): Map<number, number> {
+  let m = spouseMaps.get(w);
+  if (!m) {
+    m = new Map<number, number>();
+    spouseMaps.set(w, m);
+  }
+  return m;
+}
+
 // the place in the list of the living person with this number, or -1
 function slotOf(w: World, pid: number): number {
   const u = w.units;
@@ -177,6 +189,8 @@ interface FamilySave {
   seen: number[][];
   // [person number, mother's number, father's number, tick of birth]
   kin: number[][];
+  // [person number, person number] of every married couple whose two are alive; a save from before marriages has none
+  marriages?: number[][];
 }
 
 // The families of the world, to be saved. Only people and animals that have been seen are listed, and the kin records of the dead who are still needed.
@@ -189,7 +203,11 @@ export function exportFamilies(w: World): FamilySave {
   }
   const kin: number[][] = [];
   kinOf(w).forEach((v, pid) => kin.push([pid, v[0], v[1], v[2]]));
-  return { v: 2, seen, kin };
+  const marriages: number[][] = [];
+  spousesOf(w).forEach((b, a) => {
+    if (a < b && slotOf(w, a) >= 0 && slotOf(w, b) >= 0) marriages.push([a, b]);
+  });
+  return { v: 2, seen, kin, marriages };
 }
 
 // A save from before person numbers has a list of [place, mother's place, father's place, tick of birth, clan] for the living only. A parent is kept when that person is alive
@@ -197,6 +215,7 @@ export function exportFamilies(w: World): FamilySave {
 export function importFamilies(w: World, data: FamilySave | number[][]): void {
   const f = newFamily();
   const kin = new Map<number, number[]>();
+  const wed = new Map<number, number>();
   const u = w.units;
   if (Array.isArray(data)) {
     const born = new Map<number, number>();
@@ -221,9 +240,16 @@ export function importFamilies(w: World, data: FamilySave | number[][]): void {
       f.clan[i] = r[2];
     }
     for (const r of data.kin) kin.set(r[0], [r[1], r[2], r[3]]);
+    if (data.marriages) {
+      for (const r of data.marriages) {
+        wed.set(r[0], r[1]);
+        wed.set(r[1], r[0]);
+      }
+    }
   }
   families.set(w, f);
   kinMaps.set(w, kin);
+  spouseMaps.set(w, wed);
 }
 
 // when a person was born, in ticks; everyone is one year (120 ticks) older every 120 ticks
@@ -257,6 +283,12 @@ export function fatherOf(w: World, i: number): number {
   return k ? livingSlot(w, k[1]) : -1;
 }
 
+// the place in the list of the living husband or wife of this person, or -1 (animals are never married)
+export function spouseOf(w: World, i: number): number {
+  const s = spousesOf(w).get(w.units.pid[i]);
+  return s === undefined ? -1 : livingSlot(w, s);
+}
+
 // The numbers of the mother and the father of the person with this number, as they were recorded, also when they have died, so that kin can be followed through people who are gone (see lineOf in succession.ts).
 export function parentsOf(w: World, pid: number): number[] {
   const k = kinOf(w).get(pid);
@@ -288,8 +320,8 @@ export function herdAround(w: World, i: number, radius: number): number {
   return c;
 }
 
-// A baby person gets the nearest grown woman who has just given birth as its mother, the nearest grown man of its kingdom as its father, and its father's clan; its genes and traits come from them (see inheritFrom in traits.ts).
-// A baby animal gets the nearest grown animal of its kind as its mother.
+// A baby person gets the nearest grown woman who has just given birth as its mother, the husband of the mother as its father (or, when she has none, the nearest grown man of its kingdom), and its father's clan;
+// its genes and traits come from them (see inheritFrom in traits.ts). A baby animal gets the nearest grown animal of its kind as its mother.
 function assignParents(w: World, f: Family, i: number): void {
   const u = w.units;
   const kin = kinOf(w);
@@ -321,6 +353,11 @@ function assignParents(w: World, f: Family, i: number): void {
       dd = d;
       dad = j;
     }
+  }
+  // a married mother's child is her husband's child, wherever he stands
+  if (mom >= 0) {
+    const husband = spouseOf(w, mom);
+    if (husband >= 0 && u.kingdom[husband] === u.kingdom[i]) dad = husband;
   }
   if (mom >= 0 || dad >= 0) {
     kin.set(u.pid[i], [mom >= 0 ? u.pid[mom] : 0, dad >= 0 ? u.pid[dad] : 0, birthTick(w, i)]);
@@ -371,8 +408,77 @@ function pruneKin(w: World): void {
   for (const p of drop) kin.delete(p);
 }
 
+// ---- marriage ----
+// Every ten seconds of game time a grown woman who is not married has this chance to marry the nearest unmarried grown man of her village and race within this many tiles,
+// unless they are kin: a person is too close to marry anyone who shares a parent or a grandparent with them (a brother or sister, a cousin) or is their parent or grandparent or child.
+// A couple stays together until one of them dies, and then the one who is left may marry again. It is worked out from hashes (see chanceOf), so it never touches the random numbers of the world.
+const MARRY_CHANCE = 0.15;
+const MARRY_RANGE = 12;
+
+// a person and the people they come from, up to this many generations up
+function lineage(w: World, pid: number, depth: number): Set<number> {
+  const s = new Set<number>([pid]);
+  let frontier = [pid];
+  for (let g = 0; g < depth; g++) {
+    const next: number[] = [];
+    for (const p of frontier) {
+      for (const q of parentsOf(w, p)) {
+        if (!s.has(q)) {
+          s.add(q);
+          next.push(q);
+        }
+      }
+    }
+    frontier = next;
+  }
+  return s;
+}
+
+function closeKin(w: World, a: number, b: number): boolean {
+  const x = lineage(w, a, 2);
+  const y = lineage(w, b, 2);
+  let hit = false;
+  x.forEach((p) => {
+    if (y.has(p)) hit = true;
+  });
+  return hit;
+}
+
+function marry(w: World): void {
+  const u = w.units;
+  const wed = spousesOf(w);
+  // a couple is parted by death
+  const parted: number[] = [];
+  wed.forEach((b, a) => {
+    if (slotOf(w, a) < 0 || slotOf(w, b) < 0) parted.push(a);
+  });
+  for (const a of parted) {
+    const b = wed.get(a);
+    wed.delete(a);
+    if (b !== undefined) wed.delete(b);
+  }
+  for (let i = 0; i < u.count; i++) {
+    if (u.alive[i] !== 1 || u.kind[i] > KIND.DWARF || u.sex[i] !== 1 || u.age[i] < ADULT_AGE || u.kingdom[i] < 0 || wed.has(u.pid[i])) continue;
+    if (!chanceOf(w, i, 29, MARRY_CHANCE)) continue;
+    let best = -1;
+    let bd = MARRY_RANGE * MARRY_RANGE;
+    queryNear(w, u.x[i], u.y[i], MARRY_RANGE, (j: number) => {
+      if (j === i || u.alive[j] !== 1 || u.kind[j] !== u.kind[i] || u.sex[j] !== 0 || u.age[j] < ADULT_AGE || u.kingdom[j] !== u.kingdom[i] || wed.has(u.pid[j])) return;
+      const d = (u.x[j] - u.x[i]) * (u.x[j] - u.x[i]) + (u.y[j] - u.y[i]) * (u.y[j] - u.y[i]);
+      if (d < bd && !closeKin(w, u.pid[i], u.pid[j])) {
+        bd = d;
+        best = j;
+      }
+    });
+    if (best < 0) continue;
+    wed.set(u.pid[i], u.pid[best]);
+    wed.set(u.pid[best], u.pid[i]);
+    record(w, 'life', personName(w, best) + ' and ' + personName(w, i) + ' were married', u.kingdom[i], u.pid[i], 0, false);
+  }
+}
+
 // Called every second of game time: finds the babies that were just born and gives them parents, notices the children who have died since the last second, and lets the starving harden;
-// with the culture law on, shared and different faiths change what kingdoms think of each other.
+// every ten seconds people marry; with the culture law on, shared and different faiths change what kingdoms think of each other.
 export function updateCulture(w: World): void {
   const u = w.units;
   const f = familyOf(w);
@@ -390,6 +496,7 @@ export function updateCulture(w: World): void {
     // a person who is starving may be hardened by it
     if (u.kind[i] < 4 && u.hunger[i] > 75 && chanceOf(w, i, 17, 0.01)) gainTrait(w, i, TRAIT.TOUGH, 'after surviving a famine');
   }
+  if (w.tick % 100 === 0) marry(w);
   // every two minutes of game time
   if (w.tick % 1200 === 0) pruneKin(w);
   if (!lawsOf(w).culture || w.tick % 100 !== 0) return;
@@ -407,6 +514,7 @@ export function updateCulture(w: World): void {
 
 // ---- moods ----
 
+// how happy a person is: the popularity of their kingdom, less their hunger, and the happiness of their own traits and genes (see modsOf in traits.ts)
 export function moodScore(w: World, i: number): number {
   const u = w.units;
   const k = u.kingdom[i];
@@ -415,6 +523,7 @@ export function moodScore(w: World, i: number): number {
   const traits = personTraits(w, i);
   if (traits.indexOf('kind') >= 0 || traits.indexOf('hardy') >= 0) m += 5;
   if (traits.indexOf('greedy') >= 0 || traits.indexOf('lazy') >= 0 || traits.indexOf('timid') >= 0) m -= 5;
+  if (u.kind[i] < 4) m += modsOf(w, i).happy;
   return m;
 }
 

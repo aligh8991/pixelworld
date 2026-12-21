@@ -1,7 +1,7 @@
 import { KIND_NAMES } from '../shared/constants';
 import { knowledgeLines } from './knowledge';
 import { carriedText } from './gear';
-import { CLAN_NAMES, personName, personTraits, clanOf, motherOf, fatherOf, childrenOf, herdAround, kingdomFaith, kingdomCulture, kingdomTongue, moodWord } from './culture';
+import { CLAN_NAMES, personName, personTraits, clanOf, motherOf, fatherOf, spouseOf, childrenOf, herdAround, kingdomFaith, kingdomCulture, kingdomTongue, moodWord } from './culture';
 import { traitNames } from './traits';
 import type { World, Kingdom } from './world';
 
@@ -18,6 +18,9 @@ function familyLines(w: World, i: number): string[] {
   if (mom >= 0) parents.push('mother ' + personName(w, mom));
   if (dad >= 0) parents.push('father ' + personName(w, dad));
   if (parents.length > 0) out.push('Family: ' + parents.join(', '));
+  // a husband or a wife (only people marry)
+  const spouse = spouseOf(w, i);
+  if (spouse >= 0) out.push((w.units.sex[spouse] === 0 ? 'Husband: ' : 'Wife: ') + personName(w, spouse));
   const kids = childrenOf(w, i);
   if (kids > 0) out.push('Children: ' + kids);
   return out;
