@@ -417,6 +417,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   };
   // The buttons of the information windows change the creature or the kingdom that was inspected, then the window is refreshed.
   // A creature is asked for by its number, a building by its tile alone (-2), so the window never jumps to a neighbour and keeps its tab.
+  // The name of an order is a new name for a realm, or the number of a trait or gene (see EditOp in protocol.ts).
   const edit = (op: EditOp, name?: string) => {
     if (!info) return;
     post({ type: 'edit', op, unit: info.unit, kingdom: info.kingdom, name });
@@ -497,7 +498,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
       <Toasts toasts={toasts} kingdoms={stats ? stats.list : []} onJump={jump} />
 
       {info && info.view && barOnly && <UnitBar info={info} view={info.view} following={following} onOpen={() => setOpenId(info.unit)} onFollow={toggleFollow} onClose={closeInfo} />}
-      {info && !barOnly && <InspectPanel info={info} stats={stats} hooks={buildingHooks} onClose={closeInfo} onEdit={(op) => edit(op)} onRename={rename} onJump={jump} />}
+      {info && !barOnly && <InspectPanel info={info} stats={stats} hooks={buildingHooks} onClose={closeInfo} onEdit={(op, arg) => edit(op, arg)} onRename={rename} onJump={jump} />}
 
       {menu && (
         <GameMenu

@@ -52,12 +52,13 @@ describe('the powers of the god over traits and genes', () => {
     expect(w.units.maxAge[i]).toBeCloseTo(before, 5);
   });
 
-  it('ignores a bad number and an animal', () => {
+  it('ignores a bad number, and leaves an animal alone', () => {
     const { w, i, order } = person();
     order('givetrait', 99);
     expect(w.units.traits[i]).toBe(0);
     const sheep = spawnUnit(w, 4, 12, 12, -1, 3);
+    const had = w.units.traits[sheep];
     applyEdit(w, { op: 'givetrait', unit: sheep, kingdom: -1, name: String(TRAIT.STRONG) });
-    expect(w.units.traits[sheep]).toBe(w.units.traits[sheep] & 0);
+    expect(w.units.traits[sheep]).toBe(had);
   });
 });
