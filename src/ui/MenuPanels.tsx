@@ -86,6 +86,7 @@ export function MenuSettings({ settings, onChange }: { settings: Settings; onCha
     onChange(s);
   };
   const set = <K extends keyof Settings>(key: K, value: Settings[K]): void => change({ ...settings, [key]: value });
+  const musicOn = settings.music !== false;
   return (
     <>
       <MSection title="Graphics">
@@ -95,13 +96,18 @@ export function MenuSettings({ settings, onChange }: { settings: Settings; onCha
         <MToggle label="Screen shaking" on={settings.screenShake} onClick={() => set('screenShake', !settings.screenShake)} hint="The screen shakes in an earthquake and when a meteor hits. Off keeps it still." />
         <MToggle label="Interface motion" on={settings.uiMotion} onClick={() => set('uiMotion', !settings.uiMotion)} hint="Windows open in a few steps, bars slide and a number flashes when it changes. Off keeps the interface still." />
       </MSection>
+      <MSection title="Sound">
+        <MToggle label="Sound effects" on={settings.sound} onClick={() => set('sound', !settings.sound)} hint="Fights, falling buildings, crowns, meteors, quakes and thunder, the news of the realms, and the wind, the rain, the birds by day and the crickets by night. Sound starts at your first touch." />
+        <MToggle label="Music" on={musicOn} onClick={() => set('music', !musicOn)} hint="A calm tune by day, a slower one by night and a dark one while there is a war." />
+        <MSlider label="Volume" value={settings.volume === undefined ? 0.7 : settings.volume} min={0} max={1} step={0.05} format={(v) => Math.round(v * 100) + '%'} onChange={(v) => set('volume', v)} />
+      </MSection>
       <MSection title="Time of day">
         <MSeg<TimeMode> options={['auto', 'day', 'night']} labels={['Auto', 'Day', 'Night']} value={settings.timeMode} onChange={(v) => set('timeMode', v)} />
         <MSlider label="Day length" value={settings.dayMinutes} min={0} max={30} step={1} format={(v) => (v === 0 ? 'always day' : v + ' min')} onChange={(v) => set('dayMinutes', v)} hint="Real minutes for a whole day and night on auto. 0 keeps it daytime." />
       </MSection>
       <MSection title="Wind">
         <MSlider label="Strength" value={settings.windStrength} min={0} max={2} step={0.1} format={(v) => v.toFixed(1)} onChange={(v) => set('windStrength', v)} />
-        <MSlider label="Speed" value={settings.windSpeed} min={0} max={3} step={0.1} format={(v) => v.toFixed(1)} onChange={(v) => set('windSpeed', v)} hint="Strength 0 keeps plants still, speed 0 freezes the gusts." />
+        <MSlider label="Speed" value={settings.windSpeed} min={0} max={3} step={0.1} format={(v) => v.toFixed(1)} onChange={(v) => set('windSpeed', v)} hint="Strength 0 keeps plants still, speed 0 freezes the gusts. The strength also sets how loud the wind is." />
         <button className="wb-btn wide" onClick={() => change({ ...settings, windStrength: 1, windSpeed: 1 })}>Reset wind</button>
       </MSection>
       <MSection title="Water">
@@ -110,7 +116,6 @@ export function MenuSettings({ settings, onChange }: { settings: Settings; onCha
       <MSection title="Game">
         <MSeg<number> options={[0, 1, 3, 5]} labels={['Off', '1 min', '3 min', '5 min']} value={settings.autosave} onChange={(v) => set('autosave', v)} />
         <p className="wb-hint">Autosave: how often the game saves itself.</p>
-        <MToggle label="Sound" on={settings.sound} onClick={() => set('sound', !settings.sound)} hint="Sound effects arrive in a later milestone." />
       </MSection>
     </>
   );

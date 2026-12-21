@@ -3,7 +3,12 @@ export type TimeMode = 'auto' | 'day' | 'night';
 export interface Settings {
   quality: 'low' | 'medium' | 'high';
   autosave: number;
+  // sound effects and the sounds of the world (wind, rain, birds, crickets)
   sound: boolean;
+  // the music (a settings file from before the music has none, and it is on)
+  music?: boolean;
+  // how loud everything is, 0 to 1 (a settings file from before the volume has none, and it is 0.7)
+  volume?: number;
   // how far plants lean in the wind (0 = still, 1 = normal, 2 = strong) and how fast the gusts roll by (0 = frozen)
   windStrength: number;
   windSpeed: number;
@@ -22,7 +27,7 @@ export interface Settings {
 }
 
 const KEY = 'pixelworld.settings';
-export const DEFAULT_SETTINGS: Settings = { quality: 'medium', autosave: 3, sound: true, windStrength: 1, windSpeed: 1, reflectStrength: 1, dayMinutes: 8, timeMode: 'auto', showFps: false, screenShake: true, uiMotion: true };
+export const DEFAULT_SETTINGS: Settings = { quality: 'medium', autosave: 3, sound: true, music: true, volume: 0.7, windStrength: 1, windSpeed: 1, reflectStrength: 1, dayMinutes: 8, timeMode: 'auto', showFps: false, screenShake: true, uiMotion: true };
 
 export function loadSettings(): Settings {
   try {
