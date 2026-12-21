@@ -1,4 +1,4 @@
-import { DT, YEAR_SEC, ADULT_AGE, T, R, B, ST, JOB, BUB, KIND, KIND_SPEED, KIND_DMG, KIND_HUNGER, WOOD_MUL, STONE_MUL, SOLID, MAX_UNITS, ORES } from '../shared/constants';
+import { DT, YEAR_SEC, ADULT_AGE, T, R, B, ST, JOB, BUB, KIND, KIND_SPEED, KIND_DMG, KIND_HUNGER, KIND_HP, WOOD_MUL, STONE_MUL, SOLID, MAX_UNITS, ORES } from '../shared/constants';
 import { FX } from '../shared/fx';
 import { BX } from '../shared/buildings';
 import { TRAIT } from '../shared/traits';
@@ -9,7 +9,7 @@ import { canBuildAt, UPGRADE } from './castle';
 import { initUnit, touch, pushEvent, tileOf, queryNear } from './world';
 import { pushFx } from './fx';
 import { gainTrait, chanceOf } from './culture';
-import { modsOf } from './traits';
+import { modsOf, hasTrait } from './traits';
 import type { World, Kingdom } from './world';
 
 // where each person was the last time we checked, to notice anyone who has stopped moving
@@ -554,20 +554,31 @@ function chase(w: World, i: number, gx: number, gy: number): void {
   }
 }
 
+// A cowardly soldier whose health has fallen below this share of the most his kind can have leaves the fight in a war and runs for home.
+// A brave soldier never loses heart when his general falls: he goes on fighting while the rest of the army scatters (see isRouting in war.ts).
+const COWARD_HEALTH = 0.4;
+
 function soldierDecide(w: World, i: number, kd: Kingdom): void {
   const u = w.units;
   if (w.pathBudget <= 0) {
     u.timer[i] = 0.2;
     return;
   }
-  // an army that lost its general runs for home and does not fight back until it has rallied
-  if (isRouting(w, kd.id)) {
+  // an army that lost its general runs for home and does not fight back until it has rallied (the brave stay and fight)
+  if (isRouting(w, kd.id) && !hasTrait(w, i, TRAIT.BRAVE)) {
     const away = Math.hypot(kd.cx - u.x[i], kd.cy - u.y[i]);
     if (away > 3) chase(w, i, kd.cx, kd.cy);
     else u.timer[i] = 1;
     return;
   }
   const foes = enemiesOf(kd.id);
+  // a cowardly soldier who is badly hurt runs for home while the war lasts
+  if (foes.length > 0 && u.hp[i] < KIND_HP[u.kind[i]] * COWARD_HEALTH && hasTrait(w, i, TRAIT.COWARDLY)) {
+    const away = Math.hypot(kd.cx - u.x[i], kd.cy - u.y[i]);
+    if (away > 3) chase(w, i, kd.cx, kd.cy);
+    else u.timer[i] = 1;
+    return;
+  }
   if (foes.length > 0) {
     let best = -1;
     let bd = 26 * 26;
@@ -617,6 +628,17 @@ function soldierDecide(w: World, i: number, kd: Kingdom): void {
   wanderPerson(w, i, kd.cx, kd.cy, 5, kd);
 }
 
+// How far from the middle of the village an idle grown-up walks: a wanderer roams far, a content person stays close, everyone else as before.
+const ROAM_WANDERER = 16;
+const ROAM_CONTENT = 4;
+const ROAM_PLAIN = 6;
+
+function roamOf(w: World, i: number): number {
+  if (hasTrait(w, i, TRAIT.WANDERER)) return ROAM_WANDERER;
+  if (hasTrait(w, i, TRAIT.CONTENT)) return ROAM_CONTENT;
+  return ROAM_PLAIN;
+}
+
 function decide(w: World, i: number): void {
   const u = w.units;
   if (u.timer[i] > 0) {
@@ -647,7 +669,7 @@ function decide(w: World, i: number): void {
   for (const sj of scored) {
     if (tryAssign(w, i, kd, sj[1])) return;
   }
-  wanderPerson(w, i, kd.cx, kd.cy, 6, kd);
+  wanderPerson(w, i, kd.cx, kd.cy, roamOf(w, i), kd);
 }
 
 function updatePerson(w: World, i: number): void {

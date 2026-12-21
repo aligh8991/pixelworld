@@ -1,14 +1,17 @@
 import { ADULT_AGE, ST } from '../shared/constants';
+import { TRAIT } from '../shared/traits';
 import { parentsOf } from './culture';
 import { releaseJob } from './units';
 import { kingdomOf } from './kingdoms';
+import { hasTrait } from './traits';
 import type { World, Kingdom } from './world';
 
 // Who inherits the crown. The crown is hereditary: when the ruler dies, it passes to the ruler's own eldest grown child (absolute primogeniture: the eldest child, a son or a daughter, as in most monarchies today),
 // then to the other children and grandchildren; with no child grown up, to the nearest kin of the ruler: brothers and sisters, then their children, then cousins, and last the parents.
+// Of equal standing an ambitious person goes first, then the eldest.
 // The heir may live in any village of the kingdom: he or she moves to the capital to be crowned (see bringToCapital).
 // The line is worked out every second while the ruler lives (see noteLine), so it is ready when the ruler dies; it is not saved, a loaded world works it out again in the first second.
-// Only when the ruler has no kin at all does the crown go to the oldest grown-up of the capital (see updateRulers in ruler.ts).
+// Only when the ruler has no kin at all does the crown go to a grown-up of the capital (see updateRulers in ruler.ts).
 // Kin is followed by person number (see Units.pid in world.ts), so it is never mixed up when the place of someone who died in the list of units is used again.
 const lineMaps = new WeakMap<World, Map<number, number[]>>();
 
@@ -44,7 +47,7 @@ function ancestors(w: World, pid: number, depth: number): Map<number, number> {
 
 // The line of succession of a ruler, from the families of the people (see culture.ts). Everyone grown up in the kingdom who is kin to the ruler is in it, in this order:
 // first the descendants (children, then grandchildren, and so on), then the nearest of the other kin (brothers and sisters, then their children and the ruler's cousins, by how many steps up
-// to a common ancestor and down again), and last the ancestors (the parents). Of equal standing the eldest comes first. Kin is followed through people who have died.
+// to a common ancestor and down again), and last the ancestors (the parents). Of equal standing the ambitious come first, then the eldest. Kin is followed through people who have died.
 function lineOf(w: World, ruler: number, kid: number): number[] {
   const u = w.units;
   const rulerPid = u.pid[ruler];
@@ -60,10 +63,10 @@ function lineOf(w: World, ruler: number, kid: number): number[] {
     });
     if (degree === 99) continue;
     const cls = theirs.has(rulerPid) ? 0 : mine.has(u.pid[j]) ? 2 : 1;
-    rows.push([cls, degree, -u.age[j], j]);
+    rows.push([cls, degree, hasTrait(w, j, TRAIT.AMBITIOUS) ? 0 : 1, -u.age[j], j]);
   }
-  rows.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
-  return rows.map((r) => r[3]);
+  rows.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]);
+  return rows.map((r) => r[4]);
 }
 
 // works out the line of succession of the ruler of a kingdom again (while the ruler lives, and when a new ruler has been crowned)

@@ -1,10 +1,13 @@
-import { T, R, B, KIND } from '../shared/constants';
+import { T, R, B, KIND, KIND_HP } from '../shared/constants';
+import { TRAIT } from '../shared/traits';
 import { touch } from './world';
 import type { World } from './world';
 import { killUnit } from './units';
 import { wreck } from './rebuild';
 import { igniteArea } from './fire';
 import { lawsOf } from './laws';
+import { hasTrait } from './traits';
+import { chanceOf } from './culture';
 
 // Big disasters last a few seconds. A meteor falls for 8 ticks and then hits: it wrecks everything in its crater, turns the middle of it into lava,
 // kills what stands in it, hurts what is near it and sets fire to what can burn around it. An earthquake shakes an area for five seconds: buildings collapse,
@@ -12,6 +15,8 @@ import { lawsOf } from './laws';
 // becomes glowing lava (a building on it is wrecked, trees and fields are gone, and people standing in it are killed unless the harm law is off). A fissure cools after a minute or two
 // into a ridge of mountain rock, so the quake leaves scars in the map, as in WorldBox. The village center cannot be destroyed, so a fissure goes round it.
 // With the harm law switched off they leave people and animals alone. Disasters are not saved with the world, and neither is how long the lava of a fissure has left to cool.
+// A blessed person is spared more by them and a cursed person less (see resistance): the reach of a meteor and the harm of a quake count for them as if it were a third smaller or a third bigger,
+// and half of the blessed who would fall into a fissure are pulled back, hurt.
 export const METEOR = 0;
 export const QUAKE = 1;
 export const METEOR_FALL = 8;
@@ -22,6 +27,9 @@ export const MAX_EFFECTS = 10;
 export const FISSURE_COOL = 900;
 const FISSURE_SPREAD = 600;
 const MAX_HEADS = 40;
+// how much a disaster is held off from a blessed person, and how much nearer it comes to a cursed person; everyone else is 1
+export const BLESSED_RESIST = 1.5;
+export const CURSED_RESIST = 0.7;
 
 // the tip of one crack on its way out from the middle of an earthquake
 interface Head {
@@ -62,6 +70,14 @@ function fissuresOf(w: World): Map<number, number> {
     fissureByWorld.set(w, m);
   }
   return m;
+}
+
+// how well a person stands up to a disaster: more than 1 for the blessed, less than 1 for the cursed, 1 for everyone else and for animals
+export function resistance(w: World, i: number): number {
+  if (w.units.kind[i] >= 4) return 1;
+  if (hasTrait(w, i, TRAIT.BLESSED)) return BLESSED_RESIST;
+  if (hasTrait(w, i, TRAIT.CURSED)) return CURSED_RESIST;
+  return 1;
 }
 
 // a disaster that is already going on near the spot is not started a second time while the player drags over it
@@ -106,7 +122,8 @@ function impact(w: World, e: Effect): void {
     const u = w.units;
     for (let i = 0; i < u.count; i++) {
       if (u.alive[i] === 0 || u.kind[i] >= KIND.FISHBOAT) continue;
-      const d = Math.hypot(u.x[i] - e.x, u.y[i] - e.y);
+      // the blessed stand farther from the blast and the cursed nearer to it, as far as the blast can tell
+      const d = Math.hypot(u.x[i] - e.x, u.y[i] - e.y) * resistance(w, i);
       if (d <= r * 1.2) {
         killUnit(w, i, 'meteor');
       } else if (d <= r * 2.2) {
@@ -214,14 +231,16 @@ function shake(w: World, e: Effect): void {
   const u = w.units;
   for (let i = 0; i < u.count; i++) {
     if (u.alive[i] === 0 || u.kind[i] >= KIND.FISHBOAT) continue;
-    // whoever stands where the ground splits falls into the lava
+    const luck = resistance(w, i);
+    // whoever stands where the ground splits falls into the lava (half of the blessed are pulled back, hurt)
     if (split.size > 0 && split.has(Math.floor(u.y[i]) * n + Math.floor(u.x[i]))) {
-      killUnit(w, i, 'earthquake');
+      if (luck > 1 && chanceOf(w, i, 43, 0.5)) u.hp[i] = Math.min(u.hp[i], KIND_HP[u.kind[i]] * 0.2);
+      else killUnit(w, i, 'earthquake');
       continue;
     }
     if (Math.hypot(u.x[i] - e.x, u.y[i] - e.y) > e.r) continue;
-    if (w.rng.chance(0.08 + 0.15 * fade)) {
-      u.hp[i] -= 30;
+    if (w.rng.chance((0.08 + 0.15 * fade) / luck)) {
+      u.hp[i] -= 30 / luck;
       if (u.hp[i] <= 0) killUnit(w, i, 'earthquake');
     }
   }
