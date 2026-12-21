@@ -7,6 +7,8 @@ import type { Bus } from './synth';
 // The sound of the game: the sound effects, the sounds of the world (wind, rain, birds by day, crickets by night) and the music, all made in the browser (see synth.ts).
 // A phone lets a page make sound only after the player has touched it, so the engine wakes up on the first touch. Sound stops when the page is hidden.
 // What is heard is planned in plan.ts; this file only plays it. With sound and music both off, the engine sleeps and uses no power.
+// The music has two parts. By day, when there is no war, the guitar piece plays (public/music/lantern_road.ogg, made by tools/make_music.py); it is a file, so it is used only when it has loaded.
+// By night and in war, and by day too when the file is not there, the tunes made in the browser play. The Music switch of the settings turns both off.
 interface Config {
   sound: boolean;
   music: boolean;
@@ -20,6 +22,11 @@ const MAX_VOICES = 20;
 const MAX_CUES = 8;
 // the volume of the music against the sound effects
 const MUSIC_LEVEL = 0.45;
+// the file of the guitar piece, from the folder of the page, and how loud it plays
+const GUITAR_FILE = 'music/lantern_road.ogg';
+const GUITAR_LEVEL = 0.8;
+// how long the guitar keeps playing, silent, after it is not wanted, before it is paused; a short break in the day then does not restart the piece
+const GUITAR_PAUSE_MS = 8000;
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -28,6 +35,10 @@ class SoundEngine {
   private sfx: GainNode | null = null;
   private amb: GainNode | null = null;
   private mus: GainNode | null = null;
+  private track: GainNode | null = null;
+  private guitar: HTMLAudioElement | null = null;
+  private guitarOk = false;
+  private guitarSince = 0;
   private windGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
   private cfg: Config = { sound: true, music: true, volume: 0.7, wind: 1 };
@@ -50,8 +61,10 @@ class SoundEngine {
     for (const name of ['pointerdown', 'touchend', 'keydown']) document.addEventListener(name, wake, { passive: true });
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
-      if (document.visibilityState === 'hidden') void this.ctx.suspend();
-      else this.wakeUp();
+      if (document.visibilityState === 'hidden') {
+        if (this.guitar) this.guitar.pause();
+        void this.ctx.suspend();
+      } else this.wakeUp();
     });
   }
 
@@ -139,10 +152,16 @@ class SoundEngine {
     feedback.connect(delay);
     delay.connect(wet);
     wet.connect(master);
+    // the guitar piece has its room in the file, so it goes straight to the master, silent until it is wanted
+    const track = ctx.createGain();
+    track.gain.value = 0;
+    track.connect(master);
     this.master = master;
     this.sfx = sfx;
     this.amb = amb;
     this.mus = mus;
+    this.track = track;
+    this.loadGuitar(ctx, track);
     // the wind and the rain are noise that never stops, and only their volume changes
     this.windGain = this.loop(ctx, amb, 'bandpass', 450, 0.4);
     this.rainGain = this.loop(ctx, amb, 'highpass', 1800, 0.5);
@@ -150,6 +169,27 @@ class SoundEngine {
     this.levels();
     this.wakeUp();
     if (this.running) this.begin();
+  }
+
+  // starts to load the guitar piece; when the file is not there or cannot be played, the made tunes stay
+  private loadGuitar(ctx: AudioContext, dest: AudioNode): void {
+    if (typeof Audio === 'undefined') return;
+    const el = new Audio();
+    el.loop = true;
+    el.preload = 'auto';
+    el.addEventListener('canplaythrough', () => {
+      this.guitarOk = true;
+    });
+    el.addEventListener('error', () => {
+      this.guitarOk = false;
+    });
+    el.src = new URL(GUITAR_FILE, document.baseURI).href;
+    try {
+      ctx.createMediaElementSource(el).connect(dest);
+    } catch (e) {
+      return;
+    }
+    this.guitar = el;
   }
 
   private loop(ctx: AudioContext, dest: AudioNode, type: BiquadFilterType, freq: number, q: number): GainNode {
@@ -200,18 +240,36 @@ class SoundEngine {
       this.windGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2);
       this.rainGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2);
     }
+    if (this.ctx && this.track) this.track.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2);
+    if (this.guitar) this.guitar.pause();
   }
 
   private later(fn: () => void, ms: number): void {
     this.timers.push(window.setTimeout(fn, ms));
   }
 
-  // twice a second: the wind and the rain follow the weather and the settings
+  // whether the guitar piece is the music right now: on, in the day, in peace, and loaded
+  private guitarTurn(): boolean {
+    return this.guitarOk && this.cfg.music && moodOf(this.day, this.war) === 'calm';
+  }
+
+  // twice a second: the wind and the rain follow the weather and the settings, and the guitar comes and goes
   private tick(): void {
     if (!this.ctx || !this.windGain || !this.rainGain || !this.ready()) return;
     const t = this.ctx.currentTime;
     this.windGain.gain.setTargetAtTime(this.cfg.sound ? 0.02 + 0.045 * this.cfg.wind : 0, t, 0.6);
     this.rainGain.gain.setTargetAtTime(this.cfg.sound ? this.rain * 0.14 : 0, t, 0.6);
+    const el = this.guitar;
+    if (!el || !this.track) return;
+    const want = this.guitarTurn();
+    this.track.gain.setTargetAtTime(want ? GUITAR_LEVEL : 0, t, 1.5);
+    const now = performance.now();
+    if (want) {
+      this.guitarSince = now;
+      if (el.paused) el.play().catch(() => undefined);
+    } else if (!el.paused && now - this.guitarSince > GUITAR_PAUSE_MS) {
+      el.pause();
+    }
   }
 
   // a bird now and then by day (not in the rain), and crickets by night
@@ -225,10 +283,10 @@ class SoundEngine {
     if (this.running) this.later(() => this.birdsAndCrickets(), 2500 + Math.random() * 5000);
   }
 
-  // the next note of the tune, and then the one after it
+  // the next note of the made tune (silent while the guitar piece is the music), and then the one after it
   private music(): void {
     let wait = 3000;
-    if (this.running && this.ready() && this.cfg.music && this.ctx && this.bus && this.mus) {
+    if (this.running && this.ready() && this.cfg.music && this.ctx && this.bus && this.mus && !this.guitarTurn()) {
       const mood = moodOf(this.day, this.war);
       const next = nextNote(mood, Math.random, this.step);
       this.step = next.step;
