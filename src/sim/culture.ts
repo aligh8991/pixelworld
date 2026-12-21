@@ -410,8 +410,9 @@ function pruneKin(w: World): void {
 
 // ---- marriage ----
 // Every ten seconds of game time a grown woman who is not married has this chance to marry the nearest unmarried grown man of her village and race within this many tiles,
-// unless they are kin: a person is too close to marry anyone who shares a parent or a grandparent with them (a brother or sister, a cousin) or is their parent or grandparent or child.
+// unless they are too close: a parent and a child, a grandparent and a grandchild, and two who share a mother or a father (brothers and sisters, whole or half) may not marry. Cousins may.
 // A couple stays together until one of them dies, and then the one who is left may marry again. It is worked out from hashes (see chanceOf), so it never touches the random numbers of the world.
+// The men near her are found with the grid of the units, which is made again every tick (see rebuildGrid in world.ts).
 const MARRY_CHANCE = 0.15;
 const MARRY_RANGE = 12;
 
@@ -434,9 +435,11 @@ function lineage(w: World, pid: number, depth: number): Set<number> {
   return s;
 }
 
-function closeKin(w: World, a: number, b: number): boolean {
-  const x = lineage(w, a, 2);
-  const y = lineage(w, b, 2);
+// too close to marry: one comes from the other (a child, a grandchild), or they have a parent in common
+function tooClose(w: World, a: number, b: number): boolean {
+  if (lineage(w, a, 2).has(b) || lineage(w, b, 2).has(a)) return true;
+  const x = lineage(w, a, 1);
+  const y = lineage(w, b, 1);
   let hit = false;
   x.forEach((p) => {
     if (y.has(p)) hit = true;
@@ -465,7 +468,7 @@ function marry(w: World): void {
     queryNear(w, u.x[i], u.y[i], MARRY_RANGE, (j: number) => {
       if (j === i || u.alive[j] !== 1 || u.kind[j] !== u.kind[i] || u.sex[j] !== 0 || u.age[j] < ADULT_AGE || u.kingdom[j] !== u.kingdom[i] || wed.has(u.pid[j])) return;
       const d = (u.x[j] - u.x[i]) * (u.x[j] - u.x[i]) + (u.y[j] - u.y[i]) * (u.y[j] - u.y[i]);
-      if (d < bd && !closeKin(w, u.pid[i], u.pid[j])) {
+      if (d < bd && !tooClose(w, u.pid[i], u.pid[j])) {
         bd = d;
         best = j;
       }

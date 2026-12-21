@@ -3,6 +3,7 @@ import { createKingdom } from '../src/sim/kingdom';
 import { spawnUnit, killUnit } from '../src/sim/units';
 import { updateCulture, spouseOf, exportFamilies, importFamilies, moodScore } from '../src/sim/culture';
 import { giveTrait } from '../src/sim/traits';
+import { rebuildGrid } from '../src/sim/world';
 import { TRAIT } from '../src/shared/traits';
 import { flatWorld } from './helpers';
 import type { World } from '../src/sim/world';
@@ -18,10 +19,11 @@ function pair() {
   return { w, kd, man, woman };
 }
 
-// every tenth second is a time for marrying
+// every tenth second is a time for marrying; the grid of the units is made again before each one, as a tick does
 function turns(w: World, from: number, count: number): void {
   for (let t = from; t < from + count; t++) {
     w.tick = t * 100;
+    rebuildGrid(w);
     updateCulture(w);
   }
 }
@@ -41,6 +43,31 @@ describe('marriage', () => {
     turns(w, 1, 300);
     expect(spouseOf(w, man)).toBe(-1);
     expect(spouseOf(w, woman)).toBe(-1);
+  });
+
+  it('a half brother and a half sister never marry', () => {
+    const { w, man, woman } = pair();
+    const u = w.units;
+    importFamilies(w, { v: 2, seen: [], kin: [[u.pid[man], 9001, 9002, 0], [u.pid[woman], 9001, 9003, 0]] });
+    turns(w, 1, 300);
+    expect(spouseOf(w, man)).toBe(-1);
+  });
+
+  it('a grandfather and a granddaughter never marry', () => {
+    const { w, man, woman } = pair();
+    const u = w.units;
+    importFamilies(w, { v: 2, seen: [], kin: [[u.pid[woman], 9001, 9002, 0], [9001, u.pid[man], 9003, 0]] });
+    turns(w, 1, 300);
+    expect(spouseOf(w, man)).toBe(-1);
+  });
+
+  it('cousins may marry', () => {
+    const { w, man, woman } = pair();
+    const u = w.units;
+    // the two have different parents, who are brother and sister: the same grandparents
+    importFamilies(w, { v: 2, seen: [], kin: [[u.pid[man], 8001, 8002, 0], [u.pid[woman], 8003, 8004, 0], [8001, 7001, 7002, 0], [8003, 7001, 7002, 0]] });
+    turns(w, 1, 200);
+    expect(spouseOf(w, man)).toBe(woman);
   });
 
   it('a widow is free to marry again', () => {
