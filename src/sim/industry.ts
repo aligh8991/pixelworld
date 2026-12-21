@@ -1,5 +1,6 @@
 import { B, T, R, JOB, ADULT_AGE } from '../shared/constants';
 import { BX } from '../shared/buildings';
+import { TRAIT } from '../shared/traits';
 import { houseFits, insideRing, planMap } from './castle';
 import { onLot } from './layout';
 import { popularityBonus } from './bonus';
@@ -8,7 +9,7 @@ import { courtEffects } from './court';
 import { cultureEffects, chanceOf, personName } from './culture';
 import { knowledgeEffects } from './knowledge';
 import { rulerOf } from './ruler';
-import { modsOf } from './traits';
+import { modsOf, hasTrait } from './traits';
 import { record } from './chronicle';
 import type { World, Kingdom } from './world';
 
@@ -53,7 +54,7 @@ const COST: Record<number, number[]> = {
 const FOOD_ROOM = 150;
 const GRANARY_ROOM = 250;
 
-// A village has one field for every ten people (see kingdom.ts), so each farmer has to feed more mouths than before.
+// Each farmer has to feed more mouths than before: a village has one field for every ten people (see kingdom.ts).
 // On top of what a harvest gives (3 food for a field, 5 for fertile ground, in units.ts) every farmer at work brings in this much food a second.
 export const FARM_FOOD_PER_SECOND = 0.55;
 
@@ -64,12 +65,13 @@ export const GOLD_SALE = { food: 8, wood: 6, stone: 4 };
 export const TREASURE_CAP = 6;
 
 // What the traits of the people add to a village (see traits.ts), worked out every second for the grown-ups of each village:
-// the happiness points of the people count as an average (0.7 points of popularity for each point), up to 8 either way;
+// the happiness points of the people count as an average (0.7 points of popularity for each point), up to 8 either way, and a pious person in a village with a temple counts 4 points more;
 // the aura of kind and cruel people counts for the whole village (0.15 points for each point), up to 4 either way;
 // a ruler's rule stat shapes the court (8 points of popularity for a full 1.0 above or below the plain value), when the rulers law is on;
 // and luck: every second a person with luck points has a small chance (this much for each point) to find a nugget of gold, or, with bad luck, to spill a sack of grain.
 const HAPPY_WEIGHT = 0.7;
 const HAPPY_LIMIT = 8;
+const HOLY_HAPPY = 4;
 const AURA_WEIGHT = 0.15;
 const AURA_LIMIT = 4;
 const RULE_WEIGHT = 8;
@@ -242,6 +244,8 @@ function luckHappens(w: World, i: number, luck: number): void {
 export function updateIndustry(w: World): void {
   popularityBonus.length = 0;
   const u = w.units;
+  // what each village has built, worked out once for the people (the pious are happier where there is a temple) and for the village itself
+  const builtBy: number[][] = w.kingdoms.map((kd) => (kd.alive ? builtCounts(w, kd) : []));
   const adults: number[] = new Array(w.kingdoms.length).fill(0);
   const happy: number[] = new Array(w.kingdoms.length).fill(0);
   const aura: number[] = new Array(w.kingdoms.length).fill(0);
@@ -251,7 +255,8 @@ export function updateIndustry(w: World): void {
       adults[k]++;
       // what the traits and genes of this person add to the spirit of the village, and the chance of luck (worked out from a hash, so it never touches the random numbers)
       const m = modsOf(w, i);
-      happy[k] += m.happy;
+      const holy = builtBy[k] && builtBy[k][BX.TEMPLE] > 0 && hasTrait(w, i, TRAIT.PIOUS) ? HOLY_HAPPY : 0;
+      happy[k] += m.happy + holy;
       aura[k] += m.aura;
       if (m.luck !== 0 && chanceOf(w, i, 23, LUCK_CHANCE * Math.abs(m.luck))) luckHappens(w, i, m.luck);
     }
@@ -261,7 +266,7 @@ export function updateIndustry(w: World): void {
     if (!kd.alive) continue;
     let harbor = false;
     for (const p of kd.plan) if (p.t === B.HARBOR && p.st === 2) harbor = true;
-    const built = builtCounts(w, kd);
+    const built = builtBy[kd.id];
     planEconomy(w, kd, built, harbor);
 
     // food spoils above what the kingdom can store

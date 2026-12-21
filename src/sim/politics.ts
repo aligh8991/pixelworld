@@ -1,4 +1,5 @@
 import { B, R, T, ADULT_AGE } from '../shared/constants';
+import { TRAIT } from '../shared/traits';
 import { createKingdom } from './kingdom';
 import { releaseJob } from './units';
 import { pushEvent, touch } from './world';
@@ -8,7 +9,7 @@ import { lawsOf } from './laws';
 import { atWar, declareWar, makePeace, enemiesOf, warReady, soldier } from './war';
 import { allied, setAlliance, alliesOf, opinionOf, addOpinion } from './relations';
 import { sameKingdom } from './kingdoms';
-import { modsOf } from './traits';
+import { modsOf, hasTrait } from './traits';
 
 // Diplomacy and rebellions.
 // The player's buttons (war, peace, alliance, rebellion) always work and act on the kingdom that was inspected: war and alliance on the nearest other kingdom that is not already an enemy or an ally,
@@ -17,7 +18,7 @@ import { modsOf } from './traits';
 // a pair that likes each other enough becomes allies (at most three alliances each), allies who come to dislike each other part ways, and a pair that dislikes each other may go to war.
 // The diplomacy stat of a ruler (see traits.ts: charismatic and hotheaded rulers) sways it too: 20 points of liking for each 1.0 above or below the plain value,
 // and a hotheaded ruler makes the chance of a war between rivals greater, up to half as much again, a charismatic one smaller.
-// A kingdom whose people are unhappy may rebel.
+// A kingdom whose people are unhappy may rebel. In a rebellion the ambitious are the first to go with the rebels and the loyal the last.
 // Villages of the same kingdom are not allies, they are one kingdom: they have no opinions of each other, never part ways and never make or end an alliance (their alliance is only how the war code sees them).
 export const ALLY_AT = 12;
 export const PART_AT = -5;
@@ -125,8 +126,16 @@ export function playerUnally(w: World, id: number): number {
   return ended;
 }
 
+// who goes with the rebels first: the ambitious, then everyone else, and the loyal last
+function leaning(w: World, i: number): number {
+  if (hasTrait(w, i, TRAIT.LOYAL)) return 1;
+  if (hasTrait(w, i, TRAIT.AMBITIOUS)) return -1;
+  return 0;
+}
+
 // A rebellion: about a third of the grown-ups (never the ruler) settle on the far side of the kingdom's land, take the ground around them and the same share of its supplies,
 // and found a kingdom of their own that is at war with the old one. The men take up arms. It needs at least 6 grown-ups and some free ground 9 to 16 tiles from the center.
+// The ambitious go first, the loyal last, and of equal kind those nearest the new village.
 export function startRebellion(w: World, id: number): boolean {
   const kd = living(w, id);
   if (!kd) return false;
@@ -201,7 +210,7 @@ export function startRebellion(w: World, id: number): boolean {
   pushEvent(w, 'rebel', rebel.name + ' rose in rebellion against ' + kd.name, sx, sy, rebel.id);
   // the war comes before the men take up arms, because it makes sure the war records belong to this world
   declareWar(w, id, rebel.id, kd.name + ' is at war with the rebels of ' + rebel.name);
-  cands.sort((p, q) => Math.hypot(u.x[p] - sx, u.y[p] - sy) - Math.hypot(u.x[q] - sx, u.y[q] - sy));
+  cands.sort((p, q) => leaning(w, p) - leaning(w, q) || Math.hypot(u.x[p] - sx, u.y[p] - sy) - Math.hypot(u.x[q] - sx, u.y[q] - sy));
   const count = Math.max(3, Math.floor(cands.length * REBEL_SHARE));
   for (let k = 0; k < count; k++) {
     const m = cands[k];

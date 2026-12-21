@@ -7,10 +7,12 @@ import { pushFx } from './fx';
 import { personName, gainTrait, chanceOf } from './culture';
 import { kingdomOf, capitalOf } from './kingdoms';
 import { noteLine, takeHeir, bringToCapital } from './succession';
+import { hasTrait } from './traits';
 
 // Every kingdom has one ruler, who lives in its capital. Every village has a mayor, the oldest grown-up of the village after the ruler.
-// The crown is hereditary (see succession.ts): the ruler's own children come first, then the nearest kin; only a ruler with no kin at all is followed by the oldest grown-up of the capital.
-// The history says which it was. The first ruler of a kingdom is the oldest grown-up of its capital. The screen shows a golden flash where a new ruler stands.
+// The crown is hereditary (see succession.ts): the ruler's own children come first, then the nearest kin; only a ruler with no kin at all is followed by a grown-up of the capital:
+// an ambitious one, who seeks the crown, if there is one, otherwise the oldest.
+// The history says which it was. The first ruler of a kingdom is chosen the same way. The screen shows a golden flash where a new ruler stands.
 // A ruler has a trait. With the rulers law on (see court.ts) the trait shapes the economy of all the villages of the kingdom: a wise ruler makes more food,
 // an industrious one more wood and stone, a greedy one taxes the people heavily and a kind one lightly. Rulers and mayors are saved with the world (see extras.ts).
 // A ruler who is crowned may become charismatic (see gainTrait in culture.ts).
@@ -119,9 +121,10 @@ export function updateRulers(w: World): void {
   const rulers = rulersOf(w);
   const mayors = mayorsOf(w);
   const u = w.units;
-  // the oldest and the second oldest grown-up of every village
+  // the oldest and the second oldest grown-up of every village, and the oldest ambitious one
   const oldest = new Map<number, number>();
   const second = new Map<number, number>();
+  const bold = new Map<number, number>();
   for (let i = 0; i < u.count; i++) {
     if (u.alive[i] === 0 || u.kind[i] >= 4 || u.kingdom[i] < 0 || u.age[i] < ADULT_AGE) continue;
     const k = u.kingdom[i];
@@ -134,6 +137,10 @@ export function updateRulers(w: World): void {
     } else {
       const s = second.get(k);
       if (s === undefined || u.age[i] > u.age[s]) second.set(k, i);
+    }
+    if (hasTrait(w, i, TRAIT.AMBITIOUS)) {
+      const b = bold.get(k);
+      if (b === undefined || u.age[i] > u.age[b]) bold.set(k, i);
     }
   }
   // the rulers, one for every kingdom
@@ -156,11 +163,12 @@ export function updateRulers(w: World): void {
       pushEvent(w, 'ruler', rulerTitle(capital.race, u.sex[old.unit] === 1) + ' ' + old.name + ' of ' + capital.name + (u.alive[old.unit] === 1 ? ' no longer rules from the capital' : ' has died'), capital.cx, capital.cy, cap);
       rulers.delete(kid);
     }
-    // the first of the line who is alive and grown up inherits the crown (and moves to the capital if need be); without one the oldest grown-up of the capital is crowned
+    // the first of the line who is alive and grown up inherits the crown (and moves to the capital if need be); without one an ambitious grown-up of the capital, or else the oldest, is crowned
     let heir = takeHeir(w, kid, old ? old.unit : -1);
     const inherited = heir >= 0;
     if (!inherited) {
-      const next = oldest.get(cap);
+      const seeker = bold.get(cap);
+      const next = seeker !== undefined ? seeker : oldest.get(cap);
       if (next === undefined) continue;
       heir = next;
     }

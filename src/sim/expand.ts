@@ -1,4 +1,5 @@
 import { ADULT_AGE, KIND, KINGDOM_COLORS, T, R } from '../shared/constants';
+import { TRAIT } from '../shared/traits';
 import { foundKingdom, findSettleSite } from './kingdom';
 import { enemiesOf, isSoldier } from './war';
 import { findPath } from './pathfind';
@@ -8,6 +9,7 @@ import { isRanked } from './duties';
 import { rulerOf } from './ruler';
 import type { Trait } from './ruler';
 import { releaseJob } from './units';
+import { hasTrait } from './traits';
 import { pushEvent } from './world';
 import type { World, Village } from './world';
 
@@ -15,11 +17,11 @@ import type { World, Village } from './world';
 // - Settlers: a village that has grown to more than 45 people sends settlers to found a new village on land of the same island that they can walk to. The kingdom needs a ruler (WorldBox: an adult king),
 //   none of its villages may be at war, and none of its villages may have 30 people or fewer (the villages it already has must be grown up before it founds another).
 //   The place is chosen by the land, not by a pattern: the settlers look at a dozen places at different distances and in different directions, and the best land wins (see pickSite).
-//   A ruler or a mayor never goes as a settler (see duties.ts).
+//   A ruler or a mayor never goes as a settler (see duties.ts). Of the rest, wanderers go first, then the ambitious (who dream of founding a village), then everyone else, and the content last (see settlerRank).
 // - The village limit: a kingdom has as many villages as its founding species allows (humans 5, orcs 4, elves 3, dwarves 3), and one more for having a ruler, and more for a wise,
 //   industrious or kind ruler (WorldBox: +1 for the king and +1 for every six points of stewardship). It founds no village past the limit.
-// - Loyalty: a village that is not the capital loses loyalty when the kingdom is over its village limit and when it lies far from the capital, and gains it by being content.
-//   A village whose loyalty stays below zero breaks away and becomes a kingdom of its own. The capital never leaves.
+// - Loyalty: a village that is not the capital loses loyalty when the kingdom is over its village limit and when it lies far from the capital, and gains it by being content;
+//   its loyal people hold it to the kingdom and its ambitious people pull it away (see spirit). A village whose loyalty stays below zero breaks away and becomes a kingdom of its own. The capital never leaves.
 // - Roads: a daughter village is joined to the village that founded it by a road from gate to gate that winds over the land (see linkroads.ts).
 const EXPAND_POP = 45;
 // the villages that a kingdom has already must have more people than this before it founds another
@@ -39,6 +41,8 @@ const STEWARDSHIP: Record<Trait, number> = { wise: 2, kind: 1, industrious: 1, g
 // loyalty: the number of checks in a row below zero before a village breaks away, and how far from the capital a village can lie before it minds
 const UNREST_CHECKS = 3;
 const NEAR_CAPITAL = 60;
+// how many points of loyalty a village gains if all its grown-ups are loyal, or loses if all of them are ambitious
+const SPIRIT_WEIGHT = 20;
 
 // how many villages a kingdom (given by its number) may have
 export function villageLimit(w: World, kingdom: number): number {
@@ -48,13 +52,28 @@ export function villageLimit(w: World, kingdom: number): number {
   return base + (ruler ? 1 + STEWARDSHIP[ruler.trait] : 0);
 }
 
+// the loyal and the ambitious among the grown-ups of a village: the share of loyal ones less the share of ambitious ones, times the weight
+function spirit(w: World, village: Village): number {
+  const u = w.units;
+  let adults = 0;
+  let loyal = 0;
+  let bold = 0;
+  for (let i = 0; i < u.count; i++) {
+    if (u.alive[i] !== 1 || u.kind[i] >= 4 || u.kingdom[i] !== village.id || u.age[i] < ADULT_AGE) continue;
+    adults++;
+    if (hasTrait(w, i, TRAIT.LOYAL)) loyal++;
+    if (hasTrait(w, i, TRAIT.AMBITIOUS)) bold++;
+  }
+  return adults === 0 ? 0 : (SPIRIT_WEIGHT * (loyal - bold)) / adults;
+}
+
 // how loyal a village is to its kingdom: from about 100 (content, near the capital) down below zero
 export function loyaltyOf(w: World, village: Village): number {
   const kid = kingdomOf(w, village.id);
   const cap = w.kingdoms[capitalOf(w, kid)];
   const over = Math.max(0, kingdomVillages(w, village.id).length - villageLimit(w, kid));
   const far = cap ? Math.max(0, Math.hypot(village.cx - cap.cx, village.cy - cap.cy) - NEAR_CAPITAL) : 0;
-  return 50 + (village.popularity - 50) * 0.4 - over * 25 - far * 0.7;
+  return 50 + (village.popularity - 50) * 0.4 - over * 25 - far * 0.7 + spirit(w, village);
 }
 
 // How good the land round a place is for a village, in the eyes of settlers: land to stand on and fields to sow (fertile ground most), a few trees, water close by (a coast or a river:
@@ -115,6 +134,14 @@ function pickSite(w: World, kd: Village): number {
   return -1;
 }
 
+// who goes as a settler first: a wanderer (2), then an ambitious person (1), then anyone (0), and a content person last (-2); of equal rank the order of the list of people, as before
+function settlerRank(w: World, i: number): number {
+  if (hasTrait(w, i, TRAIT.WANDERER)) return 2;
+  if (hasTrait(w, i, TRAIT.AMBITIOUS)) return 1;
+  if (hasTrait(w, i, TRAIT.CONTENT)) return -2;
+  return 0;
+}
+
 // founds a village of the same kingdom for settlers from kd; true if one was founded
 function settle(w: World, kd: Village): boolean {
   const n = w.size;
@@ -130,6 +157,8 @@ function settle(w: World, kd: Village): boolean {
   if (site < 0) return false;
   const sx = site % n;
   const sy = (site - sx) / n;
+  men.sort((a, b) => settlerRank(w, b) - settlerRank(w, a));
+  women.sort((a, b) => settlerRank(w, b) - settlerRank(w, a));
   const settlers = men.slice(0, SETTLERS_EACH).concat(women.slice(0, SETTLERS_EACH));
   for (const i of settlers) {
     releaseJob(w, i);
