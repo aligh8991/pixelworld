@@ -1,4 +1,4 @@
-import { ADULT_AGE, KIND, KINGDOM_COLORS, T, R } from '../shared/constants';
+import { ADULT_AGE, KIND, KINGDOM_COLORS, T, R, ST } from '../shared/constants';
 import { TRAIT } from '../shared/traits';
 import { foundKingdom, findSettleSite } from './kingdom';
 import { enemiesOf, isSoldier } from './war';
@@ -10,6 +10,8 @@ import { rulerOf } from './ruler';
 import type { Trait } from './ruler';
 import { releaseJob } from './units';
 import { hasTrait } from './traits';
+import { chanceOf, personName } from './culture';
+import { record } from './chronicle';
 import { pushEvent } from './world';
 import type { World, Village } from './world';
 
@@ -23,6 +25,7 @@ import type { World, Village } from './world';
 // - Loyalty: a village that is not the capital loses loyalty when the kingdom is over its village limit and when it lies far from the capital, and gains it by being content;
 //   its loyal people hold it to the kingdom and its ambitious people pull it away (see spirit). A village whose loyalty stays below zero breaks away and becomes a kingdom of its own. The capital never leaves.
 // - Roads: a daughter village is joined to the village that founded it by a road from gate to gate that winds over the land (see linkroads.ts).
+// - Wanderers: a grown wanderer may leave the village and the kingdom for good, and live as a free person (see leaveWanderers).
 const EXPAND_POP = 45;
 // the villages that a kingdom has already must have more people than this before it founds another
 const MIN_FELLOW_POP = 30;
@@ -43,6 +46,9 @@ const UNREST_CHECKS = 3;
 const NEAR_CAPITAL = 60;
 // how many points of loyalty a village gains if all its grown-ups are loyal, or loses if all of them are ambitious
 const SPIRIT_WEIGHT = 20;
+// the chance, at every check (every ten seconds), that a grown wanderer leaves for good, and the size a village must have for anyone to leave it
+export const WANDERER_LEAVES = 0.004;
+const MIN_HOME_POP = 20;
 
 // how many villages a kingdom (given by its number) may have
 export function villageLimit(w: World, kingdom: number): number {
@@ -238,10 +244,34 @@ function checkLoyalty(w: World): void {
   }
 }
 
-// once a second the roads between villages are laid; every ten seconds villages that are big enough found daughter villages, and villages that are unhappy with their kingdom break away
+// A grown wanderer may leave the village for good: at every check each of them has this chance (WANDERER_LEAVES unless another is given). The one who goes leaves the kingdom and lives as a free person,
+// and the chronicle says so. A ruler, a mayor and a soldier never go, and neither does anyone from a village of 20 people or fewer. Returns how many left.
+export function leaveWanderers(w: World, chance: number = WANDERER_LEAVES): number {
+  const u = w.units;
+  let gone = 0;
+  for (let i = 0; i < u.count; i++) {
+    if (u.alive[i] !== 1 || u.kind[i] >= 4 || u.kingdom[i] < 0 || u.age[i] < ADULT_AGE || !hasTrait(w, i, TRAIT.WANDERER)) continue;
+    const kd = w.kingdoms[u.kingdom[i]];
+    if (!kd || !kd.alive || kd.pop <= MIN_HOME_POP || isSoldier(i) || isRanked(w, i)) continue;
+    const ruler = rulerOf(w, kingdomOf(w, kd.id));
+    if (ruler && ruler.unit === i) continue;
+    if (!chanceOf(w, i, 31, chance)) continue;
+    record(w, 'life', personName(w, i) + ' left ' + kd.name + ' for good, to wander the world', kd.id, u.pid[i], 0, false);
+    releaseJob(w, i);
+    u.kingdom[i] = -1;
+    u.state[i] = ST.IDLE;
+    u.path[i] = null;
+    u.timer[i] = 0;
+    gone++;
+  }
+  return gone;
+}
+
+// once a second the roads between villages are laid; every ten seconds villages that are big enough found daughter villages, villages that are unhappy with their kingdom break away, and wanderers may leave
 export function updateExpansion(w: World): void {
   layLinkRoads(w);
   const phase = w.tick % 100;
   if (phase === 20) expandVillages(w);
   else if (phase === 40) checkLoyalty(w);
+  else if (phase === 60) leaveWanderers(w);
 }
