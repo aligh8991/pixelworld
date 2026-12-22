@@ -9,6 +9,10 @@ export interface Settings {
   music?: boolean;
   // how loud everything is, 0 to 1 (a settings file from before the volume has none, and it is 0.7)
   volume?: number;
+  // how loud the music is against the rest, 0 to 1 (an older settings file has none, and it is 0.8)
+  musicVolume?: number;
+  // how loud the sound effects and the sounds of the world are, 0 to 1 (an older settings file has none, and it is 1)
+  soundVolume?: number;
   // how far plants lean in the wind (0 = still, 1 = normal, 2 = strong) and how fast the gusts roll by (0 = frozen)
   windStrength: number;
   windSpeed: number;
@@ -27,7 +31,7 @@ export interface Settings {
 }
 
 const KEY = 'pixelworld.settings';
-export const DEFAULT_SETTINGS: Settings = { quality: 'medium', autosave: 3, sound: true, music: true, volume: 0.7, windStrength: 1, windSpeed: 1, reflectStrength: 1, dayMinutes: 8, timeMode: 'auto', showFps: false, screenShake: true, uiMotion: true };
+export const DEFAULT_SETTINGS: Settings = { quality: 'medium', autosave: 3, sound: true, music: true, volume: 0.7, musicVolume: 0.8, soundVolume: 1, windStrength: 1, windSpeed: 1, reflectStrength: 1, dayMinutes: 8, timeMode: 'auto', showFps: false, screenShake: true, uiMotion: true };
 
 export function loadSettings(): Settings {
   try {

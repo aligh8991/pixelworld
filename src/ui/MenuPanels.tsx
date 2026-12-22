@@ -87,6 +87,7 @@ export function MenuSettings({ settings, onChange }: { settings: Settings; onCha
   };
   const set = <K extends keyof Settings>(key: K, value: Settings[K]): void => change({ ...settings, [key]: value });
   const musicOn = settings.music !== false;
+  const percent = (v: number): string => Math.round(v * 100) + '%';
   return (
     <>
       <MSection title="Graphics">
@@ -98,8 +99,10 @@ export function MenuSettings({ settings, onChange }: { settings: Settings; onCha
       </MSection>
       <MSection title="Sound">
         <MToggle label="Sound effects" on={settings.sound} onClick={() => set('sound', !settings.sound)} hint="Fights, falling buildings, crowns, meteors, quakes and thunder, the news of the realms, and the wind, the rain, the birds by day and the crickets by night. Sound starts at your first touch." />
-        <MToggle label="Music" on={musicOn} onClick={() => set('music', !musicOn)} hint="A calm tune by day, a slower one by night and a dark one while there is a war." />
-        <MSlider label="Volume" value={settings.volume === undefined ? 0.7 : settings.volume} min={0} max={1} step={0.05} format={(v) => Math.round(v * 100) + '%'} onChange={(v) => set('volume', v)} />
+        <MToggle label="Music" on={musicOn} onClick={() => set('music', !musicOn)} hint="Five songs: two for the day, one for the night, one for the rain and one while there is a war. The song changes with the weather and the war, and the next one fades in as one ends." />
+        <MSlider label="Master volume" value={settings.volume === undefined ? 0.7 : settings.volume} min={0} max={1} step={0.05} format={percent} onChange={(v) => set('volume', v)} hint="How loud everything is." />
+        <MSlider label="Music volume" value={settings.musicVolume === undefined ? 0.8 : settings.musicVolume} min={0} max={1} step={0.05} format={percent} onChange={(v) => set('musicVolume', v)} />
+        <MSlider label="Effects volume" value={settings.soundVolume === undefined ? 1 : settings.soundVolume} min={0} max={1} step={0.05} format={percent} onChange={(v) => set('soundVolume', v)} hint="The sound effects and the sounds of the world: wind, rain, birds and crickets." />
       </MSection>
       <MSection title="Time of day">
         <MSeg<TimeMode> options={['auto', 'day', 'night']} labels={['Auto', 'Day', 'Night']} value={settings.timeMode} onChange={(v) => set('timeMode', v)} />
