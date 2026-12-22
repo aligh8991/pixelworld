@@ -14,6 +14,9 @@ import type { World, Village } from './world';
 // so the road still goes in long runs and not in a staircase. The noise comes from the seed of the world, so the same world always gets the same roads.
 // It runs from gate to gate: it leaves a village by the gate that is nearest to the other village (the avenue of that gate carries it to the center), and a village that has no wall yet
 // by the end of its avenue that faces the other village. When a wall is planned afterwards (or its gates change) the way is worked out again, so a wall never cuts the road: the road goes through the gate.
+// A gate does not always stand on the avenue (it stands on the nearest straight stretch of the wall), so a walled village also gets a short road from the gate in to the avenue, a few tiles from the center,
+// and the street that is there already is joined, not copied.
+// If something is built on the way before the road is finished (a house, a field, a wall), the way is worked out again at once, and does not wait ten minutes with a hole in the road.
 // It is laid from the parent to the daughter, a few tiles a second, at the cost of wood, by the daughter if it can spare it and by the parent if not.
 const ROAD_WOOD = 0.5;
 const WOOD_RESERVE = 30;
@@ -29,6 +32,8 @@ const FOREIGN = 3;
 // the size of the patches of rough ground, in tiles, and the most that a rough patch adds to the cost of a tile
 const PATCH = 8;
 const ROUGH = 1.3;
+// the key of the road that joins a gate to its avenue, apart from the keys of the roads between villages (those are the numbers of the villages)
+const JOIN_KEY = 1000000;
 
 interface Route {
   path: Int32Array | null;
@@ -232,6 +237,48 @@ export function linkEnd(w: World, v: Village, other: Village): number {
   return -1;
 }
 
+// a tile of the avenue of village v that faces the village other, three to five steps from its center (inside any wall), or -1
+function innerTile(w: World, v: Village, other: Village): number {
+  const n = w.size;
+  const arm = armToward(v, other.cx, other.cy);
+  const home = kingdomOf(w, v.id);
+  for (let r = 3; r <= 5; r++) {
+    const x = v.cx + ARM_DX[arm] * r;
+    const y = v.cy + ARM_DY[arm] * r;
+    if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1) continue;
+    const idx = y * n + x;
+    if (tileCost(w, idx, home) >= 0) return idx;
+  }
+  return -1;
+}
+
+// Lays a little more of the road along the route kept under key, from one tile to another, and works the route out again when it is old, when its ends have moved,
+// or when something has been built on it. The wood is paid by the daughter village if it can spare it, and by the parent if not.
+function follow(w: World, m: Map<number, Route>, key: number, from: number, to: number, home: number, daughter: Village, parent: Village): void {
+  let r = m.get(key);
+  if (!r || r.from !== from || r.to !== to || w.tick - r.at > (r.path ? REROUTE_TICKS : RETRY_TICKS)) {
+    r = { path: from >= 0 && to >= 0 ? roadPath(w, from, to, home) : null, at: w.tick, from, to };
+    m.set(key, r);
+  }
+  if (!r.path) return;
+  let laid = 0;
+  for (let i = 0; i < r.path.length && laid < TILES_PER_CALL; i++) {
+    const idx = r.path[i];
+    if (w.road[idx] !== ROAD.NONE) continue;
+    if (tileCost(w, idx, home) < 0) {
+      // something has been built on the way: it is worked out again the next time
+      r.at = -1000000000;
+      break;
+    }
+    const payer = daughter.wood >= WOOD_RESERVE ? daughter : parent.wood >= WOOD_RESERVE ? parent : null;
+    if (!payer) break;
+    if (layRoad(w, idx, ROAD.DIRT)) {
+      payer.wood -= ROAD_WOOD;
+      laid++;
+    }
+  }
+}
+
 // once a second: every village that was founded by another village of its kingdom, and has a house, gets a little more of its road to its parent
 export function layLinkRoads(w: World): void {
   const m = routesOf(w);
@@ -239,24 +286,17 @@ export function layLinkRoads(w: World): void {
     if (!v.alive || v.parent === undefined || v.houses < 1) continue;
     const parent = w.kingdoms[v.parent];
     if (!parent || !parent.alive || kingdomOf(w, parent.id) !== kingdomOf(w, v.id)) continue;
-    const from = linkEnd(w, parent, v);
-    const to = linkEnd(w, v, parent);
-    let r = m.get(v.id);
-    if (!r || r.from !== from || r.to !== to || w.tick - r.at > (r.path ? REROUTE_TICKS : RETRY_TICKS)) {
-      r = { path: from >= 0 && to >= 0 ? roadPath(w, from, to, kingdomOf(w, v.id)) : null, at: w.tick, from, to };
-      m.set(v.id, r);
-    }
-    if (!r.path) continue;
-    let laid = 0;
-    for (let i = 0; i < r.path.length && laid < TILES_PER_CALL; i++) {
-      const idx = r.path[i];
-      if (w.road[idx] !== ROAD.NONE) continue;
-      const payer = v.wood >= WOOD_RESERVE ? v : parent.wood >= WOOD_RESERVE ? parent : null;
-      if (!payer) break;
-      if (layRoad(w, idx, ROAD.DIRT)) {
-        payer.wood -= ROAD_WOOD;
-        laid++;
-      }
+    const home = kingdomOf(w, v.id);
+    follow(w, m, v.id, linkEnd(w, parent, v), linkEnd(w, v, parent), home, v, parent);
+    // a walled village (the daughter and the parent): the road is carried from its gate in to the avenue, so it does not stop at a gate that is off the avenue
+    const ends: Village[][] = [[v, parent], [parent, v]];
+    for (let side = 0; side < 2; side++) {
+      const here = ends[side][0];
+      const there = ends[side][1];
+      if (gatesOf(here).length === 0) continue;
+      const gate = linkEnd(w, here, there);
+      const inner = innerTile(w, here, there);
+      if (gate >= 0 && inner >= 0 && gate !== inner) follow(w, m, JOIN_KEY + v.id * 2 + side, gate, inner, home, v, parent);
     }
   }
 }

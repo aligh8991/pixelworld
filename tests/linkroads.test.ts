@@ -101,6 +101,40 @@ describe('the road between villages', () => {
     for (let y = 56; y <= 84; y++) expect(w.road[y * n + 40]).toBe(ROAD.NONE);
   });
 
+  it('carries the road from a gate that is off the avenue in to the avenue', () => {
+    const w = world();
+    const { a, b } = pair(w, 30, 70, 90, 70);
+    const n = w.size;
+    for (let y = 56; y <= 84; y++) w.bld[y * n + 40] = y === 76 ? B.GATE : B.WALL;
+    a.gate = 76 * n + 40;
+    a.gates = [76 * n + 40];
+    for (let i = 0; i < 400; i++) layLinkRoads(w);
+    // the avenue of the village, three steps east of its center, is joined to the tile just inside the gate
+    expect(joined(w, 70 * n + 33, 76 * n + 39)).toBe(true);
+  });
+
+  it('works the road out again at once when something is built on the way', () => {
+    const w = world();
+    const { a, b } = pair(w, 30, 70, 72, 70);
+    const n = w.size;
+    for (let i = 0; i < 6; i++) layLinkRoads(w);
+    // a field across the way, on a tile that has no road yet
+    const start = linkEnd(w, a, b);
+    let blocked = -1;
+    for (let x = start % n + 4; x < 70; x++) {
+      const idx = 70 * n + x;
+      if (w.road[idx] === ROAD.NONE) {
+        blocked = idx;
+        break;
+      }
+    }
+    expect(blocked).toBeGreaterThan(0);
+    w.bld[blocked] = B.HOUSE;
+    for (let i = 0; i < 200; i++) layLinkRoads(w);
+    expect(w.road[blocked]).toBe(ROAD.NONE);
+    expect(joined(w, linkEnd(w, a, b), linkEnd(w, b, a))).toBe(true);
+  });
+
   it('finds no way over water, and prefers the road that is there already', () => {
     const w = world();
     const n = w.size;
