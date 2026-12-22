@@ -1,5 +1,7 @@
 SoundFont download https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/MuseScore_General.sf3 rc 0 size 39900972
 SoundFont test MuseScore_General.sf3 -ni -o synth.reverb.active=0 -o synth.chorus.active=0 works
 SoundFont: sf/MuseScore_General.sf3
+harvest_fair: 107.7 s, 48 bars, -16.5 LUFS (target -16.5), true peak -2.84 dBTP, SoundFont MuseScore_General.sf3
+  stems: guitar(guitar) -1.8 dB; pizz(pizz) +10.8 dB; toms(perc) +9.5 dB; flute(flute) +6.6 dB; violin(violin) +7.9 dB; tamb(perc) +8.1 dB; strings(strings) +6.1 dB; horn(horn) +4.0 dB; pad(strings2) +9.0 dB; oboe(oboe) +8.7 dB; harp(harp) +1.0 dB; cello_p(cello) +8.3 dB; timp(timp) -0.2 dB
 lantern_road: 88.1 s, 48 bars, -17.0 LUFS (target -17.0), true peak -2.36 dBTP, SoundFont MuseScore_General.sf3
   stems: pad(strings2) +5.6 dB; bass(bass) +4.3 dB; harp(harp) +0.2 dB; cello_p(cello) +11.5 dB; flute(flute) +6.6 dB; cello_b(cello) +3.7 dB; violin(violin) +8.7 dB; horn(horn) +1.5 dB; strings(strings) +4.4 dB; timp(timp) +3.7 dB; pad_trem(trem) +17.5 dB; oohs(oohs) +2.5 dB; cello(cello) +10.0 dB; perc(perc) +11.9 dB
