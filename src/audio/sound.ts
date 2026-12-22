@@ -35,6 +35,8 @@ const MAX_CUES = 8;
 const MUSIC_LEVEL = 0.45;
 // how loud the songs play (the files are mixed to be even, so one level suits them all)
 const SONG_LEVEL = 0.8;
+// how loud the endless noise of the wind and the rain is (1 was too loud on the phone; 0.65 is about 3.7 dB quieter)
+const NOISE_LEVEL = 0.65;
 // how long a song takes to fade out and the next to fade in, in seconds
 const FADE_S = 3;
 // how long the moment must stay wrong for the song before another song takes over, so a short change (a shower, a quick war) does not cut a song
@@ -286,8 +288,8 @@ class SoundEngine {
   private tick(): void {
     if (!this.ctx || !this.windGain || !this.rainGain || !this.ready()) return;
     const t = this.ctx.currentTime;
-    this.windGain.gain.setTargetAtTime(this.cfg.sound ? 0.02 + 0.045 * this.cfg.wind : 0, t, 0.6);
-    this.rainGain.gain.setTargetAtTime(this.cfg.sound ? this.rain * 0.14 : 0, t, 0.6);
+    this.windGain.gain.setTargetAtTime(this.cfg.sound ? (0.02 + 0.045 * this.cfg.wind) * NOISE_LEVEL : 0, t, 0.6);
+    this.rainGain.gain.setTargetAtTime(this.cfg.sound ? this.rain * 0.14 * NOISE_LEVEL : 0, t, 0.6);
     this.songs(t);
   }
 

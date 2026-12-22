@@ -1,0 +1,26 @@
+name: Make lockfile
+
+# Runs only when started by hand (Actions tab, Make lockfile, Run workflow). It makes package-lock.json, so installs are the same on every machine, and commits it.
+# After it has run once the file is in the project and this workflow can be deleted.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --package-lock-only
+      - name: Commit the lockfile
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "Add package-lock.json" || echo "nothing changed"
+          git push
