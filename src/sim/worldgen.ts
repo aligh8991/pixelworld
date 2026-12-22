@@ -38,6 +38,65 @@ function tileLuck(x: number, y: number, seed: number): number {
   return (h >>> 0) / 4294967296;
 }
 
+// A box blur of a square map, once across and once down, with the edges held in place. It takes the roughness out of a field of heights,
+// so that hills and mountains come in big blobs, with the hills round the mountains, and not as bumps scattered over the land.
+function blur(src: Float32Array, n: number, r: number): Float32Array {
+  const tmp = new Float32Array(src.length);
+  const out = new Float32Array(src.length);
+  const w = 2 * r + 1;
+  for (let y = 0; y < n; y++) {
+    let sum = 0;
+    for (let k = -r; k <= r; k++) sum += src[y * n + clamp(k, 0, n - 1)];
+    for (let x = 0; x < n; x++) {
+      tmp[y * n + x] = sum / w;
+      sum += src[y * n + clamp(x + r + 1, 0, n - 1)] - src[y * n + clamp(x - r, 0, n - 1)];
+    }
+  }
+  for (let x = 0; x < n; x++) {
+    let sum = 0;
+    for (let k = -r; k <= r; k++) sum += tmp[clamp(k, 0, n - 1) * n + x];
+    for (let y = 0; y < n; y++) {
+      out[y * n + x] = sum / w;
+      sum += tmp[clamp(y + r + 1, 0, n - 1) * n + x] - tmp[clamp(y - r, 0, n - 1) * n + x];
+    }
+  }
+  return out;
+}
+
+// Every land tile takes the kind of ground that most of the land tiles round it have (within r tiles), and keeps its own when another kind does not have more.
+// A few rounds of this take out the specks and tiny patches and leave the biomes in big regions with clean borders.
+function majority(types: Uint8Array, land: Uint8Array, n: number, r: number): Uint8Array {
+  const out = Uint8Array.from(types);
+  const counts = new Int32Array(32);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const i = y * n + x;
+      if (land[i] === 0) continue;
+      counts.fill(0);
+      for (let dy = -r; dy <= r; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= n) continue;
+        for (let dx = -r; dx <= r; dx++) {
+          const xx = x + dx;
+          if (xx < 0 || xx >= n) continue;
+          const j = yy * n + xx;
+          if (land[j] === 1) counts[types[j]]++;
+        }
+      }
+      let best = types[i];
+      let bc = counts[best];
+      for (let k = 0; k < 32; k++) {
+        if (counts[k] > bc) {
+          best = k;
+          bc = counts[k];
+        }
+      }
+      out[i] = best;
+    }
+  }
+  return out;
+}
+
 // With no options the world is the usual one for the seed, size and style.
 export function generateWorld(seed: number, size: number, style: TerrainStyle, options: GenOptions = {}): GenResult {
   const n = size;
@@ -58,7 +117,7 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle, o
   const rng = createRng((seed ^ 0x5bd1e995) >>> 0);
   const scale = style === 'islands' ? 6.5 : style === 'pangaea' ? 3.2 : 3.0;
 
-  const val = new Float32Array(N);
+  const raw = new Float32Array(N);
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       const nx = (x + 0.5) / n;
@@ -75,9 +134,15 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle, o
       } else {
         v = e - (1 - mask) * 0.3;
       }
-      val[y * n + x] = v;
+      raw[y * n + x] = v;
     }
   }
+
+  // The heights are smoothed, and a quarter of the rough field is kept, so the coasts stay a little ragged but the hills and mountains come in blobs.
+  const radius = clamp(Math.round(n / 80), 1, 6);
+  const soft = blur(blur(raw, n, radius), n, radius);
+  const val = new Float32Array(N);
+  for (let i = 0; i < N; i++) val[i] = soft[i] * 0.75 + raw[i] * 0.25;
 
   const sorted = Float32Array.from(val).sort();
   const q = (p: number): number => sorted[Math.floor(clamp(p, 0, 1) * (N - 1))];
@@ -92,6 +157,11 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle, o
   const bvar = new Uint8Array(N);
   const owner = new Int16Array(N).fill(-1);
 
+  // First the ground of the lowlands: the climate (a warm middle and cold edges, with big slow waves of heat and of rain) says which biome a tile would have if it were flat.
+  const low = new Uint8Array(N);
+  const land = new Uint8Array(N);
+  const heights = new Float32Array(N);
+  const warmth = new Float32Array(N);
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       const i = y * n + x;
@@ -102,23 +172,14 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle, o
         type[i] = v < deepLine ? T.DEEP : T.OCEAN;
         continue;
       }
+      land[i] = 1;
       const hn = clamp((v - sea) / (top - sea), 0, 1);
-      if (hn < 0.05) {
-        type[i] = T.SAND;
-        continue;
-      }
-      const m = (fbm(nM, nx * 4 + 3, ny * 4 + 3, 4) + 1) / 2;
-      const temp = 1 - Math.abs(ny - 0.5) * 1.5 - hn * 0.45 + fbm(nT, nx * 3, ny * 3, 3) * 0.15;
+      heights[i] = hn;
+      const m = (fbm(nM, nx * 2 + 3, ny * 2 + 3, 3) + 1) / 2;
+      const temp = 0.9 - Math.abs(ny - 0.5) * 1.3 - hn * 0.4 + fbm(nT, nx * 1.4, ny * 1.4, 2) * 0.25;
+      warmth[i] = temp;
       let t: number = T.GRASS;
-      if (hn > 0.7) {
-        t = T.MOUNTAIN;
-        if (hn > 0.88 && fbm(nL, nx * 9, ny * 9, 3) > 0.35) t = T.LAVA;
-        else if (temp < 0.3) t = T.SNOW;
-        // snow and lava on a mountain top sit up on the mountain: a 1 in bvar (which a bare tile does not use) tells the painter so (see levelOfTile in render/art/terrain.ts)
-        if (t === T.SNOW || t === T.LAVA) bvar[i] = 1;
-      } else if (hn > 0.5) {
-        t = T.HILLS;
-      } else if (temp < 0.25) {
+      if (temp < 0.25) {
         t = T.SNOW;
       } else if (temp < 0.4) {
         // cold lands: dry tundra, wet taiga
@@ -129,9 +190,36 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle, o
       } else if (hn < 0.2 && m > 0.62) {
         t = T.SWAMP;
       } else if (m > 0.5) {
-        t = fbm(nS, nx * 3.5 + 20, ny * 3.5 + 20, 3) > 0.0 ? T.AUTUMN : T.FOREST;
+        t = fbm(nS, nx * 2 + 20, ny * 2 + 20, 2) > 0.0 ? T.AUTUMN : T.FOREST;
       }
-      type[i] = t;
+      low[i] = t;
+    }
+  }
+  // two rounds of the majority rule take the specks out of the biomes
+  const calm = majority(majority(low, land, n, 2), land, n, 2);
+
+  // Then the shape of the land is laid over it, from the shore up: sand on the beach, the lowland biome, hills, and mountains with snow or lava on top.
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const i = y * n + x;
+      if (land[i] === 0) continue;
+      const hn = heights[i];
+      const nx = (x + 0.5) / n;
+      const ny = (y + 0.5) / n;
+      if (hn < 0.06) {
+        type[i] = T.SAND;
+      } else if (hn > 0.7) {
+        let t: number = T.MOUNTAIN;
+        if (hn > 0.88 && fbm(nL, nx * 5, ny * 5, 3) > 0.35) t = T.LAVA;
+        else if (warmth[i] < 0.3) t = T.SNOW;
+        // snow and lava on a mountain top sit up on the mountain: a 1 in bvar (which a bare tile does not use) tells the painter so (see levelOfTile in render/art/terrain.ts)
+        if (t === T.SNOW || t === T.LAVA) bvar[i] = 1;
+        type[i] = t;
+      } else if (hn > 0.5) {
+        type[i] = T.HILLS;
+      } else {
+        type[i] = calm[i];
+      }
     }
   }
 
@@ -143,7 +231,7 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle, o
       if (t === T.FOREST) {
         if (r < WOOD_DENSITY.forest) res[i] = R.TREE;
       } else if (t === T.GRASS) {
-        const clump = fbm(nF, x * 0.2, y * 0.2, 2);
+        const clump = fbm(nF, x * 0.1, y * 0.1, 2);
         const fert = fbm(nF, x * 0.12 + 50, y * 0.12 + 50, 2);
         if (clump > 0.2 && r < WOOD_DENSITY.grassClump) res[i] = R.TREE;
         else if (r < 0.012) res[i] = R.TREE;
