@@ -35,13 +35,15 @@ export interface KingdomPeek {
   realm: InspectInfo | null;
 }
 
-// what the window needs from the screen: the stats (for the wars and the names), the peek, a way to ask for it, and the orders that change a kingdom
+// what the window needs from the screen: the stats (for the wars and the names), the peek, a way to ask for it, and the orders that change a kingdom;
+// onOpenCreature opens the full window of a creature (the ruler, from the ruler card) and moves the map to it
 export interface KingdomHooks {
   stats: Stats | null;
   peek: KingdomPeek;
   onPeek: (kind: 'ruler' | 'realm', x: number, y: number, unit: number) => void;
   onEdit: (op: EditOp, kingdom: number) => void;
   onRename: (kingdom: number) => void;
+  onOpenCreature?: (unit: number, x: number, y: number) => void;
 }
 
 export const KD_CSS = `
@@ -188,7 +190,8 @@ export function Realm({ group, onJump }: { group: KingdomGroup; onJump: (x: numb
   );
 }
 
-// the ruler as a card, in the manner of WorldBox: the portrait, the name and what they are doing, the bars of health, hunger and mood, the numbers, the traits, and the facts of the realm (taxes, culture and the rest)
+// the ruler as a card, in the manner of WorldBox: the portrait, the name and what they are doing, the bars of health, hunger and mood, the numbers, the traits, and the facts of the realm (taxes, culture and the rest);
+// two buttons sit by the name: the eye moves the map to the ruler, and the person opens the full window of the ruler (see onOpenCreature)
 export function RulerTab({ group, hooks, onJump }: { group: KingdomGroup; hooks: KingdomHooks; onJump: (x: number, y: number) => void }) {
   // the answers count only for this kingdom: the ruler must be the one of the group, and the facts must come from one of its villages
   const asked = hooks.peek.ruler;
@@ -198,6 +201,7 @@ export function RulerTab({ group, hooks, onJump }: { group: KingdomGroup; hooks:
   const realm = answer && group.villages.some((v) => v.id === answer.kingdom) ? answer : null;
   const facts = realm ? realm.lines.filter((l) => !NUMBERS.some((s) => l.startsWith(s))) : [];
   const traits = view && view.traits ? view.traits : [];
+  const open = hooks.onOpenCreature;
   return (
     <>
       {!group.ruler && <div className="wb-text">{rulerLine(group)}</div>}
@@ -213,6 +217,7 @@ export function RulerTab({ group, hooks, onJump }: { group: KingdomGroup; hooks:
             <small>{view && view.task ? view.task : group.rulerTrait}</small>
           </div>
           {ruler && <IconButton icon="eye" label="Go to the ruler" onClick={() => onJump(ruler.x, ruler.y)} />}
+          {ruler && open && <IconButton icon="person" label="Open the ruler's window" onClick={() => open(ruler.unit, ruler.x, ruler.y)} />}
         </div>
       )}
       {view && (
