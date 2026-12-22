@@ -1,8 +1,9 @@
 import { KIND, YEAR_SEC, DT, ADULT_AGE, MAX_UNITS } from '../shared/constants';
+import { BX } from '../shared/buildings';
 import { TRAIT, TRAITS } from '../shared/traits';
 import { lawsOf } from './laws';
 import { addOpinion } from './relations';
-import { inheritFrom, giveTrait, modsOf } from './traits';
+import { inheritFrom, giveTrait, modsOf, hasTrait } from './traits';
 import { record } from './chronicle';
 import { queryNear } from './world';
 import type { World, Kingdom } from './world';
@@ -517,7 +518,18 @@ export function updateCulture(w: World): void {
 
 // ---- moods ----
 
-// how happy a person is: the popularity of their kingdom, less their hunger, and the happiness of their own traits and genes (see modsOf in traits.ts)
+// how many points of mood a pious person gets in a village with a temple (the village total counts the same, see HOLY_HAPPY in industry.ts)
+export const HOLY_MOOD = 4;
+
+// whether the village has a finished temple (the same test as builtCounts in industry.ts)
+function hasTemple(w: World, kd: Kingdom): boolean {
+  for (const p of kd.plan) {
+    if (p.t === BX.TEMPLE && p.st === 2 && (p.v & 3) === 0 && w.bld[p.y * w.size + p.x] === BX.TEMPLE) return true;
+  }
+  return false;
+}
+
+// how happy a person is: the popularity of their kingdom, less their hunger, and the happiness of their own traits and genes (see modsOf in traits.ts); a pious person in a village with a temple is happier still
 export function moodScore(w: World, i: number): number {
   const u = w.units;
   const k = u.kingdom[i];
@@ -526,7 +538,10 @@ export function moodScore(w: World, i: number): number {
   const traits = personTraits(w, i);
   if (traits.indexOf('kind') >= 0 || traits.indexOf('hardy') >= 0) m += 5;
   if (traits.indexOf('greedy') >= 0 || traits.indexOf('lazy') >= 0 || traits.indexOf('timid') >= 0) m -= 5;
-  if (u.kind[i] < 4) m += modsOf(w, i).happy;
+  if (u.kind[i] < 4) {
+    m += modsOf(w, i).happy;
+    if (k >= 0 && w.kingdoms[k] && hasTrait(w, i, TRAIT.PIOUS) && hasTemple(w, w.kingdoms[k])) m += HOLY_MOOD;
+  }
   return m;
 }
 
