@@ -7,11 +7,13 @@ import { spawnUnit } from '../src/sim/units';
 import { updateIndustry } from '../src/sim/industry';
 import { popularityBonus } from '../src/sim/bonus';
 
-// a kingdom with four grown-ups and, if asked, a finished market and smithy; a pending well keeps it from planning more buildings
+// a kingdom with four grown-ups and, if asked, a finished market and smithy; a pending well keeps it from planning more buildings.
+// There are hills near it, so it is a village with rock (a village with no rock lives on its market, see rockpoor.test.ts).
 function setup(shops: number[], ore: { gold?: number; gems?: number; copper?: number; iron?: number }): { w: World; kd: any } {
   const size = 64;
   const n = size * size;
   const w = emptyWorld(1, size, 'continents', new Uint8Array(n).fill(T.GRASS), new Uint8Array(n), new Uint8Array(n), new Uint8Array(n), new Int16Array(n).fill(-1));
+  for (let k = 0; k < 9; k++) w.type[34 * size + 34 + k] = T.HILLS;
   const plan: any[] = [{ t: BX.WELL, v: 0, x: 50, y: 50, w: 1, s: 1, work: 3, st: 0, stage: 0, gen: true }];
   shops.forEach((id, k) => {
     const x = 10 + k * 6;
