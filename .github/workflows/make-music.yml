@@ -1,8 +1,9 @@
 name: Make music
 
-# It runs by itself when tools/pieces.py (the tunes) or tools/make_music.py (the instruments and the mix) is pushed, and by hand (Actions tab, Make music, Run workflow).
-# It makes the five pieces with tools/pieces.py, offers the files as a download (the "music" zip on the run page),
-# puts them in public/music of the project, and starts the site deploy. Pushing the files does not start this workflow again.
+# It runs by itself when the songs or the studio are pushed (tools/songs, tools/orchestra.py, tools/pieces.py, tools/make_music.py), and by hand (Actions tab, Make music, Run workflow).
+# 1. the older pieces (tools/pieces.py) are made with the built-in synthesisers;
+# 2. the new songs (tools/songs) are made with real sampled instruments (a SoundFont through FluidSynth) and replace the older piece of the same name;
+# 3. the files are offered as a download, put in public/music, and the site is deployed. docs/music_report.txt says what happened.
 on:
   workflow_dispatch:
   push:
@@ -10,6 +11,8 @@ on:
     paths:
       - 'tools/pieces.py'
       - 'tools/make_music.py'
+      - 'tools/orchestra.py'
+      - 'tools/songs/**'
 
 permissions:
   contents: write
@@ -18,6 +21,7 @@ permissions:
 jobs:
   music:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,10 +30,15 @@ jobs:
       - name: Install
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y fluidsynth fluid-soundfont-gm ffmpeg curl
           pip install numpy scipy numba
-      - name: Make the music
+      - name: Make the older pieces
         run: python tools/pieces.py music_build
+      - name: Make the new songs
+        continue-on-error: true
+        env:
+          REQUIRE_SF: '1'
+        run: python tools/orchestra.py music_build
       - name: Keep the files as a download
         uses: actions/upload-artifact@v4
         with:
@@ -41,8 +50,8 @@ jobs:
           cp music_build/*.ogg public/music/
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add public/music
-          git commit -m "Music: made by the Make music workflow (tools/pieces.py)" || echo "nothing changed"
+          git add public/music docs/music_report.txt
+          git commit -m "Music: made by the Make music workflow" || echo "nothing changed"
           git push
       - name: Deploy the site with the new music
         env:
