@@ -1,4 +1,4 @@
-import { KIND_NAMES } from '../shared/constants';
+import { KIND, KIND_NAMES } from '../shared/constants';
 import { knowledgeLines } from './knowledge';
 import { carriedText } from './gear';
 import { CLAN_NAMES, personName, personTraits, clanOf, motherOf, fatherOf, spouseOf, childrenOf, herdAround, kingdomFaith, kingdomCulture, kingdomTongue, moodWord } from './culture';
@@ -8,6 +8,21 @@ import type { World, Kingdom } from './world';
 // What the inspect window says about people, animals and kingdoms: names, clans, traits, moods, faith, family, what they carry and what a kingdom knows.
 export function personTitle(w: World, i: number): string {
   return personName(w, i) + ' (' + KIND_NAMES[w.units.kind[i]] + ')';
+}
+
+// how many children a window names one by one before it says how many more there are
+const KID_LINES = 6;
+
+// the living children of a person, the eldest first
+function kidsOf(w: World, i: number): number[] {
+  const u = w.units;
+  const out: number[] = [];
+  for (let j = 0; j < u.count; j++) {
+    if (j === i || u.alive[j] !== 1 || u.kind[j] > KIND.BEAR) continue;
+    if (motherOf(w, j) === i || fatherOf(w, j) === i) out.push(j);
+  }
+  out.sort((a, b) => u.age[b] - u.age[a]);
+  return out;
 }
 
 function familyLines(w: World, i: number): string[] {
@@ -23,6 +38,14 @@ function familyLines(w: World, i: number): string[] {
   if (spouse >= 0) out.push((w.units.sex[spouse] === 0 ? 'Husband: ' : 'Wife: ') + personName(w, spouse));
   const kids = childrenOf(w, i);
   if (kids > 0) out.push('Children: ' + kids);
+  // the children of a person are named one by one, with their ages (so the window of a couple tells of the same children twice, once from each parent)
+  if (kids > 0 && w.units.kind[i] < 4) {
+    const named = kidsOf(w, i);
+    for (const c of named.slice(0, KID_LINES)) {
+      out.push((w.units.sex[c] === 0 ? 'Son ' : 'Daughter ') + personName(w, c) + ', age ' + Math.floor(w.units.age[c]));
+    }
+    if (named.length > KID_LINES) out.push('and ' + (named.length - KID_LINES) + ' more children');
+  }
   return out;
 }
 
