@@ -23,6 +23,14 @@ PC = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
 NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']
 DYN = {'pp': 44, 'p': 58, 'mp': 70, 'mf': 82, 'f': 96, 'ff': 110}
 REPORT = []
+FLUID_OPTS = ['-ni', '-o', 'synth.reverb.active=0', '-o', 'synth.chorus.active=0']
+
+def fluid_run(sf, mid, wav, gain=None, opts=None, timeout=600):
+    # play a MIDI file into a WAV file with FluidSynth (no reverb or chorus of its own: the mix adds them)
+    if os.path.exists(wav):
+        os.remove(wav)
+    cmd = ['fluidsynth'] + (FLUID_OPTS if opts is None else opts) + (['-g', str(gain)] if gain else []) + ['-r', str(FS), '-F', wav, sf, mid]
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
 
 def log(*a):
     s = ' '.join(str(x) for x in a)
@@ -175,7 +183,7 @@ def vlq(n):
 def write_midi(path, events, program, ch, cc1, swell, ppq=960):
     # tempo fixed at 120 quarter notes a minute, so one tick is 1/1920 s; every note carries its own time in seconds
     ev = []
-    data0 = bytes([0xB0 | ch, 7, 100, 0xB0 | ch, 10, 64, 0xB0 | ch, 91, 0, 0xB0 | ch, 93, 0, 0xB0 | ch, 1, cc1, 0xB0 | ch, 11, 100])
+    data0 = b''.join(b'\x00' + bytes([0xB0 | ch, cc, val]) for cc, val in ((7, 100), (10, 64), (91, 0), (93, 0), (1, cc1), (11, 100)))
     for st, du, p, v in events:
         t0, t1 = int(round(st * 1920)), int(round((st + du) * 1920))
         e = int(np.clip(88 + (v - 64) * 0.45, 40, 127))
@@ -187,7 +195,7 @@ def write_midi(path, events, program, ch, cc1, swell, ppq=960):
         ev.append((t0, 2, bytes([0x90 | ch, p, int(np.clip(v, 1, 127))])))
         ev.append((t1, 1, bytes([0x80 | ch, p, 0])))
     ev.sort(key=lambda e: (e[0], e[1]))
-    tr = b'\x00' + bytes([0xC0 | ch, program]) + b'\x00' + data0
+    tr = b'\x00' + bytes([0xC0 | ch, program]) + data0
     t = 0
     for tick, _, d in ev:
         tr += vlq(tick - t) + d
@@ -216,12 +224,15 @@ def sf_works(path):
         os.makedirs('stems_tmp', exist_ok=True)
         mid, wav = os.path.join('stems_tmp', 'test.mid'), os.path.join('stems_tmp', 'test.wav')
         write_midi(mid, [(0.0, 1.0, 60, 90)], 48, 0, 0, False)
-        if os.path.exists(wav):
-            os.remove(wav)
-        r = subprocess.run(['fluidsynth', '-ni', '-R', '0', '-C', '0', '-r', str(FS), '-F', wav, path, mid], capture_output=True, text=True, timeout=300)
-        ok = os.path.exists(wav) and np.abs(read_wav(wav)).max() > 0.001
-        log('SoundFont test', os.path.basename(path), 'works' if ok else 'does not play: ' + r.stderr[-200:])
-        return ok
+        for opts in (list(FLUID_OPTS), ['-ni']):
+            r = fluid_run(path, mid, wav, opts=opts, timeout=300)
+            ok = os.path.exists(wav) and np.abs(read_wav(wav)).max() > 0.001
+            log('SoundFont test', os.path.basename(path), ' '.join(opts), 'works' if ok else 'does not play: rc %s %s' % (r.returncode, (r.stdout + r.stderr)[-300:]))
+            if ok:
+                if opts != FLUID_OPTS:
+                    FLUID_OPTS[:] = opts
+                return True
+        return False
     except Exception as e:
         log('SoundFont test', os.path.basename(path), 'failed:', e)
         return False
@@ -345,11 +356,9 @@ def render_song(song, out_dir, sf):
             c = 9 if cfg.get('drums') else (ch if ch != 9 else 10)
             mid, wav = os.path.join(tmp, key + '.mid'), os.path.join(tmp, key + '.wav')
             write_midi(mid, ev, cfg['prog'], c, cfg['cc1'], P['swell'])
-            if os.path.exists(wav):
-                os.remove(wav)
-            r = subprocess.run(['fluidsynth', '-ni', '-R', '0', '-C', '0', '-g', '0.8', '-r', str(FS), '-F', wav, sf, mid], capture_output=True, text=True, timeout=600)
+            r = fluid_run(sf, mid, wav, gain=0.8, timeout=600)
             if not os.path.exists(wav):
-                log('  render failed for', key, r.returncode, r.stderr[-300:])
+                log('  render failed for', key, r.returncode, (r.stdout + r.stderr)[-300:])
                 continue
             x = read_wav(wav)
             os.remove(wav)
