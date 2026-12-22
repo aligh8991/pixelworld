@@ -1,4 +1,4 @@
-import { B, R, KIND } from '../shared/constants';
+import { T, B, R, KIND } from '../shared/constants';
 import { touch, queryNear } from './world';
 import type { World } from './world';
 import { killUnit } from './units';
@@ -8,11 +8,13 @@ import type { Cloud } from './weather';
 import { lawsOf } from './laws';
 import { harmTaken } from './resist';
 
-// Fire burns on trees and wooden buildings (fields, houses, palisades, shops). Stone walls, gates and the keep do not burn, and neither does bare ground.
+// Fire burns on trees, on wooden buildings (fields, houses, palisades, shops) and on dry grass. Stone walls, gates and the keep do not burn, and neither do sand, rock or fertile ground.
+// Grass burns for a short while and does not catch as easily as a tree, and the tile it leaves is fertile ground that cannot burn again until it is changed (as in WorldBox).
 // A burning tile lights tiles up to two steps away, hurts anyone standing on it, and burns out: a tree is gone, a building is wrecked and its kingdom rebuilds it.
-// Rain and snow put fire out and keep it from spreading; a heat wave makes it spread faster. Fires are not saved with the world.
+// Rain and snow put fire out and keep it from spreading; a patch of heat makes it spread faster. Fires are not saved with the world, and no more than MAX_FIRE tiles burn at a time.
 // With the fire law switched off nothing catches fire and burning stops; with the harm law off fire does not hurt people and animals.
 // A blessed person takes a third less harm from flames and bolts of lightning, and a cursed person more (see resist.ts).
+// Lightning also heats the ground it hits: strikes on the same spot, one soon after the other, melt it into lava (as in WorldBox).
 interface Bolt {
   x: number;
   y: number;
@@ -24,19 +26,30 @@ interface FireState {
   left: Uint8Array;
   active: number[];
   bolts: Bolt[];
+  // how hot the lightning has made some tiles, which cools by itself
+  warm: Map<number, number>;
 }
 
 const states = new WeakMap<World, FireState>();
 
 export const BOLT_LIFE = 8;
+const MAX_FIRE = 6000;
+// a strike heats the tile it hits by this much and the tiles around it by a third of it; at LAVA_HEAT a tile melts; every half second a tile cools by COOL_STEP
+const STRIKE_HEAT = 45;
+const LAVA_HEAT = 180;
+const COOL_STEP = 3;
 
 function stateOf(w: World, create: boolean): FireState | undefined {
   let s = states.get(w);
   if (!s && create) {
-    s = { left: new Uint8Array(w.size * w.size), active: [], bolts: [] };
+    s = { left: new Uint8Array(w.size * w.size), active: [], bolts: [], warm: new Map<number, number>() };
     states.set(w, s);
   }
   return s;
+}
+
+function grassy(t: number): boolean {
+  return t === T.GRASS || t === T.SAVANNA || t === T.AUTUMN;
 }
 
 // how well a tile burns: 0 does not burn at all
@@ -46,12 +59,16 @@ export function fuelOf(w: World, idx: number): number {
     if (b === B.WALL || b === B.GATE || b === B.KEEP) return 0;
     return b === B.FARM ? 0.6 : 1.2;
   }
-  return w.res[idx] === R.TREE ? 0.8 : 0;
+  if (w.res[idx] === R.TREE) return 0.8;
+  // bare grass burns, but a tile with an ore, a stone or fertile ground on it does not
+  if (w.res[idx] !== R.NONE) return 0;
+  const t = w.type[idx];
+  return t === T.SAVANNA ? 0.6 : grassy(t) ? 0.45 : 0;
 }
 
 function burnSteps(w: World, idx: number): number {
   const b = w.bld[idx];
-  if (b === B.NONE) return 14;
+  if (b === B.NONE) return w.res[idx] === R.TREE ? 14 : 6;
   return b === B.FARM ? 10 : 22;
 }
 
@@ -72,11 +89,12 @@ function hotAt(list: Cloud[], x: number, y: number): boolean {
 
 function light(w: World, st: FireState, idx: number, into: number[]): void {
   if (st.left[idx] !== 0 || !lawsOf(w).fire) return;
+  if (st.active.length + (into === st.active ? 0 : into.length) >= MAX_FIRE) return;
   st.left[idx] = burnSteps(w, idx);
   into.push(idx);
 }
 
-// the player sets fire to the trees and buildings around a spot
+// the player sets fire to the trees, grass and buildings around a spot
 export function igniteArea(w: World, x: number, y: number, radius: number): void {
   const n = w.size;
   const st = stateOf(w, true) as FireState;
@@ -102,7 +120,33 @@ export function extinguishArea(w: World, x: number, y: number, radius: number): 
   }
 }
 
-// a bolt from the sky: it always lights what it hits, usually lights what is next to it, and kills anyone close to it
+// a strike heats the tile it hits and the ones around it, and a tile that has had enough of it melts into lava
+function warmUp(w: World, st: FireState, cx: number, cy: number): void {
+  const n = w.size;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const tx = cx + dx;
+      const ty = cy + dy;
+      if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue;
+      const idx = ty * n + tx;
+      const t = w.type[idx];
+      if (t <= T.OCEAN || t === T.LAVA || w.bld[idx] !== B.NONE) continue;
+      const v = (st.warm.get(idx) || 0) + (dx === 0 && dy === 0 ? STRIKE_HEAT : STRIKE_HEAT / 3);
+      if (v >= LAVA_HEAT) {
+        st.warm.delete(idx);
+        st.left[idx] = 0;
+        w.type[idx] = T.LAVA;
+        w.res[idx] = R.NONE;
+        w.bvar[idx] = 0;
+        touch(w, idx);
+      } else {
+        st.warm.set(idx, v);
+      }
+    }
+  }
+}
+
+// a bolt from the sky: it always lights what it hits, usually lights what is next to it, heats the ground, and kills anyone close to it
 export function lightning(w: World, x: number, y: number): void {
   const n = w.size;
   const st = stateOf(w, true) as FireState;
@@ -118,6 +162,7 @@ export function lightning(w: World, x: number, y: number): void {
       if (fuelOf(w, idx) > 0 && (dx === 0 && dy === 0 ? true : w.rng.chance(0.8))) light(w, st, idx, st.active);
     }
   }
+  if (lawsOf(w).fire) warmUp(w, st, cx, cy);
   if (!lawsOf(w).harm) return;
   const u = w.units;
   queryNear(w, x, y, 1.4, (j: number) => {
@@ -134,10 +179,14 @@ function burnOut(w: World, idx: number): void {
   } else if (w.res[idx] === R.TREE) {
     w.res[idx] = R.NONE;
     touch(w, idx);
+  } else if (w.res[idx] === R.NONE && grassy(w.type[idx])) {
+    // burnt grass is fertile ground, which does not burn
+    w.res[idx] = R.FERTILE;
+    touch(w, idx);
   }
 }
 
-// Without fire or a heat wave this does nothing and never touches the random numbers, so worlds without them play out exactly as before.
+// Without fire or a patch of heat this does nothing and never touches the random numbers, so worlds without them play out exactly as before.
 export function updateFire(w: World): void {
   const st = stateOf(w, false);
   const clouds = cloudsOf(w);
@@ -158,8 +207,15 @@ export function updateFire(w: World): void {
   }
   if (w.tick % 5 !== 0) return;
   const n = w.size;
+  if (st && st.warm.size > 0) {
+    const warm = st.warm;
+    warm.forEach((v: number, k: number) => {
+      if (v <= COOL_STEP) warm.delete(k);
+      else warm.set(k, v - COOL_STEP);
+    });
+  }
   if (hasHeat) {
-    // in a heat wave dry trees sometimes catch fire by themselves
+    // on ground that is under heat, dry trees and grass sometimes catch fire by themselves
     for (const c of clouds) {
       const k = intensity(c);
       if (c.kind !== HEAT || k < 0.5) continue;
@@ -171,7 +227,7 @@ export function updateFire(w: World): void {
         const ty = Math.floor(c.y + Math.sin(a) * d);
         if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue;
         const idx = ty * n + tx;
-        if (w.res[idx] === R.TREE && w.bld[idx] === B.NONE && w.rng.chance(0.003 * k)) light(w, s, idx, s.active);
+        if (w.bld[idx] === B.NONE && fuelOf(w, idx) > 0 && w.rng.chance(0.003 * k)) light(w, s, idx, s.active);
       }
     }
   }
@@ -223,7 +279,7 @@ export function updateFire(w: World): void {
   for (const b of born) a.push(b);
 }
 
-// the burning tiles as x, y pairs, for drawing (at most 2000)
+// the burning tiles as x, y pairs, for drawing (at most 4000)
 export function fireTiles(w: World): number[] {
   const st = stateOf(w, false);
   const out: number[] = [];

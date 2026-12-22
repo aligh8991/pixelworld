@@ -10,7 +10,8 @@ export const HEAT = 2;
 // which weather each brush paints
 export const WEATHER_KIND: Record<'rain' | 'snow' | 'heat', number> = { rain: RAIN, snow: SNOW, heat: HEAT };
 
-// A weather cloud (or a heat wave) drifts across the map for a minute and a half, then fades. Weather is not saved with the world.
+// A weather cloud drifts across the map for a minute and a half, then fades. Weather is not saved with the world.
+// Heat is not a cloud that drifts: it is a patch of hot ground that stays where the brush painted it, for a minute, and every stroke over the same spot keeps it going and charges it (see charge).
 export interface Cloud {
   id: number;
   kind: number;
@@ -21,13 +22,19 @@ export interface Cloud {
   vy: number;
   age: number;
   life: number;
+  // for heat: how many strokes of the brush went over this patch; a patch that is charged enough melts hills and mountains into lava
+  charge?: number;
 }
 
 export const MAX_CLOUDS = 14;
 export const CLOUD_LIFE = 900;
-// how fast a new cloud drifts, in tiles for each tick (it was 0.01 and 0.003 before, which was too slow to see)
-export const CLOUD_SPEED_X = 0.025;
-export const CLOUD_SPEED_Y = 0.008;
+// how fast a new cloud drifts, in tiles for each tick (three times what it was: 0.025 and 0.008)
+export const CLOUD_SPEED_X = 0.075;
+export const CLOUD_SPEED_Y = 0.024;
+// a patch of heat lasts a minute and works faster than a cloud, and with this many strokes over it it starts to melt the rock
+const HEAT_LIFE = 600;
+const HEAT_RATE = 2.5;
+const HEAT_LAVA_CHARGE = 30;
 
 const byWorld = new WeakMap<World, Cloud[]>();
 let nextId = 1;
@@ -51,19 +58,27 @@ export function cloudRadius(brush: number): number {
   return 8 + brush * 4;
 }
 
+// the radius in tiles of the patch of heat a brush of this size paints: 4, 6 and 10 tiles
+function heatRadius(brush: number): number {
+  return 2 + brush * 2;
+}
+
 // The player paints weather: a cloud of the same kind already over the spot is kept alive and widened instead of stacking another one.
 export function summonWeather(w: World, kind: number, x: number, y: number, radius: number): void {
   const list = cloudsOf(w);
-  const r = cloudRadius(radius);
+  const heat = kind === HEAT;
+  const r = heat ? heatRadius(radius) : cloudRadius(radius);
+  const life = heat ? HEAT_LIFE : CLOUD_LIFE;
   for (const c of list) {
     if (c.kind === kind && Math.hypot(c.x - x, c.y - y) < Math.max(c.r, r) * 0.6) {
-      c.life = c.age + CLOUD_LIFE;
+      c.life = c.age + life;
       c.r = Math.max(c.r, r);
+      if (heat) c.charge = (c.charge || 0) + 1;
       return;
     }
   }
   if (list.length >= MAX_CLOUDS) list.shift();
-  list.push({ id: nextId++, kind, x, y, r, vx: CLOUD_SPEED_X, vy: CLOUD_SPEED_Y, age: 0, life: CLOUD_LIFE });
+  list.push({ id: nextId++, kind, x, y, r, vx: heat ? 0 : CLOUD_SPEED_X, vy: heat ? 0 : CLOUD_SPEED_Y, age: 0, life, charge: heat ? 1 : 0 });
 }
 
 export function clearWeather(w: World, x: number, y: number, radius: number): void {
@@ -137,8 +152,16 @@ function sample(w: World, c: Cloud, k: number, idx: number): void {
     return;
   }
   if (w.bld[idx] !== B.NONE) return;
+  // a patch of heat that the brush has gone over again and again melts hills and mountains into lava
+  if (c.kind === HEAT && (c.charge || 0) >= HEAT_LAVA_CHARGE && (t === T.MOUNTAIN || t === T.HILLS) && w.rng.chance(0.03 * k)) {
+    w.type[idx] = T.LAVA;
+    w.res[idx] = R.NONE;
+    w.bvar[idx] = 0;
+    touch(w, idx);
+    return;
+  }
   const next = (c.kind === SNOW ? COLD : WARM)[t];
-  if (next !== undefined && w.rng.chance(0.04 * k)) {
+  if (next !== undefined && w.rng.chance(0.04 * k * (c.kind === HEAT ? HEAT_RATE : 1))) {
     // snow and the ground under it keep the same height: the mark of mountain snow goes with the snow
     if (t === T.SNOW) w.bvar[idx] = 0;
     w.type[idx] = next;

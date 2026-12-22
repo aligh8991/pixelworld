@@ -8,7 +8,7 @@ import { lawsOf } from './laws';
 import { chanceOf } from './culture';
 import { resistance } from './resist';
 
-// Big disasters last a few seconds. A meteor falls for 8 ticks and then hits: it wrecks everything in its crater, turns the middle of it into lava,
+// Big disasters last a few seconds. A meteor falls for 8 ticks and then hits: it wrecks everything in its crater, turns the middle of it into lava with a crust of hills and rock round it,
 // kills what stands in it, hurts what is near it and sets fire to what can burn around it. An earthquake shakes an area for five seconds: buildings collapse,
 // trees fall, hills rise out of flat land and people are hurt. It also splits the ground: jagged fissures run out from its middle, with branches, and every tile on them
 // becomes glowing lava (a building on it is wrecked, trees and fields are gone, and people standing in it are killed unless the harm law is off). A fissure cools after a minute or two
@@ -26,6 +26,9 @@ export const MAX_EFFECTS = 10;
 export const FISSURE_COOL = 900;
 const FISSURE_SPREAD = 600;
 const MAX_HEADS = 40;
+// the lava of a crater reaches this share of its radius, and the crust of hills round it reaches this share
+const CRATER_LAVA = 0.45;
+const CRATER_CRUST = 0.72;
 // how much a disaster is held off from a blessed person, and how much nearer it comes to a cursed person; everyone else is 1 (they live in resist.ts)
 export { BLESSED_RESIST, CURSED_RESIST, resistance } from './resist';
 
@@ -104,7 +107,14 @@ function impact(w: World, e: Effect): void {
       // the village center cannot be destroyed, so the ground under it stays
       if (w.bld[idx] !== B.NONE) continue;
       w.res[idx] = R.NONE;
-      if (d <= r * 0.45) w.type[idx] = T.LAVA;
+      if (d <= r * CRATER_LAVA) {
+        w.type[idx] = T.LAVA;
+      } else if (d <= r * CRATER_CRUST && w.type[idx] !== T.MOUNTAIN && w.type[idx] !== T.LAVA) {
+        // the crust of the crater: ground thrown up round the lava, hills with some rock in them
+        w.type[idx] = T.HILLS;
+        w.bvar[idx] = 0;
+        if (w.rng.chance(0.3)) w.res[idx] = R.ROCK;
+      }
       touch(w, idx);
     }
   }

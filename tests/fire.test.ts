@@ -21,8 +21,10 @@ function trees(w: World): number {
 }
 
 describe('fire', () => {
-  it('does nothing on bare ground', () => {
+  it('does nothing on bare sand', () => {
     const w = woods();
+    // grass burns too (see tests/nature.test.ts), so the ground round the trees is sand here
+    for (let i = 0; i < w.type.length; i++) if (w.res[i] !== R.TREE) w.type[i] = T.SAND;
     applyBrush(w, { kind: 'disaster', what: 'fire' }, 5, 5, 3);
     applyBrush(w, { kind: 'disaster', what: 'lightning' }, 5, 5, 3);
     for (let t = 0; t < 100; t++) step(w);
@@ -37,7 +39,7 @@ describe('fire', () => {
     expect(fireTiles(w).length).toBeGreaterThan(0);
     for (let t = 0; t < 12; t++) step(w);
     expect(boltList(w).length).toBe(0);
-    for (let t = 0; t < 700; t++) step(w);
+    for (let t = 0; t < 2500; t++) step(w);
     expect(trees(w)).toBeLessThan(before / 2);
     expect(fireTiles(w).length).toBe(0);
   });
