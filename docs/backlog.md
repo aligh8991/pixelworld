@@ -4,15 +4,7 @@ Everything that was asked for and is not finished yet, in the order it is planne
 
 ## 1. Finish the list
 
-1. **Stone for villages with no rock nearby.** First step done (the stone job looks 48 tiles for rock before it digs iron). Decided: a village with no rock at all does both: it buys stone at the market more readily (with gold and gems), and it plans a quarry earlier. Needs a test with a village on rock-free land.
-2. **Small gaps in the traits:** a wanderer cannot yet leave the village for good; Blessed and Cursed do nothing in fire and lightning; the pious temple bonus counts in a village's popularity but not in the mood word of one person.
-3. **(Done: see below.)**
-4. **Things seen only in code, to be tried on the phone:** the Rebel button of a village, the kingdom powers and diplomacy with no creature, whether popularity and loyalty run from 0 to 100 as the bars assume, the Add grid of traits in the Traits and genes tab, the weapon and metal buttons in the Powers tab, and the sound settings (the three volume sliders and the playlist: whether the songs change at dusk, in a war and in the rain, and whether the crossfades sound natural).
-5. **A button on the ruler card that opens the ruler's full creature window.** Today you jump to the ruler and tap the map.
-6. **A lockfile** (`package-lock.json`), so installs are the same on every machine. The Make lockfile workflow (`.github/workflows/lockfile.yml`) makes it when it is started by hand; delete the workflow after it has run.
-7. **Family, next steps:** inheritance of the name and the land, and the lines of a couple's children in the window (marriage itself is done).
-8. **The War button in the kingdom tab does not work** (found on the phone). To be found and fixed.
-9. **A diagnostics pass over the buttons:** a way to check that every button of every window does what its label says (a test that taps each one, or a debug screen that lists them), so a dead button like the one in item 8 is found by a check, not by chance.
+The first list is finished (see Done). One thing is waiting: the check of the brushes (`tests/brushes.test.ts`, item 9) was added after the last green deploy, so it has not been seen to pass yet.
 
 ## 2. Then: polish the mechanics
 
@@ -30,5 +22,13 @@ To be listed with the maintainer. Candidates: more races and animals, more disas
 - Trait effects: happiness, aura, rule, diplomacy and luck (`tests/traiteffects.test.ts`); behavior traits (brave, cowardly, wanderer, content, ambitious, loyal, pious) and Blessed and Cursed in meteors and quakes (`tests/behavior.test.ts`).
 - God powers over traits and genes (`tests/godtraits.test.ts`) and over equipment: weapon and metal, kept per person and saved (`tests/loadout.test.ts`).
 - Marriage: couples between grown-ups who are not close kin (cousins may marry), children born to the couple, widows may remarry, saved with the families, and the happiness of traits counts in the mood (`tests/marriage.test.ts`).
-- Audio: sound effects for fights, buildings, crowns, meteors, quakes, thunder and the news of the realms; wind, rain, birds and crickets, with the wind and rain noise 35% quieter after the test on the phone; effects, music and volume in the settings (`tests/audio.test.ts`).
+- Audio: sound effects for fights, buildings, crowns, meteors, quakes, thunder and the news of the realms; wind, rain, birds and crickets, with the wind and rain noise at 0.65 of its old level after the test on the phone (`51ea189`); effects, music and volume in the settings (`tests/audio.test.ts`).
 - Music: five songs written as notes, played by sampled instruments and mastered (`docs/music.md`, `tools/songs`), a playlist that picks the song by day, night, rain and war with crossfades (`src/audio/songs.ts`, `tests/songs.test.ts`), and separate master, music and effects volume sliders.
+- Stone for villages with no rock nearby: a village with fewer than 6 rock, hill or mountain tiles within 24 tiles opens its market earlier (30 people, 0.5 stone a second), sells gold and gems down to 1, and stops searching for a quarry; other villages plan a quarry at 14 people and 2 houses when stone is under 12 (`aef4396`, `5beb309`, `tests/rockpoor.test.ts` in `e0b1191`).
+- The small gaps in the traits: Blessed and Cursed in fire and lightning, the pious bonus in a person's mood, and wanderers who leave their kingdom for good (`a18d2c0`, `4c7f575`, `bcbe368`, `cabd100`, `c49f7b2`, `tests/traitgaps.test.ts` in `9268581`). A wanderer who leaves only roams near the village; it does not leave the map.
+- Things tried on the phone: the Rebel button, the kingdom powers and diplomacy, the popularity and loyalty bars, the Add grid of traits, the weapon and metal buttons, and the sound settings. All worked.
+- The button on the ruler card that opens the ruler's full creature window (`98e058c`, `a8966b4`, `efb132f`, `tests/rulercard.test.ts` in `b30cfde`).
+- A lockfile (`package-lock.json`), made by the Make lockfile workflow, which was deleted after it ran (`51ea189`).
+- Family: the children of a person are listed in the window of a parent, and a wife takes the clan of her husband at marriage (`dfd91e3`, `d00843a`, `tests/family.test.ts` in `622aed9`). There is no land owned by a person, so there is none to inherit.
+- The War button of the kingdom tab: it chose a village of the same kingdom as its enemy; it now skips them (`fa12b79`, `tests/playerwar.test.ts` in `0d1afa2`).
+- A diagnostics pass over the buttons: every order of the windows has a check that it changes something (`tests/buttons.test.ts`, `0aaa6f3`), and so has every tool of the dock (`tests/brushes.test.ts`, `849749b`). Both fail when a new order or tool is added without a check.
