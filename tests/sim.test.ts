@@ -147,7 +147,15 @@ describe('kingdom simulation', () => {
     const k = w.kingdoms[0];
     expect(k.alive).toBe(true);
     expect(k.pop).toBeGreaterThan(6);
-    const why = 'pop ' + k.pop + ', houses ' + k.houses + ', stage ' + k.stage + ', wood ' + Math.floor(k.wood) + ', stone ' + Math.floor(k.stone) + ', plan left ' + k.plan.filter((p) => p.st < 2).length;
+    // every plan item that is not built yet, with where it stands and what is on that tile, so a stuck one can be found
+    const stuck = k.plan
+      .filter((p) => p.st < 2)
+      .map((p) => {
+        const at = p.y * 192 + p.x;
+        return 'item ' + p.t + ' (v ' + p.v + ', state ' + p.st + ') at ' + p.x + ',' + p.y + ' ground ' + w.type[at] + ' res ' + w.res[at] + ' building ' + w.bld[at] + ' owner ' + w.owner[at];
+      })
+      .join('; ');
+    const why = 'pop ' + k.pop + ', houses ' + k.houses + ', stage ' + k.stage + ', wood ' + Math.floor(k.wood) + ', stone ' + Math.floor(k.stone) + ', plan left ' + k.plan.filter((p) => p.st < 2).length + ' [' + stuck + '], center ' + k.cx + ',' + k.cy;
     expect(k.stageDone, why).toBeGreaterThanOrEqual(1);
     expect(k.houses).toBeGreaterThan(0);
   }, 120000);

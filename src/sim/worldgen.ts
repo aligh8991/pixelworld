@@ -223,6 +223,43 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle, o
     }
   }
 
+  // A land tile that none of its four neighbors matches takes the ground that most of its eight neighbors have (at least three of them).
+  // Lava is left alone, and snow is never copied, since the snow and lava of a mountain top are marked in bvar.
+  const near = new Int32Array(32);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const i = y * n + x;
+      if (land[i] === 0) continue;
+      const t = type[i];
+      if (t === T.LAVA) continue;
+      if ((x > 0 && type[i - 1] === t) || (x < n - 1 && type[i + 1] === t) || (y > 0 && type[i - n] === t) || (y < n - 1 && type[i + n] === t)) continue;
+      near.fill(0);
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const xx = x + dx;
+          const yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= n || yy >= n) continue;
+          const j = yy * n + xx;
+          if (land[j] === 1) near[type[j]]++;
+        }
+      }
+      let best = t;
+      let bc = 0;
+      for (let k = 0; k < 32; k++) {
+        if (k === T.LAVA || k === T.SNOW) continue;
+        if (near[k] > bc) {
+          best = k;
+          bc = near[k];
+        }
+      }
+      if (best !== t && bc >= 3) {
+        type[i] = best;
+        bvar[i] = 0;
+      }
+    }
+  }
+
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       const i = y * n + x;
