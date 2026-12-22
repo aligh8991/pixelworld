@@ -70,11 +70,11 @@ function living(w: World, id: number): Kingdom | null {
   return kd && kd.alive ? kd : null;
 }
 
-// the player sends a kingdom to war with the nearest kingdom it is not fighting yet (an ally is dropped as an ally first)
+// the player sends a kingdom to war with the nearest kingdom it is not fighting yet (an ally is dropped as an ally first); the other villages of its own kingdom are not asked, since they never fight each other
 export function playerWar(w: World, id: number): boolean {
   const a = living(w, id);
   if (!a) return false;
-  const t = nearest(w, id, (o) => !atWar(id, o));
+  const t = nearest(w, id, (o) => !atWar(id, o) && !sameKingdom(w, id, o));
   if (t < 0) {
     note(w, a, a.name + ' has no one left to fight');
     return false;
