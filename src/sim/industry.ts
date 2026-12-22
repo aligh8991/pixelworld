@@ -64,6 +64,18 @@ export const GOLD_RESERVE = 5;
 export const GOLD_SALE = { food: 8, wood: 6, stone: 4 };
 export const TREASURE_CAP = 6;
 
+// A village with no rock near it (see rockPoor) cannot dig its own stone, so it lives on its market: it builds one at 30 people instead of 60,
+// the market brings in 0.5 stone a second instead of 0.2, sells its gold above one piece instead of five, and sells its gems above one piece too (a gem buys more than a piece of gold).
+export const POOR_RESERVE = 1;
+export const GEM_RESERVE = 1;
+export const GEM_SALE = { food: 12, wood: 10, stone: 12 };
+const MARKET_STONE = 0.2;
+const POOR_MARKET_STONE = 0.5;
+const POOR_MARKET_POP = 30;
+// how long the answer to whether there is rock near a village is kept, in ticks (ten ticks are a second), and how many rock tiles are enough for a quarry
+const ROCK_ASK = 600;
+const ROCK_ENOUGH = 6;
+
 // What the traits of the people add to a village (see traits.ts), worked out every second for the grown-ups of each village:
 // the happiness points of the people count as an average (0.7 points of popularity for each point), up to 8 either way, and a pious person in a village with a temple counts 4 points more;
 // the aura of kind and cruel people counts for the whole village (0.15 points for each point), up to 4 either way;
@@ -83,7 +95,8 @@ const ORDER = [BX.WELL, BX.SAWMILL, BX.GRANARY, BX.WINDMILL, BX.QUARRY, BX.TAVER
 // the army buildings are built after the shops and need no staff
 const PLAN_ORDER = ORDER.concat([BX.BARRACKS, BX.WATCHTOWER, BX.ARCHERTOWER]);
 
-function wanted(id: number, kd: Kingdom, n: number[], harbor: boolean): boolean {
+// poor is true for a village with no rock near it (see rockPoor): it plans no quarry, which could never find a lot, and plans its market sooner
+function wanted(id: number, kd: Kingdom, n: number[], harbor: boolean, poor: boolean): boolean {
   const have = n[id];
   switch (id) {
     case BX.WELL:
@@ -95,13 +108,14 @@ function wanted(id: number, kd: Kingdom, n: number[], harbor: boolean): boolean 
     case BX.WINDMILL:
       return have < (kd.farms >= 16 && kd.pop >= 150 ? 2 : 1) && kd.farms >= 6 && kd.pop >= 30;
     case BX.QUARRY:
-      return have < 1 && kd.stageDone >= 1 && kd.pop >= 25;
+      // a village short of stone plans its quarry as soon as it has a few houses, not only at 25 people
+      return have < 1 && !poor && ((kd.stageDone >= 1 && kd.pop >= 25) || (kd.pop >= 14 && kd.houses >= 2 && kd.stone < 12));
     case BX.TAVERN:
       return have < 1 && kd.pop >= 40;
     case BX.MINE:
       return have < 1 && kd.stageDone >= 1 && kd.pop >= 35;
     case BX.MARKET:
-      return have < 1 && (kd.pop >= 60 || harbor);
+      return have < 1 && (kd.pop >= 60 || harbor || (poor && kd.pop >= POOR_MARKET_POP));
     case BX.SMITHY:
       return have < 1 && kd.stageDone >= 1 && kd.pop >= 50 && (n[BX.MINE] > 0 || kd.iron >= 5);
     case BX.BREWERY:
@@ -137,6 +151,17 @@ function countAround(w: World, cx: number, cy: number, r: number, id: number): n
     }
   }
   return c;
+}
+
+const rockAsked = new WeakMap<Kingdom, { tick: number; poor: boolean }>();
+
+// Whether the village has too little rock near it for a quarry (the quarry looks 24 tiles around the center, as pickLotOn does); the answer is kept for a minute of game time.
+export function rockPoor(w: World, kd: Kingdom): boolean {
+  const seen = rockAsked.get(kd);
+  if (seen && w.tick - seen.tick < ROCK_ASK) return seen.poor;
+  const poor = countAround(w, kd.cx, kd.cy, 24, BX.QUARRY) < ROCK_ENOUGH;
+  rockAsked.set(kd, { tick: w.tick, poor });
+  return poor;
 }
 
 // the middle of the kingdom's finished fields, or its center when it has none
@@ -208,8 +233,9 @@ export function builtCounts(w: World, kd: Kingdom): number[] {
 function planEconomy(w: World, kd: Kingdom, built: number[], harbor: boolean): void {
   for (const p of kd.plan) if (p.st < 2 && p.t >= FIRST && p.t <= LAST) return;
   const pm = planMap(w, kd);
+  const poor = rockPoor(w, kd);
   for (const id of PLAN_ORDER) {
-    if (!wanted(id, kd, built, harbor)) continue;
+    if (!wanted(id, kd, built, harbor, poor)) continue;
     const cost = COST[id];
     if (kd.wood < cost[0] || kd.stone < cost[1]) continue;
     const spot = pickLot(w, kd, id, pm);
@@ -293,19 +319,30 @@ export function updateIndustry(w: World): void {
     kd.iron += 0.1 * copies(built[BX.MINE]) * eff[BX.MINE];
     kd.food += FARM_FOOD_PER_SECOND * kd.workers[JOB.FARM];
     kd.food += 0.15 * kd.workers[JOB.FARM] * copies(built[BX.WINDMILL]) * eff[BX.WINDMILL];
-    if (built[BX.MARKET] > 0 && kd.pop >= 40) {
+    // a village with no rock near it lives on its market for stone (see POOR_MARKET_STONE)
+    const poor = rockPoor(w, kd);
+    if (built[BX.MARKET] > 0 && kd.pop >= (poor ? POOR_MARKET_POP : 40)) {
       kd.wood += 0.4 * eff[BX.MARKET];
-      kd.stone += 0.2 * eff[BX.MARKET];
+      kd.stone += (poor ? POOR_MARKET_STONE : MARKET_STONE) * eff[BX.MARKET];
       kd.food += 0.3 * eff[BX.MARKET];
     }
-    // the market sells the gold above the reserve
+    // the market sells the gold above the reserve (a village with no rock keeps only one piece), and such a village sells its gems above one piece as well
     const gold = kd.gold || 0;
-    if (built[BX.MARKET] > 0 && eff[BX.MARKET] > 0 && gold > GOLD_RESERVE) {
-      const sold = Math.min(gold - GOLD_RESERVE, eff[BX.MARKET]);
+    const reserve = poor ? POOR_RESERVE : GOLD_RESERVE;
+    if (built[BX.MARKET] > 0 && eff[BX.MARKET] > 0 && gold > reserve) {
+      const sold = Math.min(gold - reserve, eff[BX.MARKET]);
       kd.gold = gold - sold;
       kd.food += GOLD_SALE.food * sold;
       kd.wood += GOLD_SALE.wood * sold;
       kd.stone += GOLD_SALE.stone * sold;
+    }
+    const gems = kd.gems || 0;
+    if (poor && built[BX.MARKET] > 0 && eff[BX.MARKET] > 0 && gems > GEM_RESERVE) {
+      const sold = Math.min(gems - GEM_RESERVE, eff[BX.MARKET]);
+      kd.gems = gems - sold;
+      kd.food += GEM_SALE.food * sold;
+      kd.wood += GEM_SALE.wood * sold;
+      kd.stone += GEM_SALE.stone * sold;
     }
     let bonus = 8 * eff[BX.TAVERN] + 8 * eff[BX.TEMPLE] + 2 * Math.min(2, built[BX.WELL]) * eff[BX.WELL];
     if (built[BX.BREWERY] > 0 && built[BX.TAVERN] > 0 && kd.food > 10) {
