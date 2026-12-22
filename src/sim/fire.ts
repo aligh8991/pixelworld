@@ -6,11 +6,13 @@ import { wreck } from './rebuild';
 import { cloudsOf, intensity, RAIN, SNOW, HEAT } from './weather';
 import type { Cloud } from './weather';
 import { lawsOf } from './laws';
+import { harmTaken } from './resist';
 
 // Fire burns on trees and wooden buildings (fields, houses, palisades, shops). Stone walls, gates and the keep do not burn, and neither does bare ground.
 // A burning tile lights tiles up to two steps away, hurts anyone standing on it, and burns out: a tree is gone, a building is wrecked and its kingdom rebuilds it.
 // Rain and snow put fire out and keep it from spreading; a heat wave makes it spread faster. Fires are not saved with the world.
 // With the fire law switched off nothing catches fire and burning stops; with the harm law off fire does not hurt people and animals.
+// A blessed person takes a third less harm from flames and bolts of lightning, and a cursed person more (see resist.ts).
 interface Bolt {
   x: number;
   y: number;
@@ -120,7 +122,7 @@ export function lightning(w: World, x: number, y: number): void {
   const u = w.units;
   queryNear(w, x, y, 1.4, (j: number) => {
     if (u.alive[j] === 0 || u.kind[j] >= KIND.FISHBOAT) return;
-    u.hp[j] -= 70;
+    u.hp[j] -= harmTaken(w, j, 70);
     if (u.hp[j] <= 0) killUnit(w, j, 'lightning');
   });
 }
@@ -194,7 +196,7 @@ export function updateFire(w: World): void {
     if (harm) {
       queryNear(w, x + 0.5, y + 0.5, 0.9, (j: number) => {
         if (u.alive[j] === 0 || u.kind[j] >= KIND.FISHBOAT) return;
-        u.hp[j] -= 8;
+        u.hp[j] -= harmTaken(w, j, 8);
         if (u.hp[j] <= 0) killUnit(w, j, 'fire');
       });
     }
