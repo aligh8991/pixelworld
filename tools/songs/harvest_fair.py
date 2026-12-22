@@ -2,7 +2,7 @@
 Harvest Fair (day, the market and the fair): G Mixolydian, 4/4 with the three-three-two lilt of a jig, lively but not light.
 
 The pulse is a bodhran-like pair of toms and plucked strings (a guitar strumming short chords, a pizzicato bass on root and fifth) grouped 3+3+2, so the bar leans forward instead of marching.
-A solo violin has the tune (the chords G F C G, the flat seventh of Mixolydian); the second time a flute takes a new tune over it and the violin answers underneath in long notes; the chorus lifts to the string
+An oboe calls over a cello drone and soft strings, then a solo violin has the tune (the chords G F C G, the flat seventh of Mixolydian); the second time a flute takes a new tune over it and the violin answers underneath in long notes; the chorus lifts to the string
 section with the horn an octave below, over Am F C G; a slow break leaves an oboe over a harp and a cello pedal (the same notes, slowed, as a quiet afterthought of the fair);
 the last time the violin and the flute play the tune together with a horn line and the timpani, and a flute closes it.
 
@@ -70,17 +70,25 @@ def build():
         if tambour:
             sec.add('tamb', tamb(sec.n), inst='perc', vel=40)
 
-    # ---- intro: strums, the bass and the toms, a flute leans into the tune
+    # ---- intro: an oboe calls over a cello drone and a soft string pad, the toms and strums join in the last two bars
     s = S.section('intro', 4)
-    rhythm(s, INTRO, guitar_vel=56, pizz_vel=54, tom_vel=40, soft=True)
-    s.add('flute', ['r:8', 'r:8', 'r:4 E5:2 G5:2', 'B5:3 G5:3 D5:2'], vel=64, swell=False)
+    bsI, vsI = split(INTRO)
+    s.add('oboe', ["r:2 B4:2 D5:4", "C5:3 A4:5", "G4:2 C5:2 E5:4", "D5:4 B4:2 D5:2"], vel=62, swell=True)
+    s.add('cello_p', o.bass_bars(bsI, size=8, octave=12), inst='cello', role='bass', vel=46, tie=True, swell=True)
+    s.add('pad', o.pad_bars(vsI, 8), inst='strings2', vel=36, tie=True, swell=True)
+    s.add('guitar', ['r:8', 'r:8'] + strum(vsI[2:], soft=True), vel=54)
+    s.add('pizz', ['r:8', 'r:8'] + bass_pizz(bsI[2:]), vel=52)
+    s.add('toms', ['r:8', 'r:8'] + toms(2, soft=True), inst='perc', vel=38)
 
     # ---- A: the solo violin has the tune
     VA = ["B4:1 D5:2 G5:3 F5:1 D5:1", "A5:3 F5:2 C5:1 A4:2", "E5:3 G5:3 C6:2", "B5:2 A5:1 G5:2 D5:3",
           "B4:1 D5:2 G5:3 B5:2", "A5:3 C6:3 A5:2", "D5:1 F5:2 A5:3 G5:1 F5:1", "G5:3 D5:2 B4:3"]
     s = S.section('A', 8)
-    rhythm(s, A)
-    s.add('violin', VA, vel=80)
+    bsA0, vsA0 = split(A)
+    rhythm(s, A, guitar_vel=60, pizz_vel=60, tom_vel=46)
+    s.add('violin', VA, vel=80, swell=True)
+    s.add('pad', o.pad_bars(vsA0, 8), inst='strings2', vel=40, tie=True, swell=True)
+    s.add('cello_p', o.bass_bars(bsA0, size=8, octave=12), inst='cello', role='bass', vel=48, tie=True, swell=True)
 
     # ---- A again: a flute has a new tune, the violin answers underneath in long notes
     FA2 = ["G5:2 D5:1 B4:2 D5:3", "F5:3 A5:3 C6:2", "E5:2 G5:1 C6:3 B5:1 G5:1", "D5:3 G5:3 B5:2",
