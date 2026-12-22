@@ -1,0 +1,12 @@
+== environment
+['FluidSynth runtime version 2.4.8', 'Copyright (C) 2000-2025 Peter Hanappe and others.']
+ffmpeg: /usr/bin/ffmpeg
+== 1. FluidR3_GM from apt
+  found, 148.4 MB
+  rendered fluidr3: 36.4 s, peak -4.9 dBFS, rms -19.5 dBFS
+== 2. Sonatina Symphonic Orchestra SoundFont
+   https://musical-artifacts.com/artifacts/893/Sonatina_Symphonic_Orchestra.sf2 rc 22 size None curl: (22) The requested URL returned error: 403
+   https://musical-artifacts.com/artifacts/893/Sonatina_Symphonic_Orchestra_Full.sf2 rc 22 size None curl: (22) The requested URL returned error: 403
+  no usable download
+== 3. GeneralUser GS
+  sf2 paths in the repository: [] rc 0
