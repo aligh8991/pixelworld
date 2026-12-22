@@ -413,7 +413,7 @@ function pruneKin(w: World): void {
 // Every ten seconds of game time a grown woman who is not married has this chance to marry the nearest unmarried grown man of her village and race within this many tiles,
 // unless they are too close: a parent and a child, a grandparent and a grandchild, and two who share a mother or a father (brothers and sisters, whole or half) may not marry. Cousins may.
 // A couple stays together until one of them dies, and then the one who is left may marry again. It is worked out from hashes (see chanceOf), so it never touches the random numbers of the world.
-// The men near her are found with the grid of the units, which is made again every tick (see rebuildGrid in world.ts).
+// The men near her are found with the grid of the units, which is made again every tick (see rebuildGrid in world.ts). A wife takes the clan of her husband, as their children do.
 const MARRY_CHANCE = 0.15;
 const MARRY_RANGE = 12;
 
@@ -477,6 +477,10 @@ function marry(w: World): void {
     if (best < 0) continue;
     wed.set(u.pid[i], u.pid[best]);
     wed.set(u.pid[best], u.pid[i]);
+    // the wife takes the clan of her husband
+    const family = familyOf(w);
+    clanOf(w, i);
+    family.clan[i] = clanOf(w, best);
     record(w, 'life', personName(w, best) + ' and ' + personName(w, i) + ' were married', u.kingdom[i], u.pid[i], 0, false);
   }
 }
