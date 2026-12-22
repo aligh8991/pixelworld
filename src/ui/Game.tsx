@@ -392,6 +392,16 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
       setFollowing(true);
     }
   };
+  // from the ruler card of a kingdom window or a building window: opens the full window of a creature (the ruler) with no tap on the map and no bar first;
+  // the map moves to it, the menu closes, and the simulation is asked for it by its number (as the refresh of a window is), so a neighbour is never taken for it
+  const openCreature = (unit: number, x: number, y: number) => {
+    rend.current?.centerOn(x, y, 3);
+    closeMenu();
+    followRef.current = -1;
+    setFollowing(false);
+    setOpenId(unit);
+    post({ type: 'inspect', x, y, req: REQ_TAP, unit });
+  };
   const sendSpeed = (isPaused: boolean, idx: number) => post({ type: 'speed', value: isPaused ? 0 : RUN_SPEEDS[idx] });
   const togglePause = () => {
     const p = !paused;
@@ -466,8 +476,8 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     const next = window.prompt('New name for this realm', current);
     if (next) kingdomEdit('rename', kingdom, next);
   };
-  // the building window uses the same parts as the kingdom window; it only shows information, so it needs the questions and nothing to command
-  const buildingHooks = { stats, peek, onPeek: askPeek, onEdit: (op: EditOp) => edit(op), onRename: () => rename() };
+  // the building window uses the same parts as the kingdom window; it only shows information, so it needs the questions and nothing to command (and the way to open the window of the ruler)
+  const buildingHooks = { stats, peek, onPeek: askPeek, onEdit: (op: EditOp) => edit(op), onRename: () => rename(), onOpenCreature: openCreature };
   const saveAndQuit = () => {
     if (!ready) {
       onExit();
@@ -544,6 +554,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
           onPeek={askPeek}
           onKingdomEdit={kingdomEdit}
           onKingdomRename={kingdomRename}
+          onOpenCreature={openCreature}
         />
       )}
 
