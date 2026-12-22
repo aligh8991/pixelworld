@@ -45,6 +45,7 @@ export interface GameMenuProps {
   onPeek: (kind: 'ruler' | 'realm', x: number, y: number, unit: number) => void;
   onKingdomEdit: (op: EditOp, kingdom: number) => void;
   onKingdomRename: (kingdom: number) => void;
+  onOpenCreature: (unit: number, x: number, y: number) => void;
 }
 
 export function GameMenu(p: GameMenuProps) {
@@ -132,7 +133,7 @@ export function GameMenu(p: GameMenuProps) {
         <KingdomWindow
           group={selected}
           village={openVillage}
-          hooks={{ stats: p.stats, peek: p.peek, onPeek: p.onPeek, onEdit: p.onKingdomEdit, onRename: p.onKingdomRename }}
+          hooks={{ stats: p.stats, peek: p.peek, onPeek: p.onPeek, onEdit: p.onKingdomEdit, onRename: p.onKingdomRename, onOpenCreature: p.onOpenCreature }}
           onVillage={setOpenVillage}
           onClose={closeKingdom}
           onJump={p.onJump}
