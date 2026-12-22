@@ -1,0 +1,16 @@
+SoundFont download https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/MuseScore_General.sf3 rc 0 size 39900972
+SoundFont test MuseScore_General.sf3 does not play: 08:01:57.000: g_param_spec_ref_sink: assertion 'G_IS_PARAM_SPEC (pspec)' failed
+
+(process:3827): GLib-GObject-CRITICAL **: 08:01:57.000: g_param_spec_unref: assertion 'G_IS_PARAM_SPEC (pspec)' failed
+
+SoundFont download https://github.com/musescore/MuseScore/raw/master/share/sound/MuseScore_General.sf3 rc 22 size 39900972
+SoundFont test MuseScore_General.sf3 does not play: 08:01:58.902: g_param_spec_ref_sink: assertion 'G_IS_PARAM_SPEC (pspec)' failed
+
+(process:3835): GLib-GObject-CRITICAL **: 08:01:58.902: g_param_spec_unref: assertion 'G_IS_PARAM_SPEC (pspec)' failed
+
+SoundFont test FluidR3_GM.sf2 does not play: 08:02:00.609: g_param_spec_ref_sink: assertion 'G_IS_PARAM_SPEC (pspec)' failed
+
+(process:3840): GLib-GObject-CRITICAL **: 08:02:00.609: g_param_spec_unref: assertion 'G_IS_PARAM_SPEC (pspec)' failed
+
+SoundFont: None
+No SoundFont can be played here: the new songs are not made (the older pieces stay)
