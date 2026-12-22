@@ -1,13 +1,12 @@
 import { T, R, B, KIND, KIND_HP } from '../shared/constants';
-import { TRAIT } from '../shared/traits';
 import { touch } from './world';
 import type { World } from './world';
 import { killUnit } from './units';
 import { wreck } from './rebuild';
 import { igniteArea } from './fire';
 import { lawsOf } from './laws';
-import { hasTrait } from './traits';
 import { chanceOf } from './culture';
+import { resistance } from './resist';
 
 // Big disasters last a few seconds. A meteor falls for 8 ticks and then hits: it wrecks everything in its crater, turns the middle of it into lava,
 // kills what stands in it, hurts what is near it and sets fire to what can burn around it. An earthquake shakes an area for five seconds: buildings collapse,
@@ -15,7 +14,7 @@ import { chanceOf } from './culture';
 // becomes glowing lava (a building on it is wrecked, trees and fields are gone, and people standing in it are killed unless the harm law is off). A fissure cools after a minute or two
 // into a ridge of mountain rock, so the quake leaves scars in the map, as in WorldBox. The village center cannot be destroyed, so a fissure goes round it.
 // With the harm law switched off they leave people and animals alone. Disasters are not saved with the world, and neither is how long the lava of a fissure has left to cool.
-// A blessed person is spared more by them and a cursed person less (see resistance): the reach of a meteor and the harm of a quake count for them as if it were a third smaller or a third bigger,
+// A blessed person is spared more by them and a cursed person less (see resistance in resist.ts, which fire and lightning use too): the reach of a meteor and the harm of a quake count for them as if it were a third smaller or a third bigger,
 // and half of the blessed who would fall into a fissure are pulled back, hurt.
 export const METEOR = 0;
 export const QUAKE = 1;
@@ -27,9 +26,8 @@ export const MAX_EFFECTS = 10;
 export const FISSURE_COOL = 900;
 const FISSURE_SPREAD = 600;
 const MAX_HEADS = 40;
-// how much a disaster is held off from a blessed person, and how much nearer it comes to a cursed person; everyone else is 1
-export const BLESSED_RESIST = 1.5;
-export const CURSED_RESIST = 0.7;
+// how much a disaster is held off from a blessed person, and how much nearer it comes to a cursed person; everyone else is 1 (they live in resist.ts)
+export { BLESSED_RESIST, CURSED_RESIST, resistance } from './resist';
 
 // the tip of one crack on its way out from the middle of an earthquake
 interface Head {
@@ -70,14 +68,6 @@ function fissuresOf(w: World): Map<number, number> {
     fissureByWorld.set(w, m);
   }
   return m;
-}
-
-// how well a person stands up to a disaster: more than 1 for the blessed, less than 1 for the cursed, 1 for everyone else and for animals
-export function resistance(w: World, i: number): number {
-  if (w.units.kind[i] >= 4) return 1;
-  if (hasTrait(w, i, TRAIT.BLESSED)) return BLESSED_RESIST;
-  if (hasTrait(w, i, TRAIT.CURSED)) return CURSED_RESIST;
-  return 1;
 }
 
 // a disaster that is already going on near the spot is not started a second time while the player drags over it
