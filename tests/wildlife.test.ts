@@ -3,7 +3,7 @@ import { KIND, T, MAX_UNITS } from '../src/shared/constants';
 import { STAGE, ROLE } from '../src/shared/look';
 import { livesOn } from '../src/shared/habitat';
 import { unitImage, UNIT_CELL_W, UNIT_CELL_H } from '../src/render/art/units';
-import { hasWildArt, wildRows } from '../src/render/art/wildlife';
+import { hasWildArt, wildRows, wildLegs } from '../src/render/art/wildlife';
 import { ca } from '../src/render/art/color';
 import type { UnitSpec } from '../src/render/art/units';
 import type { Img } from '../src/render/art/img';
@@ -12,9 +12,9 @@ import { spawnUnit } from '../src/sim/units';
 import { personName } from '../src/sim/culture';
 import { flatWorld } from './helpers';
 
-// The deer, the boar and the horse: their pictures, their ground and their names.
+// The deer, the boar, the horse, the fish and the bird: their pictures, their ground and their names.
 
-const WILD = [KIND.DEER, KIND.BOAR, KIND.HORSE];
+const WILD = [KIND.DEER, KIND.BOAR, KIND.HORSE, KIND.FISH, KIND.BIRD];
 
 function spec(kind: number, sex: number, look: number, frame: number): UnitSpec {
   return { kind, sex, stage: STAGE.ADULT, role: ROLE.NONE, look, color: 0, frame };
@@ -32,7 +32,7 @@ function diff(a: Img, b: Img): number {
   return d;
 }
 
-describe('the pictures of the deer, the boar and the horse', () => {
+describe('the pictures of the wild animals', () => {
   it('are drawn in rows that are all as wide as each other, and fit the cell with room for the outline', () => {
     for (const kind of WILD) {
       expect(hasWildArt(kind)).toBe(true);
@@ -48,16 +48,17 @@ describe('the pictures of the deer, the boar and the horse', () => {
     expect(hasWildArt(KIND.SHEEP)).toBe(false);
   });
 
-  it('draw every pose of every coat in the cell, and the poses differ', () => {
+  it('draw every pose of every coat in the cell, and the two pictures differ', () => {
     for (const kind of WILD) {
       for (let look = 0; look < 4; look++) {
         for (let sex = 0; sex < 2; sex++) {
           const walk = unitImage(spec(kind, sex, look, 0));
           expect(walk.w).toBe(UNIT_CELL_W);
           expect(walk.h).toBe(UNIT_CELL_H);
-          expect(opaque(walk)).toBeGreaterThan(25);
+          expect(opaque(walk)).toBeGreaterThan(12);
           expect(diff(walk, unitImage(spec(kind, sex, look, 1)))).toBeGreaterThan(0);
-          expect(diff(walk, unitImage(spec(kind, sex, look, 4)))).toBeGreaterThan(0);
+          // only the animals that walk have a head-down picture
+          if (wildLegs(kind)) expect(diff(walk, unitImage(spec(kind, sex, look, 4)))).toBeGreaterThan(0);
         }
       }
     }
@@ -65,11 +66,30 @@ describe('the pictures of the deer, the boar and the horse', () => {
 
   it('gives a stag antlers and a hind none, and the coats differ', () => {
     expect(diff(unitImage(spec(KIND.DEER, 0, 0, 0)), unitImage(spec(KIND.DEER, 1, 0, 0)))).toBeGreaterThan(2);
-    for (const kind of WILD) expect(diff(unitImage(spec(kind, 1, 0, 0)), unitImage(spec(kind, 1, 2, 0)))).toBeGreaterThan(20);
+    for (const kind of WILD) expect(diff(unitImage(spec(kind, 1, 0, 0)), unitImage(spec(kind, 1, 2, 0)))).toBeGreaterThan(10);
+  });
+
+  it('draws a bird high over its shadow, and a fish with none', () => {
+    const bird = unitImage(spec(KIND.BIRD, 0, 0, 0));
+    const fish = unitImage(spec(KIND.FISH, 0, 0, 0));
+    // the lowest solid row of the bird is well above the row of the ground, where its shadow is (a faint row)
+    let low = -1;
+    let shadow = false;
+    for (let y = 0; y < bird.h; y++) {
+      for (let x = 0; x < bird.w; x++) {
+        const a = ca(bird.px[y * bird.w + x]);
+        if (a === 255) low = y;
+        else if (a > 0) shadow = true;
+      }
+    }
+    expect(low).toBeLessThan(UNIT_CELL_H - 7);
+    expect(shadow).toBe(true);
+    // a fish has no shadow: every pixel it has is solid
+    for (let i = 0; i < fish.px.length; i++) if (fish.px[i] !== 0) expect(ca(fish.px[i])).toBe(255);
   });
 });
 
-describe('the deer, the boar and the horse in the world', () => {
+describe('the wild animals in the world', () => {
   it('are put in their own country, in every world', () => {
     const total: Record<number, number> = {};
     const home: Record<number, number> = {};

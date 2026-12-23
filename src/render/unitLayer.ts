@@ -1,6 +1,6 @@
 import { Container, Sprite, Texture, Rectangle } from 'pixi.js';
 import { TILE, MAX_UNITS, BUB } from '../shared/constants';
-import { isPerson, isAnimal, isBoat, isPredator } from '../shared/creatures';
+import { isPerson, isAnimal, isBoat, isPredator, domainOf, DOMAIN } from '../shared/creatures';
 import type { UnitFrame } from '../shared/protocol';
 import { unitKey, ROLE } from '../shared/look';
 import { getBubbleCanvas } from './sprites';
@@ -29,6 +29,9 @@ const MAX_GHOSTS = 40;
 const HEAD_FRAME = 4;
 // a pose has two pictures (the frames 4 and 5, see art/poses.ts) that take turns this often
 const POSE_MS = 260;
+// the two pictures of a fish (the tail) and of a bird (the wings) take turns this often
+const SWIM_MS = 300;
+const FLAP_MS = 130;
 // the bits of the flags of a unit that mark a ruler and a mayor (see UnitFrame)
 const FLAG_RULER = 16;
 const FLAG_MAYOR = 32;
@@ -61,7 +64,8 @@ interface Ghost {
 // in a fight they swing it much faster, lunge at the enemy, and shake and flash red as the blow lands. New units fade in. Someone who dies falls over where they stood and fades away
 // (the blood and the body that stay behind are drawn by combatFx.ts). The gentle bob and the falling are left out on the low quality setting.
 // A person with a pose (resting, praying, talking, fishing, hunting, forging, drowning, burning, frozen, stunned: the role of the unit, see ROLE) is drawn in the pose, in two pictures that take turns;
-// a burning person who walks keeps the walking frames. Animals walk with the same cycle. Standing still, a grazing animal lowers its head now and then, and a predator lifts its head, for a moment (not on the low quality setting).
+// a burning person who walks keeps the walking frames. Animals that walk use the same cycle. Standing still, a grazing animal lowers its head now and then, and a predator lifts its head, for a moment (not on the low quality setting).
+// A fish and a bird have two pictures that take turns all the time, moving or not (a tail that swishes, wings that beat), and a bird beats its wings a little faster and rises a pixel with each beat.
 // Ships rock a little on the water, each at its own pace, besides the flapping of the sail they already had (not on the low quality setting).
 // What a person carries and wears (the gear byte of the frame) is part of the picture, so every kind of outfit is drawn once and kept in the atlas.
 // A ruler has a gold crown over the head and a mayor a green badge (see rankMarks.ts), drawn with the unit, so they show as far out as the people do.
@@ -314,6 +318,7 @@ export class UnitLayer {
         }
         s.anchor.set(0.5, 1);
         const person = isPerson(kind);
+        const domain = domainOf(kind);
         const color = person && kg >= 0 ? kmeta[kg * 2] % 8 : NEUTRAL_COLOR;
         const bub = f.bubble[k];
         const role = f.role[k];
@@ -342,6 +347,10 @@ export class UnitLayer {
         } else if (flags & 4) {
           frame = 4 + ((Math.floor(now / 260) + id) & 1);
           if (frame === 5) lift = 1;
+        } else if (isAnimal(kind) && domain !== DOMAIN.LAND) {
+          // a fish and a bird have two pictures that take turns, whether they move or not
+          frame = (Math.floor(now / (domain === DOMAIN.AIR ? FLAP_MS : SWIM_MS)) + id) & 1;
+          if (domain === DOMAIN.AIR && frame === 1) lift = -1;
         } else if (flags & 2) {
           const d = Math.min(12, Math.hypot(x - this.lastRX[id], y - this.lastRY[id]));
           this.walkAcc[id] += d;

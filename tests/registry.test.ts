@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { KIND, KIND_NAMES, KIND_PLURAL, KIND_SPEED, KIND_HP, KIND_DMG, KIND_HUNGER } from '../src/shared/constants';
-import { CREATURES, isPerson, isAnimal, isBoat, isPredator, spawnableKinds } from '../src/shared/creatures';
-import { livesOn } from '../src/shared/habitat';
+import { KIND, KIND_NAMES, KIND_PLURAL, KIND_SPEED, KIND_HP, KIND_DMG, KIND_HUNGER, T } from '../src/shared/constants';
+import { CREATURES, isPerson, isAnimal, isBoat, isPredator, spawnableKinds, domainOf, DOMAIN } from '../src/shared/creatures';
+import { livesOn, enters } from '../src/shared/habitat';
 
 // The table of creatures and the numbers of KIND must always say the same.
+
+const ANIMALS = [KIND.SHEEP, KIND.WOLF, KIND.BEAR, KIND.DEER, KIND.BOAR, KIND.HORSE, KIND.FISH, KIND.BIRD];
 
 describe('the creature registry', () => {
   it('has one entry for every kind, in the order of the numbers of KIND', () => {
@@ -25,7 +27,7 @@ describe('the creature registry', () => {
 
   it('says what every kind is, and every kind is exactly one thing', () => {
     for (const k of [KIND.HUMAN, KIND.ELF, KIND.ORC, KIND.DWARF]) expect([isPerson(k), isAnimal(k), isBoat(k)]).toEqual([true, false, false]);
-    for (const k of [KIND.SHEEP, KIND.WOLF, KIND.BEAR, KIND.DEER, KIND.BOAR, KIND.HORSE]) expect([isPerson(k), isAnimal(k), isBoat(k)]).toEqual([false, true, false]);
+    for (const k of ANIMALS) expect([isPerson(k), isAnimal(k), isBoat(k)]).toEqual([false, true, false]);
     for (const k of [KIND.FISHBOAT, KIND.TRADESHIP, KIND.TRANSPORT]) expect([isPerson(k), isAnimal(k), isBoat(k)]).toEqual([false, false, true]);
     // the numbers below 4 are the people: some code of the game still counts them that way
     for (let k = 0; k < CREATURES.length; k++) expect(isPerson(k)).toBe(k < 4);
@@ -34,6 +36,7 @@ describe('the creature registry', () => {
   it('keeps the people first, then the animals together, and the ships last, which the game counts on', () => {
     const animals = CREATURES.map((c, k) => (isAnimal(k) ? k : -1)).filter((k) => k >= 0);
     expect(animals[0]).toBe(KIND.SHEEP);
+    expect(animals.length).toBe(ANIMALS.length);
     for (let n = 1; n < animals.length; n++) expect(animals[n]).toBe(animals[n - 1] + 1);
     const boats = CREATURES.map((c, k) => (isBoat(k) ? k : -1)).filter((k) => k >= 0);
     expect(boats[0]).toBe(KIND.FISHBOAT);
@@ -69,8 +72,26 @@ describe('the creature registry', () => {
   it('lets the god place every person and every animal, and no ship', () => {
     const kinds = spawnableKinds();
     for (let k = 0; k < CREATURES.length; k++) expect(kinds.indexOf(k) >= 0).toBe(!isBoat(k));
-    expect(kinds).toContain(KIND.DEER);
-    expect(kinds).toContain(KIND.BOAR);
-    expect(kinds).toContain(KIND.HORSE);
+    for (const k of ANIMALS) expect(kinds).toContain(k);
+  });
+
+  it('puts every creature in a domain: the people and the land animals on land, the fish and the ships in water, the bird in the air', () => {
+    for (const k of [KIND.HUMAN, KIND.ELF, KIND.ORC, KIND.DWARF, KIND.SHEEP, KIND.WOLF, KIND.BEAR, KIND.DEER, KIND.BOAR, KIND.HORSE]) expect(domainOf(k)).toBe(DOMAIN.LAND);
+    for (const k of [KIND.FISH, KIND.FISHBOAT, KIND.TRADESHIP, KIND.TRANSPORT]) expect(domainOf(k)).toBe(DOMAIN.WATER);
+    expect(domainOf(KIND.BIRD)).toBe(DOMAIN.AIR);
+  });
+
+  it('says where each domain can go', () => {
+    // the land: not the sea, lava or mountains; the water: only the sea; the air: anywhere
+    for (const t of [T.DEEP, T.OCEAN, T.LAVA, T.MOUNTAIN]) expect(enters(KIND.DEER, t)).toBe(false);
+    for (const t of [T.SAND, T.GRASS, T.FOREST, T.HILLS, T.SNOW, T.SWAMP, T.DESERT]) expect(enters(KIND.DEER, t)).toBe(true);
+    for (const t of [T.DEEP, T.OCEAN]) expect(enters(KIND.FISH, t)).toBe(true);
+    for (const t of [T.SAND, T.GRASS, T.LAVA, T.MOUNTAIN]) expect(enters(KIND.FISH, t)).toBe(false);
+    for (let t = 0; t < 16; t++) expect(enters(KIND.BIRD, t)).toBe(true);
+  });
+
+  it('limits the animals that could fill the world, and leaves the old ones as they were', () => {
+    for (const k of [KIND.DEER, KIND.BOAR, KIND.HORSE, KIND.FISH, KIND.BIRD]) expect(CREATURES[k].cap).toBeGreaterThan(0);
+    for (const k of [KIND.SHEEP, KIND.WOLF, KIND.BEAR]) expect(CREATURES[k].cap).toBe(0);
   });
 });

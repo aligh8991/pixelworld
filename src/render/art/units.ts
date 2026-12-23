@@ -6,7 +6,7 @@ import type { Img } from './img';
 import { hexc, mix, dark, shadowTint, WHITE } from './color';
 import { SHEEP_ROWS, SHEEP_ROWS_B, WOLF_ROWS, WOLF_ROWS_B, BEAR_ROWS } from '../spriteData';
 import { tierMetal, drawWeapon, drawCrown, drawScepter } from './gear';
-import { hasWildArt, wildSprite } from './wildlife';
+import { hasWildArt, wildSprite, wildLegs, wildShadow } from './wildlife';
 
 export const UNIT_CELL_W = 18;
 export const UNIT_CELL_H = 20;
@@ -467,7 +467,7 @@ function edgeShade(img: Img): void {
 
 // The head of an animal moves while it stands still. The front of the picture (the head and the neck, to the right: the animal faces right) is moved d pixels down against the rest (d > 0:
 // a sheep grazing) or up (d < 0: a wolf lifting its head to howl, a bear raising its nose). The new picture is two pixels taller.
-// (The deer, the boar and the horse have a picture of their own with the head down: see wildlife.ts.)
+// (The animals of wildlife.ts have a picture of their own with the head down.)
 const HEAD_PART = 0.62;
 function headPose(img: Img, d: number): Img {
   const out = newImg(img.w, img.h + 2);
@@ -517,11 +517,13 @@ function animal(s: UnitSpec): Img {
       setPx(sprite, 10, 0, horn);
     }
   }
-  // four walking poses: a lifted foot on the left (2), then on the right (3), and a small hop on 1 and 3
-  let last = sprite.h - 1;
-  while (last > 0 && !sprite.px.slice(last * sprite.w, (last + 1) * sprite.w).some((c) => c !== 0)) last--;
-  if (s.frame === 2) for (let x = 0; x < Math.floor(sprite.w / 2); x++) sprite.px[last * sprite.w + x] = 0;
-  if (s.frame === 3) for (let x = Math.floor(sprite.w / 2); x < sprite.w; x++) sprite.px[last * sprite.w + x] = 0;
+  // four walking poses: a lifted foot on the left (2), then on the right (3), and a small hop on 1 and 3 (a fish and a bird have no feet to lift: they have two pictures)
+  if (!wild || wildLegs(s.kind)) {
+    let last = sprite.h - 1;
+    while (last > 0 && !sprite.px.slice(last * sprite.w, (last + 1) * sprite.w).some((c) => c !== 0)) last--;
+    if (s.frame === 2) for (let x = 0; x < Math.floor(sprite.w / 2); x++) sprite.px[last * sprite.w + x] = 0;
+    if (s.frame === 3) for (let x = Math.floor(sprite.w / 2); x < sprite.w; x++) sprite.px[last * sprite.w + x] = 0;
+  }
   // the row the feet stand on, counted from the top of the picture, which moves down when the head is raised
   let feet = sprite.h;
   // pose 4, for an animal that stands still: one that grazes lowers its head, a predator raises it
@@ -537,7 +539,7 @@ function animal(s: UnitSpec): Img {
   const oy = YB + 1 - feet - bobY;
   for (let y = 0; y < sprite.h; y++) for (let x = 0; x < sprite.w; x++) if (sprite.px[y * sprite.w + x] !== 0) setPx(out, ox + x, oy + y, sprite.px[y * sprite.w + x]);
   outlineImg(out, 0.4);
-  shadowEllipse(out, UNIT_CELL_W / 2, YB + 1, sprite.w / 2, 1.2, 70);
+  if (!wild || wildShadow(s.kind)) shadowEllipse(out, UNIT_CELL_W / 2, YB + 1, sprite.w / 2, 1.2, 70);
   return out;
 }
 
