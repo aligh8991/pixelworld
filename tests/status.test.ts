@@ -5,6 +5,7 @@ import { step, applyBrush } from '../src/sim/step';
 import { harmTaken } from '../src/sim/resist';
 import { setStatus, hasStatus, statusNames, beginStatus, updateStatus, STATUS, CHILL_SLOW } from '../src/sim/status';
 import { flatWorld } from './helpers';
+import type { World } from '../src/sim/world';
 
 // Status effects: burning, stunned, chilled and frozen.
 
@@ -12,6 +13,16 @@ function person() {
   const w = flatWorld(64, 3);
   const i = spawnUnit(w, KIND.HUMAN, 20.5, 20.5, -1, 20);
   return { w, i };
+}
+
+// runs the game for some ticks with the person held on the spot where the weather was painted (a person who wanders off could leave a patch of heat, which is smaller than a snow cloud)
+function stayAndStep(w: World, i: number, ticks: number): void {
+  for (let t = 0; t < ticks; t++) {
+    w.units.x[i] = 20.5;
+    w.units.y[i] = 20.5;
+    w.units.timer[i] = 5;
+    step(w);
+  }
 }
 
 describe('status effects', () => {
@@ -62,20 +73,20 @@ describe('status effects', () => {
   it('are put out by rain', () => {
     const { w, i } = person();
     applyBrush(w, { kind: 'weather', what: 'rain' }, 20.5, 20.5, 2);
-    for (let t = 0; t < 40; t++) step(w);
+    stayAndStep(w, i, 40);
     setStatus(w, i, STATUS.BURNING, 200);
     expect(hasStatus(w, i, STATUS.BURNING)).toBe(true);
-    for (let t = 0; t < 10; t++) step(w);
+    stayAndStep(w, i, 10);
     expect(hasStatus(w, i, STATUS.BURNING)).toBe(false);
   });
 
   it('chill whoever stands in a snow cloud, and thaw them in a patch of heat', () => {
     const { w, i } = person();
     applyBrush(w, { kind: 'weather', what: 'snow' }, 20.5, 20.5, 2);
-    for (let t = 0; t < 40; t++) step(w);
+    stayAndStep(w, i, 40);
     expect(hasStatus(w, i, STATUS.CHILLED)).toBe(true);
     applyBrush(w, { kind: 'weather', what: 'heat' }, 20.5, 20.5, 2);
-    for (let t = 0; t < 40; t++) step(w);
+    stayAndStep(w, i, 60);
     expect(hasStatus(w, i, STATUS.CHILLED)).toBe(false);
   });
 });
