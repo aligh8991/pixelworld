@@ -7,10 +7,11 @@ import { igniteArea } from './fire';
 import { lawsOf } from './laws';
 import { chanceOf } from './culture';
 import { resistance } from './resist';
+import { setStatus, STATUS } from './status';
 
 // Big disasters last a few seconds. A meteor falls for 8 ticks and then hits: it wrecks everything in its crater, turns the middle of it into lava with a crust of hills and rock round it,
-// kills what stands in it, hurts what is near it and sets fire to what can burn around it. An earthquake shakes an area for five seconds: buildings collapse,
-// trees fall, hills rise out of flat land and people are hurt. It also splits the ground: jagged fissures run out from its middle, with branches, and every tile on them
+// kills what stands in it, hurts what is near it (and sets it burning and stuns it, see status.ts) and sets fire to what can burn around it. An earthquake shakes an area for five seconds: buildings collapse,
+// trees fall, hills rise out of flat land and people are hurt and stunned. It also splits the ground: jagged fissures run out from its middle, with branches, and every tile on them
 // becomes glowing lava (a building on it is wrecked, trees and fields are gone, and people standing in it are killed unless the harm law is off). A fissure cools after a minute or two
 // into a ridge of mountain rock, so the quake leaves scars in the map, as in WorldBox. The village center cannot be destroyed, so a fissure goes round it.
 // With the harm law switched off they leave people and animals alone. Disasters are not saved with the world, and neither is how long the lava of a fissure has left to cool.
@@ -29,6 +30,10 @@ const MAX_HEADS = 40;
 // the lava of a crater reaches this share of its radius, and the crust of hills round it reaches this share
 const CRATER_LAVA = 0.45;
 const CRATER_CRUST = 0.72;
+// how long, in ticks, a meteor sets people burning and stuns them, and how long the shaking of the ground stuns them
+const METEOR_BURN = 60;
+const METEOR_STUN = 20;
+const QUAKE_STUN = 20;
 // how much a disaster is held off from a blessed person, and how much nearer it comes to a cursed person; everyone else is 1 (they live in resist.ts)
 export { BLESSED_RESIST, CURSED_RESIST, resistance } from './resist';
 
@@ -128,7 +133,12 @@ function impact(w: World, e: Effect): void {
         killUnit(w, i, 'meteor');
       } else if (d <= r * 2.2) {
         u.hp[i] -= 40;
-        if (u.hp[i] <= 0) killUnit(w, i, 'meteor');
+        if (u.hp[i] <= 0) {
+          killUnit(w, i, 'meteor');
+        } else {
+          setStatus(w, i, STATUS.BURNING, METEOR_BURN);
+          setStatus(w, i, STATUS.STUNNED, METEOR_STUN);
+        }
       }
     }
   }
@@ -242,6 +252,7 @@ function shake(w: World, e: Effect): void {
     if (w.rng.chance((0.08 + 0.15 * fade) / luck)) {
       u.hp[i] -= 30 / luck;
       if (u.hp[i] <= 0) killUnit(w, i, 'earthquake');
+      else setStatus(w, i, STATUS.STUNNED, QUAKE_STUN);
     }
   }
 }

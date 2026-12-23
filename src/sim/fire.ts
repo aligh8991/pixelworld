@@ -7,14 +7,15 @@ import { cloudsOf, intensity, RAIN, SNOW, HEAT } from './weather';
 import type { Cloud } from './weather';
 import { lawsOf } from './laws';
 import { harmTaken } from './resist';
+import { setStatus, STATUS } from './status';
 
 // Fire burns on trees, on wooden buildings (fields, houses, palisades, shops) and on dry grass. Stone walls, gates and the keep do not burn, and neither do sand, rock or fertile ground.
 // Grass burns for a short while and does not catch as easily as a tree, and the tile it leaves is fertile ground that cannot burn again until it is changed (as in WorldBox).
-// A burning tile lights tiles up to two steps away, hurts anyone standing on it, and burns out: a tree is gone, a building is wrecked and its kingdom rebuilds it.
+// A burning tile lights tiles up to two steps away, hurts anyone standing on it (and sets them burning, see status.ts), and burns out: a tree is gone, a building is wrecked and its kingdom rebuilds it.
 // Rain and snow put fire out and keep it from spreading; a patch of heat makes it spread faster. Fires are not saved with the world, and no more than MAX_FIRE tiles burn at a time.
 // With the fire law switched off nothing catches fire and burning stops; with the harm law off fire does not hurt people and animals.
 // A blessed person takes a third less harm from flames and bolts of lightning, and a cursed person more (see resist.ts).
-// Lightning also heats the ground it hits: strikes on the same spot, one soon after the other, melt it into lava (as in WorldBox).
+// Lightning also heats the ground it hits: strikes on the same spot, one soon after the other, melt it into lava (as in WorldBox). It stuns and sets burning whoever it does not kill.
 interface Bolt {
   x: number;
   y: number;
@@ -38,6 +39,10 @@ const MAX_FIRE = 6000;
 const STRIKE_HEAT = 45;
 const LAVA_HEAT = 180;
 const COOL_STEP = 3;
+// how long, in ticks, flames and a bolt of lightning set a person burning, and how long a bolt stuns
+const FLAME_BURN = 50;
+const BOLT_BURN = 60;
+const BOLT_STUN = 20;
 
 function stateOf(w: World, create: boolean): FireState | undefined {
   let s = states.get(w);
@@ -168,7 +173,12 @@ export function lightning(w: World, x: number, y: number): void {
   queryNear(w, x, y, 1.4, (j: number) => {
     if (u.alive[j] === 0 || u.kind[j] >= KIND.FISHBOAT) return;
     u.hp[j] -= harmTaken(w, j, 70);
-    if (u.hp[j] <= 0) killUnit(w, j, 'lightning');
+    if (u.hp[j] <= 0) {
+      killUnit(w, j, 'lightning');
+    } else {
+      setStatus(w, j, STATUS.BURNING, BOLT_BURN);
+      setStatus(w, j, STATUS.STUNNED, BOLT_STUN);
+    }
   });
 }
 
@@ -248,12 +258,13 @@ export function updateFire(w: World): void {
       fire.left[idx] = 0;
       continue;
     }
-    // everyone standing in the flames is hurt
+    // everyone standing in the flames is hurt, and set burning
     if (harm) {
       queryNear(w, x + 0.5, y + 0.5, 0.9, (j: number) => {
         if (u.alive[j] === 0 || u.kind[j] >= KIND.FISHBOAT) return;
         u.hp[j] -= harmTaken(w, j, 8);
         if (u.hp[j] <= 0) killUnit(w, j, 'fire');
+        else setStatus(w, j, STATUS.BURNING, FLAME_BURN);
       });
     }
     const hot = hotAt(clouds, x + 0.5, y + 0.5) ? 1.8 : 1;

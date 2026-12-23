@@ -15,6 +15,7 @@ import { updateMagnet } from './magnet';
 import { updateRulers } from './ruler';
 import { updatePolitics } from './politics';
 import { updateCulture } from './culture';
+import { beginStatus, updateStatus } from './status';
 import { rebuildGrid, touch } from './world';
 import { roadWalk } from './roadwalk';
 import type { World } from './world';
@@ -31,6 +32,8 @@ export function step(w: World): void {
   // the rulers and the mayors go about their duties before the people decide what to do, so they never pick a job (see duties.ts)
   updateDuties(w);
   const u = w.units;
+  // whoever has a status (stunned, chilled) is noted where they stand, so that what the status does to the walking can be done after they have moved (see status.ts)
+  beginStatus(w);
   // start at a different unit every tick so the shared path budget does not always go to the same people
   const total = u.count;
   const offset = total > 0 ? (w.tick * 37) % total : 0;
@@ -42,6 +45,8 @@ export function step(w: World): void {
   }
   // people on a road go a little further than they walked this tick
   roadWalk(w);
+  // the stunned and the frozen are held where they were, the chilled are slowed, and the burning burn
+  updateStatus(w);
   // the better armour of copper and iron gives back part of the damage taken in the blows of this tick
   applyArmour(w);
   updateMagnet(w);
