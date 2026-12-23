@@ -3,6 +3,7 @@ import { BX } from '../shared/buildings';
 import { builtCounts } from './industry';
 import { loadoutOf } from './loadout';
 import { hasDiscovery } from './knowledge';
+import { lawsOf } from './laws';
 import type { World } from './world';
 
 // What the weapons and the metal of a soldier do in a fight (the pictures are in render/art/gear.ts, who carries what is in gear.ts).
@@ -12,11 +13,17 @@ import type { World } from './world';
 // - The metal of the kingdom: wood 1, copper 1.1, iron 1.25 times the damage. It is iron when the kingdom has a smithy and iron, copper when it has copper, wood otherwise.
 // - The armour: a soldier takes 0.6 of the damage a villager would (wood, as before), 0.54 in copper and 0.46 in iron.
 // - The grade, on top of the metal: a kingdom that has made the discovery, has a smithy and has what the better metal is made of arms its soldiers better still (see GRADES). The pictures show iron for all of them.
+// - The lore, with the culture law on: a kingdom works copper only once it has found masonry, its soldiers hit harder for carpentry (better handles and shafts) and metallurgy (better blades),
+//   and take less damage for masonry (better walls to stand behind and better shields). With the law off, none of it counts.
 // The god can hand a person a weapon and a metal of their own (see loadout.ts), which win over the look, over the metal of the kingdom and over its grade.
 export const BASE_TAKEN = 0.6;
 const WEAPON_POWER = [1, 1.1, 1.0, 0.85, 1.2, 0.95];
 const TIER_POWER = [1.0, 1.1, 1.25];
 const TIER_TAKEN = [BASE_TAKEN, 0.54, 0.46];
+// how much harder a soldier hits for each of these discoveries, and how much of the damage he takes for masonry (culture law on)
+export const CARPENTRY_POWER = 1.04;
+export const METALLURGY_POWER = 1.06;
+export const MASONRY_TAKEN = 0.95;
 
 // The better metals, from the worst to the best. A kingdom has the grade when it knows the discovery, has a smithy and has the materials:
 // steel needs iron, mythril needs gems, adamantine needs both gems and gold. The soldier hits harder by power and takes taken times the damage that his metal lets through.
@@ -40,10 +47,11 @@ const gradeCache = new WeakMap<World, { tick: number; grade: number[] }>();
 export function tiersOf(w: World): number[] {
   const c = tierCache.get(w);
   if (c && w.tick >= c.tick && w.tick - c.tick < 20 && c.tier.length === w.kingdoms.length) return c.tier;
+  const lore = lawsOf(w).culture;
   const tier = w.kingdoms.map((kd) => {
     if (!kd.alive) return TIER.WOOD;
     if (builtCounts(w, kd)[BX.SMITHY] > 0 && kd.iron >= 1) return TIER.IRON;
-    if ((kd.copper || 0) >= 1) return TIER.COPPER;
+    if ((kd.copper || 0) >= 1 && (!lore || hasDiscovery(w, kd.id, 'masonry'))) return TIER.COPPER;
     return TIER.WOOD;
   });
   tierCache.set(w, { tick: w.tick, tier });
@@ -102,14 +110,22 @@ function gradeFactor(w: World, i: number, field: 'power' | 'taken'): number {
   return g < 0 ? 1 : GRADES[g][field];
 }
 
-// how much harder than a plain soldier this soldier hits, by his weapon, his metal and his grade; 1 for anyone who is not a living person
+// what the lore of the kingdom of this person does to his blows (carpentry and metallurgy) or to the damage he takes (masonry); 1 with the culture law off or without a kingdom
+function loreFactor(w: World, i: number, field: 'power' | 'taken'): number {
+  const k = w.units.kingdom[i];
+  if (k < 0 || !lawsOf(w).culture) return 1;
+  if (field === 'taken') return hasDiscovery(w, k, 'masonry') ? MASONRY_TAKEN : 1;
+  return (hasDiscovery(w, k, 'carpentry') ? CARPENTRY_POWER : 1) * (hasDiscovery(w, k, 'metallurgy') ? METALLURGY_POWER : 1);
+}
+
+// how much harder than a plain soldier this soldier hits, by his weapon, his metal, his grade and the lore of his kingdom; 1 for anyone who is not a living person
 export function attackOf(w: World, i: number): number {
   const u = w.units;
   if (i < 0 || i >= u.count || u.alive[i] !== 1 || u.kind[i] >= 4) return 1;
-  return WEAPON_POWER[weaponOf(w, i)] * TIER_POWER[metalOf(w, i)] * gradeFactor(w, i, 'power');
+  return WEAPON_POWER[weaponOf(w, i)] * TIER_POWER[metalOf(w, i)] * gradeFactor(w, i, 'power') * loreFactor(w, i, 'power');
 }
 
-// how much of the damage of a blow this soldier takes, by his metal and his grade
+// how much of the damage of a blow this soldier takes, by his metal, his grade and the lore of his kingdom
 export function takenOf(w: World, i: number): number {
-  return TIER_TAKEN[metalOf(w, i)] * gradeFactor(w, i, 'taken');
+  return TIER_TAKEN[metalOf(w, i)] * gradeFactor(w, i, 'taken') * loreFactor(w, i, 'taken');
 }

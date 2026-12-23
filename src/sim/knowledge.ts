@@ -10,6 +10,7 @@ import type { World, Kingdom } from './world';
 // in a scholarly kingdom or under a wise ruler. Eleven discoveries come in the same order for every kingdom, each at a number of knowledge points, and each gives a small bonus.
 // A kingdom has one book for every discovery and another for every 60 points of knowledge, and its books make it learn faster: every book adds one in a hundred to what the kingdom gathers, up to half as much again (see libraryBonus).
 // The last three discoveries are the secrets of better metal for the weapons and armour of the soldiers (see GRADES in arms.ts): steelmaking, mythril and adamantine. They only make a kingdom stronger when it has what the metal is made of.
+// Masonry, carpentry and metallurgy also change the arms of a kingdom with the culture law on (see arms.ts).
 // Trade ships and allies carry knowledge from kingdoms that know more to kingdoms that know less.
 // All of it works with the culture law on. Knowledge is saved with the world (see exportKnowledge).
 export interface Discovery {
@@ -39,7 +40,7 @@ export const MARKET_GAIN = 0.1;
 export const BOOK_EVERY = 60;
 export const TEACH_AMOUNT = 30;
 // every book adds this much to what a kingdom gathers, and the books can add no more than the cap
-export const BOOK_BONUS = 0.01;
+export const BOOK_SPEED = 0.01;
 export const BOOK_BONUS_CAP = 0.5;
 
 const known = new WeakMap<World, Map<number, number>>();
@@ -77,7 +78,7 @@ export function booksOf(w: World, id: number): number {
 
 // how much faster a kingdom with this many books learns: one in a hundred for every book, up to half as much again
 export function libraryBonus(books: number): number {
-  return Math.min(BOOK_BONUS_CAP, Math.max(0, books) * BOOK_BONUS);
+  return Math.min(BOOK_BONUS_CAP, Math.max(0, books) * BOOK_SPEED);
 }
 
 // the lines the inspect window shows about what a kingdom knows
