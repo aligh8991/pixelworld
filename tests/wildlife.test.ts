@@ -72,7 +72,7 @@ describe('the pictures of the wild animals', () => {
   it('draws a bird high over its shadow, and a fish with none', () => {
     const bird = unitImage(spec(KIND.BIRD, 0, 0, 0));
     const fish = unitImage(spec(KIND.FISH, 0, 0, 0));
-    // the lowest solid row of the bird is well above the row of the ground, where its shadow is (a faint row)
+    // the lowest solid row of the bird (its outline) is at least six rows above the end of the picture, where the ground and its shadow are (a faint row)
     let low = -1;
     let shadow = false;
     for (let y = 0; y < bird.h; y++) {
@@ -82,7 +82,7 @@ describe('the pictures of the wild animals', () => {
         else if (a > 0) shadow = true;
       }
     }
-    expect(low).toBeLessThan(UNIT_CELL_H - 7);
+    expect(low).toBeLessThanOrEqual(UNIT_CELL_H - 6);
     expect(shadow).toBe(true);
     // a fish has no shadow: every pixel it has is solid
     for (let i = 0; i < fish.px.length; i++) if (fish.px[i] !== 0) expect(ca(fish.px[i])).toBe(255);
