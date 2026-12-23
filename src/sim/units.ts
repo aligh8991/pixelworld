@@ -1,4 +1,5 @@
 import { DT, YEAR_SEC, ADULT_AGE, T, R, B, ST, JOB, BUB, KIND, KIND_SPEED, KIND_HUNGER, KIND_HP, WOOD_MUL, STONE_MUL, SOLID, MAX_UNITS, ORES } from '../shared/constants';
+import { isPerson, isAnimal, isBoat } from '../shared/creatures';
 import { FX } from '../shared/fx';
 import { BX } from '../shared/buildings';
 import { TRAIT } from '../shared/traits';
@@ -33,7 +34,7 @@ export function spawnUnit(w: World, kind: number, x: number, y: number, kingdom:
   seenT[i] = 0;
   soldier[i] = 0;
   // people placed by the god alternate between men and women, so a spawned group can always start a family
-  if (kingdom < 0 && kind < 4) u.sex[i] = i & 1;
+  if (kingdom < 0 && isPerson(kind)) u.sex[i] = i & 1;
   return i;
 }
 
@@ -65,10 +66,10 @@ export function killUnit(w: World, i: number, cause: string): void {
   const u = w.units;
   if (u.alive[i] === 0) return;
   // the picture of the death: where, in whose colour, whether it was violent and whether it was an animal (see shared/fx.ts)
-  if (u.kind[i] <= KIND.BEAR) {
+  if (!isBoat(u.kind[i])) {
     const kdOf = u.kingdom[i] >= 0 ? w.kingdoms[u.kingdom[i]] : null;
     const violent = cause === 'war' || cause === 'arrow' || cause === 'wolf' || cause === 'bear' || cause === 'wounds' || cause === 'smitten';
-    pushFx(w, FX.DEATH, u.x[i], u.y[i], kdOf ? kdOf.color : 0, (violent ? 1 : 0) | (u.kind[i] >= KIND.SHEEP ? 2 : 0));
+    pushFx(w, FX.DEATH, u.x[i], u.y[i], kdOf ? kdOf.color : 0, (violent ? 1 : 0) | (isAnimal(u.kind[i]) ? 2 : 0));
   }
   // a death in battle counts against the kingdom in every war it is fighting
   if ((cause === 'war' || cause === 'arrow') && u.kingdom[i] >= 0) noteDeath(u.kingdom[i]);
@@ -79,7 +80,7 @@ export function killUnit(w: World, i: number, cause: string): void {
   u.path[i] = null;
   u.free.push(i);
   const k = u.kingdom[i];
-  if (k >= 0 && cause !== 'old age' && u.kind[i] < 4) {
+  if (k >= 0 && cause !== 'old age' && isPerson(u.kind[i])) {
     const kd = w.kingdoms[k];
     if (w.tick - kd.lastPred > 150 && (cause === 'wolf' || cause === 'bear')) {
       kd.lastPred = w.tick;
@@ -586,7 +587,7 @@ function soldierDecide(w: World, i: number, kd: Kingdom): void {
     let best = -1;
     let bd = 26 * 26;
     queryNear(w, u.x[i], u.y[i], 26, (j: number) => {
-      if (u.alive[j] === 0 || u.kind[j] >= 4 || foes.indexOf(u.kingdom[j]) < 0) return;
+      if (u.alive[j] === 0 || !isPerson(u.kind[j]) || foes.indexOf(u.kingdom[j]) < 0) return;
       const d = (u.x[j] - u.x[i]) * (u.x[j] - u.x[i]) + (u.y[j] - u.y[i]) * (u.y[j] - u.y[i]);
       if (d < bd) {
         bd = d;
@@ -738,9 +739,10 @@ function updatePerson(w: World, i: number): void {
 export function updateUnit(w: World, i: number): void {
   const u = w.units;
   const kind = u.kind[i];
+  const person = isPerson(kind);
   u.age[i] += DT / YEAR_SEC;
   // animals never die of old age
-  if (kind < 4 && u.age[i] > u.maxAge[i]) {
+  if (person && u.age[i] > u.maxAge[i]) {
     killUnit(w, i, 'old age');
     return;
   }
@@ -755,7 +757,7 @@ export function updateUnit(w: World, i: number): void {
     cause = 'lava';
   }
   u.bubble[i] = 0;
-  if (kind < 4) {
+  if (person) {
     const k = u.kingdom[i];
     u.hunger[i] += KIND_HUNGER[kind] * DT;
     if (u.hunger[i] > 60) {
@@ -778,6 +780,6 @@ export function updateUnit(w: World, i: number): void {
     killUnit(w, i, cause);
     return;
   }
-  if (kind < 4) updatePerson(w, i);
+  if (person) updatePerson(w, i);
   else updateAnimal(w, i);
 }
