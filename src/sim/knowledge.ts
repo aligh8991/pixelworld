@@ -8,8 +8,10 @@ import type { World, Kingdom } from './world';
 
 // Knowledge and books. A kingdom gathers knowledge every second of game time: from its people, a lot from a temple, some from a tavern and a market, half as much again
 // in a scholarly kingdom or under a wise ruler. Eight discoveries come in the same order for every kingdom, each at a number of knowledge points, and each gives a small bonus.
-// A kingdom has one book for every discovery and another for every 60 points of knowledge. Trade ships and allies carry knowledge from kingdoms that know more to kingdoms that know less.
-// All of it works with the culture law on. Knowledge is saved with the world (see exportKnowledge).
+// A kingdom has one book for every discovery and another for every 60 points of knowledge; every book makes its kingdom learn one hundredth faster (up to half as fast again), so a library feeds on itself.
+// Trade ships and allies carry knowledge from kingdoms that know more to kingdoms that know less.
+// All of it works with the culture law on. With the law on, the discoveries also shape the arms of the kingdom (see arms.ts): masonry lets it work copper, metallurgy iron.
+// Knowledge is saved with the world (see exportKnowledge).
 export interface Discovery {
   key: string;
   name: string;
@@ -33,6 +35,9 @@ export const TAVERN_GAIN = 0.15;
 export const MARKET_GAIN = 0.1;
 export const BOOK_EVERY = 60;
 export const TEACH_AMOUNT = 30;
+// how much faster a kingdom learns for every book, and the most that books can add
+export const BOOK_SPEED = 0.01;
+export const BOOK_SPEED_MAX = 0.5;
 
 const known = new WeakMap<World, Map<number, number>>();
 const announced = new WeakMap<World, Map<number, number>>();
@@ -96,6 +101,8 @@ export function knowledgeEffects(w: World, kd: Kingdom, eff: number[]): number {
   const ruler = rulerOf(w, kd.id);
   if (ruler && ruler.trait === 'wise') gain *= 1.5;
   if (hasDiscovery(w, kd.id, 'writing')) gain *= 1.2;
+  // the books of the library make the kingdom learn faster
+  gain *= 1 + Math.min(BOOK_SPEED_MAX, booksOf(w, kd.id) * BOOK_SPEED);
   addKnowledge(w, kd.id, gain);
   if (w.tick % 100 === 0) {
     for (const o of alliesOf(w, kd.id)) if (o > kd.id && w.kingdoms[o] && w.kingdoms[o].alive) shareKnowledge(w, kd, w.kingdoms[o]);
