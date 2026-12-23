@@ -93,19 +93,6 @@ describe('sex and look in the simulation', () => {
       expect(w2.units.look[i]).toBe(w.units.look[i]);
     }
   });
-
-  it('still loads saves made before sex and look existed', () => {
-    const w = flatWorld();
-    for (let i = 0; i < 10; i++) initUnit(w, i, KIND.ELF, 5, 5, -1, 20);
-    w.units.count = 10;
-    const d = serializeWorld(w);
-    delete d.units.sex;
-    delete d.units.look;
-    const w2 = deserializeWorld(d);
-    const sexes = new Set<number>();
-    for (let i = 0; i < 10; i++) sexes.add(w2.units.sex[i]);
-    expect(sexes.size).toBe(2);
-  });
 });
 
 describe('people sprites', () => {

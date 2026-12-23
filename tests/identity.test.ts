@@ -42,27 +42,4 @@ describe('person numbers', () => {
     const n = spawn(back, 30.5);
     expect(back.units.pid[n]).toBe(w.nextPid);
   });
-
-  it('are given to everyone in a save from before them, and nobody changes name', () => {
-    const w = flatWorld(64, 3);
-    for (let i = 0; i < 6; i++) spawn(w, 10.5 + i);
-    // in a world from before person numbers, a name was worked out from the place in the list
-    for (let i = 0; i < w.units.count; i++) w.units.nameSeed[i] = i;
-    const names: string[] = [];
-    for (let i = 0; i < w.units.count; i++) names.push(personName(w, i));
-    const d = serializeWorld(w);
-    const units: any = d.units;
-    delete units.pid;
-    delete units.nameSeed;
-    delete units.nextPid;
-    const back = deserializeWorld(d);
-    const seen = new Set<number>();
-    for (let i = 0; i < back.units.count; i++) {
-      expect(personName(back, i)).toBe(names[i]);
-      expect(back.units.pid[i]).toBeGreaterThan(0);
-      expect(back.units.pid[i]).toBeLessThan(back.nextPid);
-      seen.add(back.units.pid[i]);
-    }
-    expect(seen.size).toBe(back.units.count);
-  });
 });

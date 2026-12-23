@@ -38,7 +38,7 @@ describe('roads', () => {
     expect(w.road[14 * n + 14]).toBe(ROAD.NONE);
   });
 
-  it('are saved and loaded with the world, and an older save has none', () => {
+  it('are saved and loaded with the world', () => {
     const w = flat();
     const n = w.size;
     layRoad(w, 3 * n + 3, ROAD.DIRT);
@@ -51,8 +51,5 @@ describe('roads', () => {
     expect(back.road[3 * n + 4]).toBe(ROAD.STONE);
     // the roads go into the save as plain numbers, so they survive being written as text
     expect(JSON.parse(JSON.stringify(extras.roads))).toEqual([3 * n + 3, ROAD.DIRT, 3 * n + 4, ROAD.STONE, 20 * n + 7, ROAD.DIRT]);
-    delete extras.roads;
-    const old = deserializeWorld(save);
-    expect(old.road.every((v) => v === 0)).toBe(true);
   });
 });

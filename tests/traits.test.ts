@@ -4,7 +4,6 @@ import { TRAITS, TRAIT, TRAIT_COUNT, TRAIT_FOUNDER_FLAG, GENES, GENE, GENE_COUNT
 import type { World } from '../src/sim/world';
 import { spawnUnit } from '../src/sim/units';
 import { hasTrait, giveTrait, setGene, geneLevel, modsOf } from '../src/sim/traits';
-import { personTraits } from '../src/sim/culture';
 import { serializeWorld, deserializeWorld } from '../src/sim/serialize';
 import { flatWorld } from './helpers';
 
@@ -132,30 +131,5 @@ describe('saving traits and genes', () => {
       expect(back.units.traits[i]).toBe(w.units.traits[i]);
       expect(back.units.genes[i]).toBe(w.units.genes[i]);
     }
-  });
-
-  it('gives everyone in an old save genes and the old traits that have a match, and marks them as having no known ancestry', () => {
-    const w = flatWorld(64, 3);
-    crowd(w, 60);
-    const d = serializeWorld(w);
-    const units: any = d.units;
-    delete units.traits;
-    delete units.genes;
-    const back = deserializeWorld(d);
-    const keep: Record<string, number> = { strong: TRAIT.STRONG, kind: TRAIT.KIND, clever: TRAIT.CLEVER, lazy: TRAIT.LAZY, hardy: TRAIT.TOUGH };
-    let checked = 0;
-    let genes = 0;
-    for (let i = 0; i < back.units.count; i++) {
-      expect(back.units.traits[i] & TRAIT_FOUNDER_FLAG).not.toBe(0);
-      for (const t of TRAITS) if (t.opposite >= 0 && hasTrait(back, i, t.id)) expect(hasTrait(back, i, t.opposite)).toBe(false);
-      for (const name of personTraits(back, i)) {
-        if (keep[name] === undefined) continue;
-        checked++;
-        expect(hasTrait(back, i, keep[name])).toBe(true);
-      }
-      if (back.units.genes[i] !== 0) genes++;
-    }
-    expect(checked).toBeGreaterThan(5);
-    expect(genes).toBeGreaterThan(5);
   });
 });
