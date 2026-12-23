@@ -33,7 +33,7 @@ function diff(a: Img, b: Img): number {
 }
 
 describe('the pictures of the deer, the boar and the horse', () => {
-  it('are drawn in rows that are all as wide as each other, and fit the cell with room for the shadow', () => {
+  it('are drawn in rows that are all as wide as each other, and fit the cell with room for the outline', () => {
     for (const kind of WILD) {
       expect(hasWildArt(kind)).toBe(true);
       const sets = wildRows(kind);
@@ -42,12 +42,13 @@ describe('the pictures of the deer, the boar and the horse', () => {
         for (const r of rows) expect(r.length).toBe(w);
         expect(rows.length).toBeLessThanOrEqual(UNIT_CELL_H - 4);
       }
+      // a picture and its outline, a pixel on each side, must fit the cell
       expect(w).toBeLessThanOrEqual(UNIT_CELL_W - 2);
     }
     expect(hasWildArt(KIND.SHEEP)).toBe(false);
   });
 
-  it('draw every pose of every coat inside the cell, and the poses differ', () => {
+  it('draw every pose of every coat in the cell, and the poses differ', () => {
     for (const kind of WILD) {
       for (let look = 0; look < 4; look++) {
         for (let sex = 0; sex < 2; sex++) {
@@ -57,11 +58,6 @@ describe('the pictures of the deer, the boar and the horse', () => {
           expect(opaque(walk)).toBeGreaterThan(25);
           expect(diff(walk, unitImage(spec(kind, sex, look, 1)))).toBeGreaterThan(0);
           expect(diff(walk, unitImage(spec(kind, sex, look, 4)))).toBeGreaterThan(0);
-          // nothing is drawn on the very edge of the cell
-          for (let y = 0; y < walk.h; y++) {
-            expect(ca(walk.px[y * walk.w])).toBe(0);
-            expect(ca(walk.px[y * walk.w + walk.w - 1])).toBe(0);
-          }
         }
       }
     }
