@@ -109,14 +109,12 @@ describe('saving everything', () => {
     expect(exportRebellions(world())).toEqual([]);
   });
 
-  it('still loads a save from before extras existed', () => {
-    const w = world();
-    const data: any = structuredClone(serializeWorld(w));
-    delete data.extras;
-    data.version = 1;
-    const loaded = deserializeWorld(data);
-    expect(loaded.kingdoms.length).toBe(2);
-    expect(allied(loaded, 0, 1)).toBe(false);
-    expect(rulerOf(loaded, 0)).toBeUndefined();
+  it('refuses a save of another version', () => {
+    const data: any = structuredClone(serializeWorld(world()));
+    data.version = SAVE_VERSION - 1;
+    expect(() => deserializeWorld(data)).toThrow();
+    const noExtras: any = structuredClone(serializeWorld(world()));
+    delete noExtras.extras;
+    expect(() => deserializeWorld(noExtras)).toThrow();
   });
 });

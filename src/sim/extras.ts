@@ -12,7 +12,7 @@ import type { World } from './world';
 
 // Everything a world remembers outside its units and kingdoms: what kingdoms think of each other, wars and soldiers, rulers and mayors, tax orders, families, knowledge, rebellions, roads, the chronicle
 // and the weapons and metal that the god has handed to people.
-// It is plain numbers and text, so it goes into a save as it is. A save from before these were saved has none of it, and the world starts them fresh.
+// It is plain numbers and text, so it goes into a save as it is. Every part is always there: a save without one is not a save of this version (see SAVE_VERSION in serialize.ts).
 // Not saved, because they only last a moment: clouds, fires, bolts, meteors and quakes, the magnet, and the world laws (the game sends them again from the player's choices).
 export type Extras = Record<string, any>;
 
@@ -34,15 +34,15 @@ export function exportExtras(w: World): Extras {
 
 export function importExtras(w: World, e: Extras): void {
   // the war records come first: they make sure the records of an earlier world are cleared
-  if (e.war) importWar(w, e.war);
-  if (e.relations) importRelations(w, e.relations);
-  if (e.rulers) importRulers(w, e.rulers);
-  if (e.mayors) importMayors(w, e.mayors);
-  if (e.orders) importOrders(w, e.orders);
-  if (e.families) importFamilies(w, e.families);
-  if (e.knowledge) importKnowledge(w, e.knowledge);
-  if (e.rebellions) importRebellions(w, e.rebellions);
-  if (e.roads) importRoads(w, e.roads);
-  importChronicle(w, e.chronicle || []);
-  importLoadouts(w, e.loadouts || []);
+  importWar(w, e.war);
+  importRelations(w, e.relations);
+  importRulers(w, e.rulers);
+  importMayors(w, e.mayors);
+  importOrders(w, e.orders);
+  importFamilies(w, e.families);
+  importKnowledge(w, e.knowledge);
+  importRebellions(w, e.rebellions);
+  importRoads(w, e.roads);
+  importChronicle(w, e.chronicle);
+  importLoadouts(w, e.loadouts);
 }
