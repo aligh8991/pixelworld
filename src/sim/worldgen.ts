@@ -353,6 +353,9 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle, o
   tryPlace(KIND.DEER, Math.round((N / 5000) * animalScale), 3);
   tryPlace(KIND.BOAR, Math.round((N / 9000) * animalScale), 3);
   tryPlace(KIND.HORSE, Math.round((N / 8000) * animalScale), 3);
+  // the schools of fish in the sea, and the birds over the land and the shores
+  tryPlace(KIND.FISH, Math.round((N / 3000) * animalScale), 5);
+  tryPlace(KIND.BIRD, Math.round((N / 4000) * animalScale), 4);
 
   // a blank map: everything is made as usual, then wiped, so the seed still means the same thing in every other option
   if (options.blank === 'ocean' || options.blank === 'grass') {
