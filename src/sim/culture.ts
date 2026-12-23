@@ -184,14 +184,14 @@ function livingSlot(w: World, pid: number): number {
   return j >= 0 && !isBoat(w.units.kind[j]) ? j : -1;
 }
 
-interface FamilySave {
+export interface FamilySave {
   v: 2;
   // [place in the list, person number, clan] of every person whose family is known
   seen: number[][];
   // [person number, mother's number, father's number, tick of birth]
   kin: number[][];
-  // [person number, person number] of every married couple whose two are alive; a save from before marriages has none
-  marriages?: number[][];
+  // [person number, person number] of every married couple whose two are alive
+  marriages: number[][];
 }
 
 // The families of the world, to be saved. Only people and animals that have been seen are listed, and the kin records of the dead who are still needed.
@@ -211,42 +211,22 @@ export function exportFamilies(w: World): FamilySave {
   return { v: 2, seen, kin, marriages };
 }
 
-// A save from before person numbers has a list of [place, mother's place, father's place, tick of birth, clan] for the living only. A parent is kept when that person is alive
-// and was born before the child; every other parent is left unknown.
-export function importFamilies(w: World, data: FamilySave | number[][]): void {
+// Puts the families of a save back.
+export function importFamilies(w: World, data: FamilySave): void {
   const f = newFamily();
   const kin = new Map<number, number[]>();
   const wed = new Map<number, number>();
   const u = w.units;
-  if (Array.isArray(data)) {
-    const born = new Map<number, number>();
-    for (const r of data) born.set(r[0], r[3]);
-    for (const r of data) {
-      const i = r[0];
-      if (i < 0 || i >= u.count || u.alive[i] !== 1) continue;
-      f.owner[i] = u.pid[i];
-      f.clan[i] = r[4];
-      const parents = [0, 0];
-      [r[1], r[2]].forEach((p, n) => {
-        const b = born.get(p);
-        if (p >= 0 && p < u.count && u.alive[p] === 1 && b !== undefined && b < r[3]) parents[n] = u.pid[p];
-      });
-      if (parents[0] !== 0 || parents[1] !== 0) kin.set(u.pid[i], [parents[0], parents[1], r[3]]);
-    }
-  } else {
-    for (const r of data.seen) {
-      const i = r[0];
-      if (i < 0 || i >= u.count || u.pid[i] !== r[1]) continue;
-      f.owner[i] = r[1];
-      f.clan[i] = r[2];
-    }
-    for (const r of data.kin) kin.set(r[0], [r[1], r[2], r[3]]);
-    if (data.marriages) {
-      for (const r of data.marriages) {
-        wed.set(r[0], r[1]);
-        wed.set(r[1], r[0]);
-      }
-    }
+  for (const r of data.seen) {
+    const i = r[0];
+    if (i < 0 || i >= u.count || u.pid[i] !== r[1]) continue;
+    f.owner[i] = r[1];
+    f.clan[i] = r[2];
+  }
+  for (const r of data.kin) kin.set(r[0], [r[1], r[2], r[3]]);
+  for (const r of data.marriages) {
+    wed.set(r[0], r[1]);
+    wed.set(r[1], r[0]);
   }
   families.set(w, f);
   kinMaps.set(w, kin);
