@@ -1,5 +1,6 @@
 import { T, R, B, KIND, isForestLike } from '../shared/constants';
-import { isPerson } from '../shared/creatures';
+import { isPerson, domainOf, DOMAIN } from '../shared/creatures';
+import { enters } from '../shared/habitat';
 import { FX } from '../shared/fx';
 import { spawnUnit, killUnit } from './units';
 import { wreck } from './rebuild';
@@ -158,13 +159,16 @@ export function applyBrush(w: World, brush: Brush, x: number, y: number, radius:
   if (brush.kind === 'spawn') {
     const kind = brush.unit;
     const count = Math.max(1, radius * 2);
+    // whoever walks on the land is put where people can walk; a fish only in the sea, a bird anywhere
+    const walker = domainOf(kind) === DOMAIN.LAND;
     for (let k = 0; k < count; k++) {
       const px = x + w.rng.range(-radius, radius) * 0.8;
       const py = y + w.rng.range(-radius, radius) * 0.8;
       const tx = Math.floor(px);
       const ty = Math.floor(py);
       if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue;
-      if (!isWalkable(w, ty * n + tx, kind === KIND.DWARF)) continue;
+      const here = ty * n + tx;
+      if (walker ? !isWalkable(w, here, kind === KIND.DWARF) : !enters(kind, w.type[here])) continue;
       spawnUnit(w, kind, px, py, -1, isPerson(kind) ? w.rng.range(10, 30) : w.rng.range(3, 15));
     }
     return;

@@ -1,5 +1,5 @@
 import { DT, YEAR_SEC, ADULT_AGE, T, R, B, ST, JOB, BUB, KIND, KIND_SPEED, KIND_HUNGER, KIND_HP, WOOD_MUL, STONE_MUL, SOLID, MAX_UNITS, ORES } from '../shared/constants';
-import { isPerson, isAnimal, isBoat } from '../shared/creatures';
+import { isPerson, isAnimal, isBoat, domainOf, DOMAIN } from '../shared/creatures';
 import { FX } from '../shared/fx';
 import { BX } from '../shared/buildings';
 import { TRAIT } from '../shared/traits';
@@ -736,6 +736,11 @@ function updatePerson(w: World, i: number): void {
   if (u.hunger[i] > 75) u.bubble[i] = BUB.HUNGRY;
 }
 
+// How the ground hurts a creature, by where it moves: whoever walks on the land drowns in the sea and burns in lava; a fish out of the water suffocates; a bird is hurt by neither.
+const DROWN_DAMAGE = 8;
+const LAVA_DAMAGE = 20;
+const STRAND_DAMAGE = 4;
+
 export function updateUnit(w: World, i: number): void {
   const u = w.units;
   const kind = u.kind[i];
@@ -749,12 +754,18 @@ export function updateUnit(w: World, i: number): void {
   const idx = tileOf(w, u.x[i], u.y[i]);
   const tt = w.type[idx];
   let cause = 'wounds';
-  if (tt <= T.OCEAN) {
-    u.hp[i] -= 8 * DT;
-    cause = 'drowned';
-  } else if (tt === T.LAVA) {
-    u.hp[i] -= 20 * DT;
-    cause = 'lava';
+  const domain = domainOf(kind);
+  if (domain === DOMAIN.LAND) {
+    if (tt <= T.OCEAN) {
+      u.hp[i] -= DROWN_DAMAGE * DT;
+      cause = 'drowned';
+    } else if (tt === T.LAVA) {
+      u.hp[i] -= LAVA_DAMAGE * DT;
+      cause = 'lava';
+    }
+  } else if (domain === DOMAIN.WATER && tt > T.OCEAN) {
+    u.hp[i] -= STRAND_DAMAGE * DT;
+    cause = 'stranded';
   }
   u.bubble[i] = 0;
   if (person) {
