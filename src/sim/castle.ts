@@ -170,6 +170,26 @@ function walkableFrom(w: World, cx: number, cy: number, reach: number): Set<numb
   return seen;
 }
 
+// A builder walks to a tile beside the place where he builds. A wall tile with no free tile beside it (the neighbours are other wall tiles, houses, water or mountains) could never be built,
+// and the stage of the castle would wait for it for ever. This happens when a wall is planned along a house that is already there, with water on the other side.
+function standable(w: World, ring: Set<number>, reach: Set<number>, idx: number): boolean {
+  const n = w.size;
+  const x = idx % n;
+  const y = (idx - x) / n;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      const nx = x + dx;
+      const ny = y + dy;
+      if (!wallable(w, nx, ny)) continue;
+      const ni = ny * n + nx;
+      if (ring.has(ni) || SOLID[w.bld[ni]] === 1 || !reach.has(ni)) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
 export function insideRing(radii: number[], cx: number, cy: number, x: number, y: number, margin: number): boolean {
   const dx = x - cx;
   const dy = y - cy;
@@ -553,8 +573,10 @@ export function planPalisade(w: World, kd: Kingdom): void {
   const baseR = Math.min(14, Math.max(9, Math.ceil(maxD) + 3));
   const radii = computeRingRadii(w, kd.cx, kd.cy, baseR, w.rng);
   const reach = walkableFrom(w, kd.cx, kd.cy, 26);
-  // a wall tile that nobody can walk to (behind water or a mountain) could never be built, so it is left out
-  const tiles = ringTiles(w, radii, kd.cx, kd.cy).filter((idx) => reach.has(idx));
+  // a wall tile that nobody can walk to (behind water or a mountain), or that nobody can stand beside (a house on one side and water on the other), could never be built, so it is left out
+  const cand = ringTiles(w, radii, kd.cx, kd.cy).filter((idx) => reach.has(idx));
+  const candSet = new Set(cand);
+  const tiles = cand.filter((idx) => standable(w, candSet, reach, idx));
   const gates = pickGates(w, radii, kd.cx, kd.cy, tiles, w.rng, gatesFor(kd), undefined, linkRays(w, kd));
   const gate = gates.length > 0 ? gates[0] : -1;
   kd.radii = radii;
@@ -608,7 +630,7 @@ export function planStone(w: World, kd: Kingdom): void {
 
 // A second stone wall a few tiles outside the first one. The first wall stays up as an inner wall with its own gates.
 // The outer wall keeps at least three tiles from the inner wall along the rays (so on an angled stretch it is still two tiles away), and no tile of it touches the inner wall,
-// so the gap between the walls is a lane that people can walk, and no pocket closes in on a gate. A tile that nobody can walk to is left out, as in planPalisade.
+// so the gap between the walls is a lane that people can walk, and no pocket closes in on a gate. A tile that nobody can walk to or stand beside is left out, as in planPalisade.
 // The gates of the outer wall stand on the same avenues as the gates of the inner wall, so every street runs out through both walls; with fewer than two
 // gates on the inner wall (a wall from an old save) the outer wall gets two gates on the best avenues.
 export function planOuterWall(w: World, kd: Kingdom): void {
@@ -620,7 +642,7 @@ export function planOuterWall(w: World, kd: Kingdom): void {
   const radii = computeRingRadii(w, kd.cx, kd.cy, baseR, w.rng);
   if (inner) for (let i = 0; i < RAYS; i++) radii[i] = Math.max(radii[i], Math.min(inner[i] + 3, 22));
   const reach = walkableFrom(w, kd.cx, kd.cy, 30);
-  const tiles = ringTiles(w, radii, kd.cx, kd.cy).filter((idx) => {
+  const cand = ringTiles(w, radii, kd.cx, kd.cy).filter((idx) => {
     if (!reach.has(idx)) return false;
     const n = w.size;
     const x = idx % n;
@@ -632,6 +654,8 @@ export function planOuterWall(w: World, kd: Kingdom): void {
     }
     return true;
   });
+  const candSet = new Set(cand);
+  const tiles = cand.filter((idx) => standable(w, candSet, reach, idx));
   const avenues: number[] = [];
   for (const g of gatesOf(kd)) {
     const r = avenueRay(kd, w.size, g);
