@@ -53,9 +53,10 @@ describe('conquest', () => {
 
   it('sends the soldiers who are far from home back when the war is over', () => {
     const { w, a, b } = two();
+    // the war records are claimed by the world at the first war call, and that clears the soldiers: so the war is declared first
+    expect(declareWar(w, a.id, b.id)).toBe(true);
     const s = spawnUnit(w, KIND.HUMAN, 40.5, 40.5, a.id, 20);
     soldier[s] = 1;
-    expect(declareWar(w, a.id, b.id)).toBe(true);
     expect(makePeace(w, a.id, b.id)).toBe(true);
     expect(w.units.state[s]).toBe(ST.WALK);
     const path = w.units.path[s];
