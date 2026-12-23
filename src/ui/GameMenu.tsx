@@ -10,16 +10,15 @@ import type { KingdomPeek } from './KingdomsWindow';
 import { WarsPanel } from './WarsPanel';
 import { LAW_LIST, LAW_GROUPS } from './lawList';
 
-// The menu is a pop-up window in the frame of the game: its tabs are the game menu, the history, the saves, the laws and the settings.
-// The kingdoms list and the wars page have their own buttons on the dock, so they are windows of their own with a single tab.
+// The menu is a pop-up window in the frame of the game: its tabs are the game menu, the history, the saves and the settings.
+// The kingdoms list, the wars page and the laws have their own buttons on the dock, so they are windows of their own with a single tab.
 // A kingdom that is tapped in the list opens a window of its own over the list, with its villages; a village tapped in that window shows its details there.
 // The orders of that window (rename, gift, teach, taxes and the diplomacy) and what it asks about the ruler come from the screen (see Game.tsx).
-// The laws are in sections (nature, kingdoms, war), one switch to a law, as in the laws screen of WorldBox.
+// The laws are in sections (nature, life, kingdoms, war), one switch to a law, as in the laws screen of WorldBox.
 const TABS: WbTab[] = [
   { id: 'main', icon: 'door', label: 'Menu' },
   { id: 'history', icon: 'book', label: 'History' },
   { id: 'save', icon: 'disk', label: 'Save' },
-  { id: 'laws', icon: 'scales', label: 'Laws' },
   { id: 'settings', icon: 'gear', label: 'Settings' },
 ];
 const MENU_LABEL: Record<string, string> = { main: 'Menu', kingdoms: 'Kingdoms', wars: '', history: 'History', save: 'Save', laws: 'Laws', settings: 'Settings' };
@@ -51,8 +50,9 @@ export interface GameMenuProps {
 
 export function GameMenu(p: GameMenuProps) {
   const menu = p.menu;
-  const own = menu === 'kingdoms' || menu === 'wars';
-  const tabs: WbTab[] = own ? [menu === 'wars' ? { id: 'wars', icon: 'swords', label: 'Wars' } : { id: 'kingdoms', icon: 'crown', label: 'Kingdoms' }] : TABS;
+  const own = menu === 'kingdoms' || menu === 'wars' || menu === 'laws';
+  const ownTab: WbTab = menu === 'wars' ? { id: 'wars', icon: 'swords', label: 'Wars' } : menu === 'laws' ? { id: 'laws', icon: 'scales', label: 'Laws' } : { id: 'kingdoms', icon: 'crown', label: 'Kingdoms' };
+  const tabs: WbTab[] = own ? [ownTab] : TABS;
   const [deleteNote, setDeleteNote] = useState('');
   // the kingdom whose window is open, and the village shown in it
   const [openKingdom, setOpenKingdom] = useState<number | null>(null);
