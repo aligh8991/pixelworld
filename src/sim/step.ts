@@ -1,4 +1,4 @@
-import { T, R, B, KIND, ADULT_AGE, isForestLike } from '../shared/constants';
+import { T, R, B, KIND, ST, ADULT_AGE, isForestLike } from '../shared/constants';
 import { updateUnit } from './units';
 import { foundingScan, updateKingdoms } from './kingdom';
 import { updateExpansion } from './expand';
@@ -16,6 +16,7 @@ import { updateRulers } from './ruler';
 import { updatePolitics } from './politics';
 import { updateCulture } from './culture';
 import { beginStatus, updateStatus } from './status';
+import { routineAfter } from './daily';
 import { lawOn } from './laws';
 import { rebuildGrid, touch } from './world';
 import { roadWalk } from './roadwalk';
@@ -26,12 +27,13 @@ import type { World } from './world';
 export { applyBrush } from './brush';
 export { kingdomInfos, buildStats, inspectAt } from './inspect';
 
-// The laws of life are kept here, around the work of every person (updateUnit), which is where they grow older, grow hungry and carry children:
+// The laws of life are kept here, around the work of every person (updateUnit), which is where they grow older and grow hungry (the children are carried in kingdom.ts, as a count down in tx):
 // - aging off: a grown person or animal keeps the age they had before the tick, so nobody grows old and dies of old age (children still grow up);
 // - hunger off: nobody is hungry any more, so nobody starves;
 // - births off: a woman who is with child is not, so no child is born.
 // Each only touches the one who was there before the work of the tick and is still there after it (see pid in world.ts), never a newborn who took the place of someone who died.
-// With all three on (the usual) nothing here runs but the three checks.
+// With the routines law on, the daily routines of the villagers are followed and started right after their work (see daily.ts).
+// With all three laws of life on and the routines off (the usual in a bare world) nothing here runs but the checks.
 export function step(w: World): void {
   w.tick++;
   w.pathBudget = 14;
@@ -44,6 +46,8 @@ export function step(w: World): void {
   const aging = lawOn(w, 'aging');
   const births = lawOn(w, 'births');
   const hunger = lawOn(w, 'hunger');
+  const routines = lawOn(w, 'routines');
+  const plain = aging && births && hunger && !routines;
   // start at a different unit every tick so the shared path budget does not always go to the same people
   const total = u.count;
   const offset = total > 0 ? (w.tick * 37) % total : 0;
@@ -54,17 +58,19 @@ export function step(w: World): void {
       updateBoat(w, i);
       continue;
     }
-    if (aging && births && hunger) {
+    if (plain) {
       updateUnit(w, i);
       continue;
     }
     const pid = u.pid[i];
     const age = u.age[i];
+    const idle = u.state[i] === ST.IDLE;
     updateUnit(w, i);
     if (u.alive[i] === 0 || u.pid[i] !== pid) continue;
     if (!aging && age >= ADULT_AGE) u.age[i] = age;
     if (!hunger) u.hunger[i] = 0;
     if (!births && u.kind[i] < 4) u.tx[i] = 0;
+    if (routines) routineAfter(w, i, idle);
   }
   // people on a road go a little further than they walked this tick
   roadWalk(w);

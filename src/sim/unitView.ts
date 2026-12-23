@@ -8,12 +8,13 @@ import { frameGear, baseRole, gearBits } from './gear';
 import { attackOf, takenOf } from './arms';
 import { hasTrait, geneLevel } from './traits';
 import { moodScore, moodWord } from './culture';
+import { activityName, shiftName } from './daily';
 import type { World } from './world';
 
 // the colour number that means no kingdom (see NEUTRAL_COLOR in render/art/units.ts)
 const NO_KINGDOM = 8;
 
-// what a creature is doing now, in a word or two
+// what a creature is doing now, in a word or two: for a person, also the routine he is on (see daily.ts) or the shift he is working at a shop
 function taskOf(w: World, i: number): string {
   const u = w.units;
   const st = u.state[i];
@@ -21,6 +22,8 @@ function taskOf(w: World, i: number): string {
   if (st === ST.FIGHT) return 'Fighting';
   if (rulesKingdom(w, i) >= 0) return 'Ruling';
   if (isSoldier(i)) return 'Soldier';
+  const doing = activityName(w, i) || shiftName(w, i);
+  if (doing) return doing;
   return JOB_NAMES[u.job[i]] || 'Idle';
 }
 

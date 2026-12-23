@@ -22,10 +22,10 @@ describe('world laws', () => {
     for (const k of LAW_KEYS) expect(laws[k]).toBe(k !== 'disasters');
   });
 
-  it('are on in a bare world except the three that came first and the random disasters, and a law that is not named counts as on', () => {
+  it('are on in a bare world except the three that came first, the random disasters and the daily routines, and a law that is not named counts as on', () => {
     const w = flatWorld(64, 3);
     for (const k of ['fire', 'weather', 'harm', 'wars', 'conquest', 'raids', 'expansion', 'breakaway', 'wanderers', 'aging', 'births', 'hunger'] as const) expect(lawOn(w, k)).toBe(true);
-    for (const k of ['rulers', 'politics', 'culture', 'disasters'] as const) expect(lawOn(w, k)).toBe(false);
+    for (const k of ['rulers', 'politics', 'culture', 'disasters', 'routines'] as const) expect(lawOn(w, k)).toBe(false);
     // a bare world names only the six laws it always had
     expect(Object.keys(DEFAULT_LAWS).sort()).toEqual(['culture', 'fire', 'harm', 'politics', 'rulers', 'weather']);
     expect(Object.keys(lawsOf(w)).length).toBe(6);
@@ -36,11 +36,12 @@ describe('world laws', () => {
     expect(lawOn(w, 'wars')).toBe(false);
     setLaws(w, { wars: true });
     expect(lawOn(w, 'wars')).toBe(true);
-    // random disasters are the one law that counts as off when it is not named
+    // random disasters and daily routines are the laws that count as off when they are not named
     expect(lawsOf(w).disasters).toBeUndefined();
     expect(lawOn(w, 'disasters')).toBe(false);
-    setLaws(w, { disasters: true });
+    setLaws(w, { disasters: true, routines: true });
     expect(lawOn(w, 'disasters')).toBe(true);
+    expect(lawOn(w, 'routines')).toBe(true);
   });
 
   it('leave the war button working and conquest itself alone when they are off', () => {

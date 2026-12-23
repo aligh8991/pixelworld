@@ -12,6 +12,7 @@ export const LAW_LIST: { key: keyof Laws; label: string; hint: string; group: st
   { key: 'aging', group: 'Life', label: 'People grow old', hint: 'When off, grown people and animals stop aging and nobody dies of old age. Children still grow up.' },
   { key: 'births', group: 'Life', label: 'Children are born', hint: 'When off, no child is born, and a woman who is with child is not.' },
   { key: 'hunger', group: 'Life', label: 'Hunger and starvation', hint: 'When off, nobody is hungry any more, so nobody starves.' },
+  { key: 'routines', group: 'Life', label: 'Daily routines', hint: 'When off, villagers only work and wander. When on, a villager out for a stroll may go home to rest (it heals a little), drink and talk at the tavern or pray at the temple.' },
   { key: 'rulers', group: 'Kingdoms', label: 'Rulers and taxes matter', hint: 'When off, a ruler\'s trait and the tax level change nothing, and kingdoms play as they did before rulers existed.' },
   { key: 'culture', group: 'Kingdoms', label: 'Faith, culture and knowledge', hint: 'When off, a kingdom\'s culture gives no bonus, faith does not change how kingdoms feel about each other, and kingdoms gather no knowledge. Names, clans, families and faiths still show.' },
   { key: 'expansion', group: 'Kingdoms', label: 'Villages found new villages', hint: 'When off, villages send out no settlers, so every kingdom stays as many villages as it has.' },
@@ -22,11 +23,11 @@ export const LAW_LIST: { key: keyof Laws; label: string; hint: string; group: st
   { key: 'conquest', group: 'War', label: 'Villages can be conquered', hint: 'When off, a siege never takes the village: the siege bar stops just short of full.' },
   { key: 'raids', group: 'War', label: 'Raiders wreck buildings', hint: 'When off, soldiers in enemy land fight but knock nothing down.' },
 ];
-export const LAW_KEYS: (keyof Laws)[] = ['fire', 'weather', 'harm', 'rulers', 'politics', 'culture', 'wars', 'conquest', 'raids', 'expansion', 'breakaway', 'wanderers', 'aging', 'births', 'hunger', 'disasters'];
+export const LAW_KEYS: (keyof Laws)[] = ['fire', 'weather', 'harm', 'rulers', 'politics', 'culture', 'wars', 'conquest', 'raids', 'expansion', 'breakaway', 'wanderers', 'aging', 'births', 'hunger', 'disasters', 'routines'];
 export const LAWS_KEY = 'pixelworld.laws';
 
 export function loadLaws(): Laws {
-  const laws: Laws = { fire: true, weather: true, harm: true, rulers: true, politics: true, culture: true, wars: true, conquest: true, raids: true, expansion: true, breakaway: true, wanderers: true, aging: true, births: true, hunger: true, disasters: false };
+  const laws: Laws = { fire: true, weather: true, harm: true, rulers: true, politics: true, culture: true, wars: true, conquest: true, raids: true, expansion: true, breakaway: true, wanderers: true, aging: true, births: true, hunger: true, disasters: false, routines: true };
   try {
     const raw = window.localStorage.getItem(LAWS_KEY);
     if (raw) {
