@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { T, KIND } from '../src/shared/constants';
+import { CREATURES } from '../src/shared/creatures';
 import { emptyWorld, rebuildGrid } from '../src/sim/world';
 import type { World } from '../src/sim/world';
 import { spawnUnit } from '../src/sim/units';
 import { inspectAt } from '../src/sim/step';
 import { editUnit, MAX_LIFESPAN, MIN_LIFESPAN } from '../src/sim/edit';
-import { personName, personTraits, motherOf, childrenOf, herdAround, updateCulture, ANIMAL_NAMES, ANIMAL_TRAITS } from '../src/sim/culture';
+import { personName, personTraits, motherOf, childrenOf, herdAround, updateCulture, ANIMAL_TRAITS } from '../src/sim/culture';
 
 function world(): World {
   const size = 64;
@@ -14,12 +15,12 @@ function world(): World {
 }
 
 describe('animal lives', () => {
-  it('give every animal a name and two traits from the lists of its kind', () => {
+  it('give every animal a name from the names of its kind and two traits from the list of animal traits', () => {
     const w = world();
-    const kinds = [KIND.SHEEP, KIND.WOLF, KIND.BEAR];
+    const kinds = [KIND.SHEEP, KIND.WOLF, KIND.BEAR, KIND.DEER, KIND.BOAR, KIND.HORSE];
     kinds.forEach((kind, k) => {
       const a = spawnUnit(w, kind, 10.5 + k * 5, 10.5, -1, 6);
-      expect(ANIMAL_NAMES[k]).toContain(personName(w, a));
+      expect(CREATURES[kind].names).toContain(personName(w, a));
       const t = personTraits(w, a);
       expect(t.length).toBe(2);
       expect(t[0]).not.toBe(t[1]);
