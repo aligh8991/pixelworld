@@ -1,11 +1,14 @@
 import { ST, JOB, KIND, B, ADULT_AGE, KIND_HP, MAX_UNITS } from '../shared/constants';
 import { BX } from '../shared/buildings';
+import { TIER } from '../shared/look';
 import { findPath, isWalkable } from './pathfind';
 import { UPGRADE } from './castle';
 import { isSoldier } from './war';
 import { isRanked } from './duties';
 import { lawsOf, lawOn } from './laws';
-import { addKnowledge } from './knowledge';
+import { addKnowledge, hasDiscovery } from './knowledge';
+import { loadoutOf, giveMetal } from './loadout';
+import { gradeOf } from './arms';
 import { killUnit } from './units';
 import { queryNear } from './world';
 import type { World, Kingdom } from './world';
@@ -19,9 +22,13 @@ import type { World, Kingdom } from './world';
 // - hunt, with the hunting law on (also off in a bare world and on in the game): the villager sets off after a sheep of a herd that grazes near the village, chases it (he aims again every second as it moves),
 //   and when he is close he stands over it for two or three seconds and makes the kill; the meat goes to the stores of the village (8 food) and takes the edge off his own hunger.
 //   Only a herd of four or more is hunted, so a flock is never wiped out, and a village that is short of food hunts far more than one that is not. A woman who is with child does not go.
+// - craft, with the crafting law on (also off in a bare world and on in the game): when a village has a finished smithy, ore to spare and a soldier with no metal of his own, a villager on a stroll may go and work at the smithy
+//   for eight to twelve seconds, and then he forges a kit for that soldier: iron if the village has three iron or more (one is used), else copper if it has three or more and may work it (see tiersOf in arms.ts: with the culture law on
+//   a kingdom works copper once it has found masonry). The kit is given to the soldier as his own metal (see loadout.ts), so it stays with him, and is saved with him, even when the kingdom has no ore left. The three that are kept
+//   back are for the barracks and the tools. A kingdom with a better grade than iron (steel and the others, see GRADES in arms.ts) forges nothing, because a metal of his own would take the grade away from the soldier.
 // It is all kept on the side, by person (see pid in world.ts), in no file but this one: units.ts does not know about it, and step.ts calls routineAfter right after the work of every person.
 // While the villager is at the place he is in the state of work with no job, so the walking and working code leaves him be and ends the stay by itself when the time is up.
-export const ACT = { NONE: 0, REST: 1, SOCIAL: 2, PRAY: 3, HUNT: 4 };
+export const ACT = { NONE: 0, REST: 1, SOCIAL: 2, PRAY: 3, HUNT: 4, CRAFT: 5 };
 const WALKING = 1;
 const DOING = 2;
 // the chance that a stroll becomes a routine, and the shares of the three routines (rest first, then the tavern, then the temple)
@@ -29,7 +36,7 @@ export const ROUTINE_CHANCE = 0.3;
 const SHARE_REST = 0.45;
 const SHARE_SOCIAL = 0.75;
 // how long a stay lasts, in seconds, by routine
-const STAY: number[][] = [[0, 0], [8, 14], [10, 18], [8, 12], [2, 3]];
+const STAY: number[][] = [[0, 0], [8, 14], [10, 18], [8, 12], [2, 3], [8, 12]];
 // health that a rest gives each tick, and knowledge that talk and prayer give each tick
 export const REST_HEAL = 0.05;
 export const TALK_KNOWLEDGE = 0.002;
@@ -48,6 +55,9 @@ const HUNT_REACH = 1.6;
 const HUNT_HIT = 3.5;
 export const MEAT = 8;
 const MEAL = 30;
+// crafting: the chance that a stroll becomes a visit to the smithy when there is something to forge, and the ore that stays in the stores
+export const CRAFT_CHANCE = 0.2;
+export const FORGE_RESERVE = 3;
 
 interface Routines {
   // the person whose routine this place in the list holds; a place that someone else has now is not theirs
@@ -59,8 +69,9 @@ interface Routines {
   // the sheep a hunter is after, and its person number
   prey: Int32Array;
   preyPid: Int32Array;
-  // how many kills the hunters of this world have made
+  // how many kills the hunters of this world have made, and how many kits the smiths have forged
   kills: number;
+  forged: number;
 }
 
 const byWorld = new WeakMap<World, Routines>();
@@ -77,6 +88,7 @@ function routinesOf(w: World): Routines {
       prey: new Int32Array(MAX_UNITS).fill(-1),
       preyPid: new Int32Array(MAX_UNITS),
       kills: 0,
+      forged: 0,
     };
     byWorld.set(w, r);
   }
@@ -89,7 +101,51 @@ export function huntedCount(w: World): number {
   return r ? r.kills : 0;
 }
 
-// a spot beside a finished house of the village (the top-left piece of it), a side chosen at random, or on the street side of a finished tavern or temple
+// how many kits the smiths of this world have forged
+export function forgedCount(w: World): number {
+  const r = byWorld.get(w);
+  return r ? r.forged : 0;
+}
+
+// the metal a smith of this village could forge now (2 iron, 1 copper), or -1 for none: no better grade, ore beyond the reserve, and copper only where the kingdom may work it
+function forgeMetal(w: World, kd: Kingdom): number {
+  if (gradeOf(w, kd.id) >= 0) return -1;
+  if (kd.iron >= FORGE_RESERVE) return TIER.IRON;
+  if ((kd.copper || 0) >= FORGE_RESERVE && (!lawsOf(w).culture || hasDiscovery(w, kd.id, 'masonry'))) return TIER.COPPER;
+  return -1;
+}
+
+// the soldiers of this village who have no metal of their own
+function unforged(w: World, kd: Kingdom): number[] {
+  const u = w.units;
+  const out: number[] = [];
+  for (let j = 0; j < u.count; j++) {
+    if (u.alive[j] !== 1 || u.kind[j] >= 4 || u.kingdom[j] !== kd.id || !isSoldier(j)) continue;
+    const given = loadoutOf(w, j);
+    if (!given || given.metal < 0) out.push(j);
+  }
+  return out;
+}
+
+// Forges a kit for one of the soldiers of the village of this smith: gives him the metal as his own and uses one ore. Returns the number of the soldier, or -1 when there was nothing to forge.
+export function forgeArmour(w: World, smith: number): number {
+  const u = w.units;
+  const k = u.kingdom[smith];
+  if (k < 0 || !w.kingdoms[k] || !w.kingdoms[k].alive) return -1;
+  const kd = w.kingdoms[k];
+  const metal = forgeMetal(w, kd);
+  if (metal < 0) return -1;
+  const who = unforged(w, kd);
+  if (who.length === 0) return -1;
+  const j = who[w.rng.int(who.length)];
+  giveMetal(w, j, metal);
+  if (metal === TIER.IRON) kd.iron -= 1;
+  else kd.copper = (kd.copper || 0) - 1;
+  routinesOf(w).forged++;
+  return j;
+}
+
+// a spot beside a finished house of the village (the top-left piece of it), a side chosen at random, or on the street side of a finished tavern, temple or smithy
 function spotFor(w: World, kd: Kingdom, act: number): number[] | null {
   const n = w.size;
   for (let tries = 0; tries < 8 && kd.plan.length > 0; tries++) {
@@ -100,7 +156,7 @@ function spotFor(w: World, kd: Kingdom, act: number): number[] | null {
       const side = w.rng.int(4);
       return [p.x + (side === 0 ? -1 : side === 1 ? 2 : w.rng.int(2)), p.y + (side === 2 ? -1 : side === 3 ? 2 : w.rng.int(2))];
     }
-    const want = act === ACT.SOCIAL ? BX.TAVERN : BX.TEMPLE;
+    const want = act === ACT.SOCIAL ? BX.TAVERN : act === ACT.CRAFT ? BX.SMITHY : BX.TEMPLE;
     if (p.t !== want || w.bld[p.y * n + p.x] !== p.t) continue;
     return [p.x + w.rng.int(2), p.y + 2];
   }
@@ -113,6 +169,8 @@ export function startRoutine(w: World, i: number, act: number): boolean {
   const u = w.units;
   const k = u.kingdom[i];
   if (act === ACT.NONE || u.kind[i] >= 4 || k < 0 || !w.kingdoms[k] || !w.kingdoms[k].alive || w.pathBudget <= 0) return false;
+  // there must be something to forge for a visit to the smithy
+  if (act === ACT.CRAFT && (forgeMetal(w, w.kingdoms[k]) < 0 || unforged(w, w.kingdoms[k]).length === 0)) return false;
   const spot = spotFor(w, w.kingdoms[k], act);
   if (!spot) return false;
   const n = w.size;
@@ -273,6 +331,8 @@ function follow(w: World, r: Routines, i: number): void {
   }
   // at the place: the stay ends when the work code has run the timer out and made him idle, or when something else took him away
   if (u.state[i] !== ST.WORK) {
+    // a smith whose time at the smithy ran out has finished the kit
+    if (r.act[i] === ACT.CRAFT && u.state[i] === ST.IDLE) forgeArmour(w, i);
     clear(r, i);
     return;
   }
@@ -281,13 +341,13 @@ function follow(w: World, r: Routines, i: number): void {
   if (r.act[i] === ACT.REST) {
     const most = KIND_HP[u.kind[i]];
     if (u.hp[i] < most) u.hp[i] = Math.min(most, u.hp[i] + REST_HEAL);
-  } else if (lawsOf(w).culture && u.kingdom[i] >= 0) {
+  } else if ((r.act[i] === ACT.SOCIAL || r.act[i] === ACT.PRAY) && lawsOf(w).culture && u.kingdom[i] >= 0) {
     addKnowledge(w, u.kingdom[i], TALK_KNOWLEDGE);
   }
 }
 
 // Called by step.ts right after the work of one person (updateUnit), with whether he was idle before it. A person who is on a routine is followed; a person who has just set out on an ordinary stroll
-// (idle before, walking now with no job but wandering and no shop shift) may be sent hunting (hunting law) or turned to a routine (routines law).
+// (idle before, walking now with no job but wandering and no shop shift) may be sent hunting (hunting law), to the smithy (crafting law) or turned to a routine (routines law).
 export function routineAfter(w: World, i: number, wasIdle: boolean): void {
   const u = w.units;
   if (u.kind[i] >= 4) return;
@@ -304,14 +364,15 @@ export function routineAfter(w: World, i: number, wasIdle: boolean): void {
     const hungry = kd.food < kd.pop * HUNT_FED;
     if (w.rng.chance(hungry ? HUNT_CHANCE_HUNGRY : HUNT_CHANCE_FED) && startHunt(w, i)) return;
   }
+  if (lawOn(w, 'crafting') && w.rng.chance(CRAFT_CHANCE) && startRoutine(w, i, ACT.CRAFT)) return;
   if (!lawOn(w, 'routines') || !w.rng.chance(ROUTINE_CHANCE)) return;
   const roll = w.rng.next();
   const act = roll < SHARE_REST ? ACT.REST : roll < SHARE_SOCIAL ? ACT.SOCIAL : ACT.PRAY;
   if (!startRoutine(w, i, act) && act !== ACT.REST) startRoutine(w, i, ACT.REST);
 }
 
-const WALKING_TEXT = ['', 'Heading home to rest', 'Heading to the tavern', 'Heading to the temple', 'Tracking game'];
-const DOING_TEXT = ['', 'Resting at home', 'Socializing at the tavern', 'Praying at the temple', 'Hunting game'];
+const WALKING_TEXT = ['', 'Heading home to rest', 'Heading to the tavern', 'Heading to the temple', 'Tracking game', 'Heading to the smithy'];
+const DOING_TEXT = ['', 'Resting at home', 'Socializing at the tavern', 'Praying at the temple', 'Hunting game', 'Forging armour'];
 
 // what a person on a routine is doing, in a few words, or '' when he is on none
 export function activityName(w: World, i: number): string {
