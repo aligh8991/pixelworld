@@ -15,7 +15,7 @@ import type { Cloud } from './weather';
 // A patch of heat thaws the chilled and the frozen at once.
 // The walking itself is in units.ts, so it is not changed there: the positions of everyone who has a status are noted before the people move (see beginStatus), and afterwards
 // (see updateStatus) the stunned and the frozen are put back where they stood, and the chilled are brought back to a part of the way they went.
-// It never touches the random numbers of the world except to set fire to the ground, and without any status it does nothing.
+// It never touches the random numbers of the world except to set fire to the ground, and without any status or snow it does nothing.
 export const STATUS = { BURNING: 0, STUNNED: 1, CHILLED: 2, FROZEN: 3 };
 export const STATUS_NAMES = ['burning', 'stunned', 'chilled', 'frozen'];
 const COUNT = 4;
@@ -113,6 +113,12 @@ function under(list: Cloud[], kind: number, x: number, y: number): boolean {
   return false;
 }
 
+// whether a snow cloud is over the world at all
+function snowing(w: World): boolean {
+  for (const c of cloudsOf(w)) if (c.kind === SNOW) return true;
+  return false;
+}
+
 // every half second the people in a snow cloud take the cold
 function coldPass(w: World, s: State, touched: Set<number>): void {
   if (!lawsOf(w).weather) return;
@@ -134,8 +140,12 @@ function coldPass(w: World, s: State, touched: Set<number>): void {
 
 // Called after the people have moved, every tick.
 export function updateStatus(w: World): void {
-  const s = stateOf(w, false);
-  if (!s) return;
+  let s = stateOf(w, false);
+  if (!s) {
+    // nobody has a status yet: only a snow cloud can give the first one, and only every half second
+    if (w.tick % 5 !== 0 || !snowing(w)) return;
+    s = stateOf(w, true) as State;
+  }
   const u = w.units;
   const pass = w.tick % 5 === 0;
   const touched = new Set<number>();
