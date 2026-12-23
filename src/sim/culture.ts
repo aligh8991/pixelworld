@@ -5,6 +5,7 @@ import { lawsOf } from './laws';
 import { addOpinion } from './relations';
 import { inheritFrom, giveTrait, modsOf, hasTrait } from './traits';
 import { record } from './chronicle';
+import { kingdomOf } from './kingdoms';
 import { queryNear } from './world';
 import type { World, Kingdom } from './world';
 
@@ -12,6 +13,8 @@ import type { World, Kingdom } from './world';
 // Almost everything here is worked out from a hash of who or what it is, so it is the same every time and nothing needs saving; it never touches the world's random numbers.
 // Only families are remembered while the game runs (who was born to whom, and who is married to whom), and they are saved with the world (see exportFamilies).
 // With the culture law on, a kingdom's culture gives a small bonus and kingdoms of the same faith like each other more than kingdoms of different faiths.
+// The faith, the culture and the dialect belong to the KINGDOM (see kingdoms.ts), not to a single village: they are worked out from the number of the kingdom, so a village that was founded by another
+// village, or that joined a kingdom, shares them with the rest of it. A village that has no kingdom number of its own is a kingdom of one.
 function mix(a: number, b: number, c: number): number {
   let h = Math.imul(a + 1, 2654435761) ^ Math.imul(b | 0, 2246822519) ^ Math.imul(c + 7, 374761393);
   h = Math.imul(h ^ (h >>> 15), 2246822519);
@@ -95,16 +98,19 @@ export function personTraits(w: World, unit: number): string[] {
   return [list[a], list[b]];
 }
 
+// The faith of a kingdom, given the number of a village or of the kingdom: every village of a kingdom has the faith of the kingdom.
 export function kingdomFaith(w: World, id: number): Faith {
-  return FAITHS[mix(id, w.seed, 1) % FAITHS.length];
+  return FAITHS[mix(kingdomOf(w, id), w.seed, 1) % FAITHS.length];
 }
 
+// the culture of a kingdom (and so of all its villages)
 export function kingdomCulture(w: World, id: number): string {
-  return CULTURES[mix(id, w.seed, 2) % CULTURES.length];
+  return CULTURES[mix(kingdomOf(w, id), w.seed, 2) % CULTURES.length];
 }
 
+// the language of a village: the language of its race, in the dialect of its kingdom
 export function kingdomTongue(w: World, kd: Kingdom): string {
-  return DIALECTS[mix(kd.id, w.seed, 3) % DIALECTS.length] + ' ' + TONGUES[kd.race].name;
+  return DIALECTS[mix(kingdomOf(w, kd.id), w.seed, 3) % DIALECTS.length] + ' ' + TONGUES[kd.race].name;
 }
 
 // ---- life events ----
@@ -486,7 +492,7 @@ function marry(w: World): void {
 }
 
 // Called every second of game time: finds the babies that were just born and gives them parents, notices the children who have died since the last second, and lets the starving harden;
-// every ten seconds people marry; with the culture law on, shared and different faiths change what kingdoms think of each other.
+// every ten seconds people marry; with the culture law on, shared and different faiths change what kingdoms think of each other (two villages of one kingdom share a faith and are left out, they are allies already).
 export function updateCulture(w: World): void {
   const u = w.units;
   const f = familyOf(w);
@@ -515,6 +521,7 @@ export function updateCulture(w: World): void {
     for (let b = a + 1; b < K; b++) {
       const kb = w.kingdoms[b];
       if (!kb.alive || Math.hypot(ka.cx - kb.cx, ka.cy - kb.cy) >= 70) continue;
+      if (kingdomOf(w, a) === kingdomOf(w, b)) continue;
       addOpinion(w, a, b, kingdomFaith(w, a) === kingdomFaith(w, b) ? 0.5 : -0.3);
     }
   }
