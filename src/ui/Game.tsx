@@ -27,6 +27,10 @@ import type { ToastItem } from './Toasts';
 import { buildTools, BRUSH_SIZES } from './tools';
 import type { Cat, Tool } from './tools';
 import { loadLaws, saveLaws } from './lawList';
+import { OverlayLayer } from './OverlayLayer';
+import type { OverlayHooks } from './OverlayLayer';
+import { applyOwnerPatches, nextOverlay, OVERLAY_NAME } from './overlay';
+import type { OverlayMode } from './overlay';
 
 export type StartConfig = { mode: 'new'; seed: number; size: number; style: TerrainStyle; options?: GenOptions } | { mode: 'load'; data: SaveData };
 
@@ -61,6 +65,11 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   const lava = useRef<LavaFx | null>(null);
   const sim = useRef<SimClient | null>(null);
   const statsRef = useRef<Stats | null>(null);
+  // for the map layer (see overlay.ts): the owner of every tile, kept up to date from the frames of the simulation, and a number that goes up whenever it changes
+  const ownerRef = useRef<Int16Array | null>(null);
+  const ownerVer = useRef(0);
+  const ownerSize = useRef(0);
+  const overlayHooks = useRef<OverlayHooks>({ rend, owner: ownerRef, version: ownerVer, stats: statsRef, size: ownerSize });
   const quitAfterSave = useRef(false);
   const exitRef = useRef(onExit);
   exitRef.current = onExit;
@@ -90,6 +99,8 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
   const [localSettings, setLocalSettings] = useState(settings);
   const [laws, setLaws] = useState<Laws>(loadLaws);
   const [tip, setTip] = useState<{ text: string; n: number } | null>(null);
+  // the layer laid over the map (off, kingdoms, villages or borders)
+  const [overlay, setOverlay] = useState<OverlayMode>('off');
 
   const toolRef = useRef<Tool>(tools.god[0]);
   const sizeRef = useRef(1);
@@ -147,6 +158,10 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     const handle = (m: FromWorker) => {
       if (m.type === 'ready') {
         r.setTiles(m.tiles, m.kmeta);
+        // the map layer keeps a copy of who holds each tile, and follows the changes of the frames
+        ownerRef.current = Int16Array.from(m.tiles.owner);
+        ownerSize.current = m.tiles.size;
+        ownerVer.current++;
         // the life of the map (fights, banners, work and ruins), the siege engines and the sparks of the lava join it once it exists
         if (!combat.current) combat.current = new CombatFx(r);
         if (!siege.current) siege.current = new SiegeFx(r);
@@ -157,6 +172,10 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
         setReady(true);
       } else if (m.type === 'frame') {
         r.applyPatches(m.patches, m.kmeta);
+        if (ownerRef.current && m.patches.length > 0) {
+          applyOwnerPatches(ownerRef.current, m.patches);
+          ownerVer.current++;
+        }
         r.applyFrame(m.units);
         r.setClouds(m.clouds);
         setFireData(m.fires, m.bolts, m.effects);
@@ -254,6 +273,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
       setFireData(new Int32Array(0), new Float32Array(0), new Float32Array(0));
       sim.current = null;
       rend.current = null;
+      ownerRef.current = null;
     };
   }, []);
 
@@ -507,6 +527,7 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
     <div className="game" onClickCapture={flashLabel}>
       <style>{UI_CSS}</style>
       <div ref={host} className="map-host" />
+      <OverlayLayer mode={overlay} hooks={overlayHooks.current} />
       <div ref={labelBox} style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 1 }} />
 
       <Hud
@@ -564,10 +585,14 @@ export function Game({ start, settings, onExit }: { start: StartConfig; settings
         toolId={toolId}
         size={size}
         warring={warring}
+        layer={OVERLAY_NAME[nextOverlay(overlay)]}
+        layerOn={overlay !== 'off'}
         onPick={pick}
         onSize={() => setSize((size + 1) % BRUSH_SIZES.length)}
         onRealms={() => setMenu('kingdoms')}
         onWars={() => setMenu('wars')}
+        onLaws={() => setMenu('laws')}
+        onLayer={() => setOverlay(nextOverlay(overlay))}
       />
       {!ready && <div className="loading">Shaping the world...</div>}
     </div>
