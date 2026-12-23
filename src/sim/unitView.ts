@@ -1,4 +1,5 @@
 import { KIND_HP, KIND_DMG, KIND_SPEED, ST, JOB_NAMES } from '../shared/constants';
+import { isPerson } from '../shared/creatures';
 import { stageOf, ROLE } from '../shared/look';
 import { TRAITS, GENE_COUNT, TRAIT_FOUNDER_FLAG } from '../shared/traits';
 import type { UnitView } from '../shared/protocol';
@@ -18,7 +19,7 @@ const NO_KINGDOM = 8;
 function taskOf(w: World, i: number): string {
   const u = w.units;
   const st = u.state[i];
-  if (u.kind[i] >= 4) return st === ST.FIGHT ? 'Hunting' : st === ST.FLEE ? 'Fleeing' : st === ST.WALK ? 'Wandering' : 'Resting';
+  if (!isPerson(u.kind[i])) return st === ST.FIGHT ? 'Hunting' : st === ST.FLEE ? 'Fleeing' : st === ST.WALK ? 'Wandering' : 'Resting';
   if (st === ST.FIGHT) return 'Fighting';
   if (rulesKingdom(w, i) >= 0) return 'Ruling';
   if (isSoldier(i)) return 'Soldier';
@@ -33,7 +34,7 @@ function taskOf(w: World, i: number): string {
 export function buildUnitView(w: World, i: number): UnitView {
   const u = w.units;
   const kind = u.kind[i];
-  const person = kind < 4;
+  const person = isPerson(kind);
   const k = u.kingdom[i];
   const soldier = person && isSoldier(i);
   const general = soldier && k >= 0 && generalOf(k) === i;

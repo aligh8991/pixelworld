@@ -1,4 +1,5 @@
-import { T, R, B, KIND, ST, ADULT_AGE, isForestLike } from '../shared/constants';
+import { T, R, B, ST, ADULT_AGE, isForestLike } from '../shared/constants';
+import { isBoat, isPerson } from '../shared/creatures';
 import { updateUnit } from './units';
 import { foundingScan, updateKingdoms } from './kingdom';
 import { updateExpansion } from './expand';
@@ -54,7 +55,7 @@ export function step(w: World): void {
   for (let k = 0; k < total; k++) {
     const i = (k + offset) % total;
     if (u.alive[i] === 0) continue;
-    if (u.kind[i] >= KIND.FISHBOAT) {
+    if (isBoat(u.kind[i])) {
       updateBoat(w, i);
       continue;
     }
@@ -69,7 +70,7 @@ export function step(w: World): void {
     if (u.alive[i] === 0 || u.pid[i] !== pid) continue;
     if (!aging && age >= ADULT_AGE) u.age[i] = age;
     if (!hunger) u.hunger[i] = 0;
-    if (!births && u.kind[i] < 4) u.tx[i] = 0;
+    if (!births && isPerson(u.kind[i])) u.tx[i] = 0;
     if (routines) routineAfter(w, i, idle);
   }
   // people on a road go a little further than they walked this tick

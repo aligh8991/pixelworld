@@ -1,3 +1,5 @@
+import { CREATURES } from './creatures';
+
 export const TILE = 16;
 export const CHUNK = 16;
 export const DT = 0.1;
@@ -38,13 +40,14 @@ export const JOB = { NONE: 0, WOOD: 1, STONE: 2, FARM: 3, BUILD: 4, WANDER: 5 };
 export const JOB_NAMES = ['Idle', 'Cutting wood', 'Mining', 'Farming', 'Building', 'Wandering'];
 export const BUB = { NONE: 0, HUNGRY: 1, WOOD: 2, STONE: 3, BUILD: 4, FARM: 5, FIGHT: 6 };
 
+// The numbers of the kinds of creature: the same order as the table of creatures in creatures.ts, where their names and stats are.
 export const KIND = { HUMAN: 0, ELF: 1, ORC: 2, DWARF: 3, SHEEP: 4, WOLF: 5, BEAR: 6, FISHBOAT: 7, TRADESHIP: 8, TRANSPORT: 9 };
-export const KIND_NAMES = ['Human', 'Elf', 'Orc', 'Dwarf', 'Sheep', 'Wolf', 'Bear', 'Fishing boat', 'Trade ship', 'Transport ship'];
-export const KIND_PLURAL = ['Humans', 'Elves', 'Orcs', 'Dwarves', 'Sheep', 'Wolves', 'Bears', 'Fishing boats', 'Trade ships', 'Transport ships'];
-export const KIND_SPEED = [1.8, 2.0, 1.9, 1.5, 1.0, 2.6, 1.9, 2.2, 1.9, 1.7];
-export const KIND_HP = [30, 28, 45, 36, 14, 28, 70, 40, 60, 80];
-export const KIND_DMG = [2.5, 3, 4.5, 3.5, 0, 6, 9, 0, 0, 0];
-export const KIND_HUNGER = [1.5, 1.5, 1.2, 1.5, 0, 0.8, 0.5, 0, 0, 0];
+export const KIND_NAMES = CREATURES.map((c) => c.name);
+export const KIND_PLURAL = CREATURES.map((c) => c.plural);
+export const KIND_SPEED = CREATURES.map((c) => c.speed);
+export const KIND_HP = CREATURES.map((c) => c.hp);
+export const KIND_DMG = CREATURES.map((c) => c.damage);
+export const KIND_HUNGER = CREATURES.map((c) => c.hunger);
 
 export const WOOD_MUL = [1, 1.3, 1, 1];
 export const STONE_MUL = [1, 1, 1, 1.5];
