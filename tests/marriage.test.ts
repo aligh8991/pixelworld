@@ -39,7 +39,7 @@ describe('marriage', () => {
   it('a brother and a sister never marry', () => {
     const { w, man, woman } = pair();
     const u = w.units;
-    importFamilies(w, { v: 2, seen: [], kin: [[u.pid[man], 9001, 9002, 0], [u.pid[woman], 9001, 9002, 0]] });
+    importFamilies(w, { v: 2, seen: [], kin: [[u.pid[man], 9001, 9002, 0], [u.pid[woman], 9001, 9002, 0]], marriages: [] });
     turns(w, 1, 300);
     expect(spouseOf(w, man)).toBe(-1);
     expect(spouseOf(w, woman)).toBe(-1);
@@ -48,7 +48,7 @@ describe('marriage', () => {
   it('a half brother and a half sister never marry', () => {
     const { w, man, woman } = pair();
     const u = w.units;
-    importFamilies(w, { v: 2, seen: [], kin: [[u.pid[man], 9001, 9002, 0], [u.pid[woman], 9001, 9003, 0]] });
+    importFamilies(w, { v: 2, seen: [], kin: [[u.pid[man], 9001, 9002, 0], [u.pid[woman], 9001, 9003, 0]], marriages: [] });
     turns(w, 1, 300);
     expect(spouseOf(w, man)).toBe(-1);
   });
@@ -56,7 +56,7 @@ describe('marriage', () => {
   it('a grandfather and a granddaughter never marry', () => {
     const { w, man, woman } = pair();
     const u = w.units;
-    importFamilies(w, { v: 2, seen: [], kin: [[u.pid[woman], 9001, 9002, 0], [9001, u.pid[man], 9003, 0]] });
+    importFamilies(w, { v: 2, seen: [], kin: [[u.pid[woman], 9001, 9002, 0], [9001, u.pid[man], 9003, 0]], marriages: [] });
     turns(w, 1, 300);
     expect(spouseOf(w, man)).toBe(-1);
   });
@@ -65,7 +65,7 @@ describe('marriage', () => {
     const { w, man, woman } = pair();
     const u = w.units;
     // the two have different parents, who are brother and sister: the same grandparents
-    importFamilies(w, { v: 2, seen: [], kin: [[u.pid[man], 8001, 8002, 0], [u.pid[woman], 8003, 8004, 0], [8001, 7001, 7002, 0], [8003, 7001, 7002, 0]] });
+    importFamilies(w, { v: 2, seen: [], kin: [[u.pid[man], 8001, 8002, 0], [u.pid[woman], 8003, 8004, 0], [8001, 7001, 7002, 0], [8003, 7001, 7002, 0]], marriages: [] });
     turns(w, 1, 200);
     expect(spouseOf(w, man)).toBe(woman);
   });
@@ -85,8 +85,8 @@ describe('marriage', () => {
     const { w, man, woman } = pair();
     turns(w, 1, 200);
     const saved = exportFamilies(w);
-    expect(saved.marriages && saved.marriages.length).toBe(1);
-    importFamilies(w, { v: 2, seen: [], kin: [] });
+    expect(saved.marriages.length).toBe(1);
+    importFamilies(w, { v: 2, seen: [], kin: [], marriages: [] });
     expect(spouseOf(w, man)).toBe(-1);
     importFamilies(w, saved);
     expect(spouseOf(w, man)).toBe(woman);

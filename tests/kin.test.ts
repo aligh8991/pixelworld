@@ -3,7 +3,7 @@ import { KIND } from '../src/shared/constants';
 import type { World } from '../src/sim/world';
 import { createKingdom } from '../src/sim/kingdom';
 import { spawnUnit, killUnit } from '../src/sim/units';
-import { updateCulture, motherOf, fatherOf, parentsOf, childrenOf, importFamilies } from '../src/sim/culture';
+import { updateCulture, motherOf, fatherOf, parentsOf, childrenOf, importFamilies, clanOf } from '../src/sim/culture';
 import { serializeWorld, deserializeWorld } from '../src/sim/serialize';
 import { flatWorld } from './helpers';
 
@@ -78,21 +78,18 @@ describe('who was born to whom', () => {
     expect(parentsOf(back, babyPid)).toContain(fatherPid);
   });
 
-  it('is taken from the old list of a save from before person numbers, keeping only the parents who are alive and older', () => {
+  it('is put back from a saved list, with the clan of the person, and a parent who is alive is found again', () => {
     const h = home();
     const w = h.w;
-    // [place, mother's place, father's place, tick of birth, clan]: the father is not in the list, so he stays unknown
-    importFamilies(w, [
-      [h.mother, -1, -1, 1, 2],
-      [h.baby, h.mother, h.father, 100, 3],
-    ]);
+    const u = w.units;
+    importFamilies(w, {
+      v: 2,
+      seen: [[h.baby, u.pid[h.baby], 3]],
+      kin: [[u.pid[h.baby], u.pid[h.mother], 0, 100]],
+      marriages: [],
+    });
     expect(motherOf(w, h.baby)).toBe(h.mother);
     expect(fatherOf(w, h.baby)).toBe(-1);
-    // a parent born after the child is not a parent
-    importFamilies(w, [
-      [h.mother, -1, -1, 500, 2],
-      [h.baby, h.mother, -1, 100, 3],
-    ]);
-    expect(motherOf(w, h.baby)).toBe(-1);
+    expect(clanOf(w, h.baby)).toBe(3);
   });
 });
