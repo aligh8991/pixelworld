@@ -98,7 +98,7 @@ function majority(types: Uint8Array, land: Uint8Array, n: number, r: number): Ui
   return out;
 }
 
-// With no options the world is the usual one for the seed, size and style.
+// With no options the world is the usual one for the seed, size and style. A new world has no roads: the villages lay them as they grow.
 export function generateWorld(seed: number, size: number, style: TerrainStyle, options: GenOptions = {}): GenResult {
   const n = size;
   const N = n * n;
@@ -365,5 +365,5 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle, o
     animals.length = 0;
   }
 
-  return { tiles: { size: n, type, res, bld, bvar, owner }, animals };
+  return { tiles: { size: n, type, res, bld, bvar, owner, road: new Uint8Array(N) }, animals };
 }

@@ -5,21 +5,19 @@ import { paintChunk } from '../src/render/art/chunk';
 import { paintRoads, roadMask } from '../src/render/art/roads';
 import { PX } from '../src/render/art/terrain';
 
-function tiles(withRoad: boolean): TileArrays {
+function tiles(): TileArrays {
   const n = CHUNK;
-  const t: TileArrays = { size: n, type: new Uint8Array(n * n).fill(T.GRASS), res: new Uint8Array(n * n), bld: new Uint8Array(n * n), bvar: new Uint8Array(n * n), owner: new Int16Array(n * n).fill(-1) };
-  if (withRoad) t.road = new Uint8Array(n * n);
-  return t;
+  return { size: n, type: new Uint8Array(n * n).fill(T.GRASS), res: new Uint8Array(n * n), bld: new Uint8Array(n * n), bvar: new Uint8Array(n * n), owner: new Int16Array(n * n).fill(-1), road: new Uint8Array(n * n) };
 }
 
 const SENTINEL = 0xff123456;
 
 describe('road art', () => {
   it('joins road tiles and leaves the rest of the ground alone', () => {
-    const t = tiles(true);
+    const t = tiles();
     const n = t.size;
-    (t.road as Uint8Array)[3 * n + 3] = 1;
-    (t.road as Uint8Array)[3 * n + 4] = 1;
+    t.road[3 * n + 3] = 1;
+    t.road[3 * n + 4] = 1;
     expect(roadMask(t, 3, 3)).toBe(2);
     expect(roadMask(t, 4, 3)).toBe(8);
     const out = new Uint32Array(PX * PX).fill(SENTINEL);
@@ -34,12 +32,12 @@ describe('road art', () => {
     expect(at(8, 8, TILE / 2, TILE / 2)).toBe(SENTINEL);
   });
 
-  it('paints stone roads differently from dirt roads and does nothing without a road layer', () => {
-    const a = tiles(true);
-    const b = tiles(true);
+  it('paints stone roads differently from dirt roads and nothing where there is no road', () => {
+    const a = tiles();
+    const b = tiles();
     const n = a.size;
-    (a.road as Uint8Array)[3 * n + 3] = 1;
-    (b.road as Uint8Array)[3 * n + 3] = 2;
+    a.road[3 * n + 3] = 1;
+    b.road[3 * n + 3] = 2;
     const oa = new Uint32Array(PX * PX).fill(SENTINEL);
     const ob = new Uint32Array(PX * PX).fill(SENTINEL);
     paintRoads(oa, a, 0, 0);
@@ -48,14 +46,14 @@ describe('road art', () => {
     for (let i = 0; i < oa.length; i++) if (oa[i] !== ob[i]) differ++;
     expect(differ).toBeGreaterThan(10);
     const none = new Uint32Array(PX * PX).fill(SENTINEL);
-    paintRoads(none, tiles(false), 0, 0);
+    paintRoads(none, tiles(), 0, 0);
     expect(none.every((v) => v === SENTINEL)).toBe(true);
   });
 
   it('shows up in a painted chunk', () => {
-    const plain = tiles(true);
-    const roaded = tiles(true);
-    (roaded.road as Uint8Array)[3 * roaded.size + 3] = 1;
+    const plain = tiles();
+    const roaded = tiles();
+    roaded.road[3 * roaded.size + 3] = 1;
     const a = new Uint32Array(PX * PX);
     const b = new Uint32Array(PX * PX);
     paintChunk(a, plain, 0, 0, new Int8Array(0));

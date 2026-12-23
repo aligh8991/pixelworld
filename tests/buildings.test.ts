@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { T, B, TILE } from '../src/shared/constants';
+import type { TileArrays } from '../src/shared/protocol';
 import { BUILDING_KEYS, BUILDING_LABELS, BX, isKitBuilding } from '../src/shared/buildings';
 import { buildingSprite, windmillSprite, HOUSE_TIER_COUNT } from '../src/render/art/buildings';
 import { paintChunk, CHUNK_PX } from '../src/render/art/chunk';
@@ -86,7 +87,7 @@ describe('map painting with the new buildings', () => {
   it('draws a windmill and a town hall into a chunk', () => {
     const size = 32;
     const n = size * size;
-    const tiles = { size, type: new Uint8Array(n).fill(T.GRASS), res: new Uint8Array(n), bld: new Uint8Array(n), bvar: new Uint8Array(n), owner: new Int16Array(n).fill(-1) };
+    const tiles: TileArrays = { size, type: new Uint8Array(n).fill(T.GRASS), res: new Uint8Array(n), bld: new Uint8Array(n), bvar: new Uint8Array(n), owner: new Int16Array(n).fill(-1), road: new Uint8Array(n) };
     const km = new Int8Array([1, 0]);
     const plain = new Uint32Array(CHUNK_PX * CHUNK_PX);
     paintChunk(plain, tiles, 0, 0, km);

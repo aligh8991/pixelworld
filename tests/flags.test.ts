@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { T, B } from '../src/shared/constants';
+import type { TileArrays } from '../src/shared/protocol';
 import { BX } from '../src/shared/buildings';
 import { flagImg, FLAG_KINDS, FLAG_PAD, FLAG_LEVELS, FLAG_PHASES } from '../src/render/art/flags';
 import { flagSpotAt, FLAG_SPOT } from '../src/render/art/chunk';
@@ -18,10 +19,10 @@ function diff(a: Img, b: Img): number {
   return d;
 }
 
-function world() {
+function world(): TileArrays {
   const size = 32;
   const n = size * size;
-  return { size, type: new Uint8Array(n).fill(T.GRASS), res: new Uint8Array(n), bld: new Uint8Array(n), bvar: new Uint8Array(n), owner: new Int16Array(n).fill(-1) };
+  return { size, type: new Uint8Array(n).fill(T.GRASS), res: new Uint8Array(n), bld: new Uint8Array(n), bvar: new Uint8Array(n), owner: new Int16Array(n).fill(-1), road: new Uint8Array(n) };
 }
 
 describe('flag cloth', () => {

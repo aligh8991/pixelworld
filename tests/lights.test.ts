@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { T, B, CHUNK } from '../src/shared/constants';
+import type { TileArrays } from '../src/shared/protocol';
 import { BX } from '../src/shared/buildings';
 import { paintChunk, CHUNK_PX, LIGHT } from '../src/render/art/chunk';
 
-function world() {
+function world(): TileArrays {
   const size = CHUNK * 2;
   const n = size * size;
-  return { size, type: new Uint8Array(n).fill(T.GRASS), res: new Uint8Array(n), bld: new Uint8Array(n), bvar: new Uint8Array(n), owner: new Int16Array(n).fill(-1) };
+  return { size, type: new Uint8Array(n).fill(T.GRASS), res: new Uint8Array(n), bld: new Uint8Array(n), bvar: new Uint8Array(n), owner: new Int16Array(n).fill(-1), road: new Uint8Array(n) };
 }
 
 describe('building lights', () => {

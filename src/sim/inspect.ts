@@ -1,10 +1,11 @@
 import { B, KIND, ST, KIND_NAMES, BUILDING_NAMES, JOB_NAMES } from '../shared/constants';
+import { isPerson, isAnimal } from '../shared/creatures';
 import { isSoldier, armySize } from './war';
 import { rulerLine, mayorLine, rulesKingdom } from './ruler';
 import { taxLine } from './court';
 import { politicsLines } from './politics';
 import { personTitle, personLines, animalLines, kingdomLines } from './portrait';
-import { yearOf, queryNear, tileOf, countKind } from './world';
+import { yearOf, queryNear, tileOf } from './world';
 import type { World } from './world';
 import type { InspectInfo, Stats, KingdomInfo } from '../shared/protocol';
 
@@ -33,15 +34,24 @@ export function kingdomInfos(w: World): KingdomInfo[] {
   }));
 }
 
+// The wars and the plots for the Wars page are put in by the worker (see buildWarView in warView.ts); here there are none.
 export function buildStats(w: World): Stats {
-  const c = countKind(w);
-  const persons = c[0] + c[1] + c[2] + c[3];
+  const u = w.units;
+  let persons = 0;
+  let animals = 0;
+  for (let i = 0; i < u.count; i++) {
+    if (u.alive[i] !== 1) continue;
+    if (isPerson(u.kind[i])) persons++;
+    else if (isAnimal(u.kind[i])) animals++;
+  }
   return {
     year: yearOf(w),
     persons,
-    animals: c[4] + c[5] + c[6],
+    animals,
     kingdoms: w.kingdoms.filter((k) => k.alive).length,
     list: kingdomInfos(w),
+    wars: [],
+    plots: [],
   };
 }
 
@@ -75,14 +85,15 @@ export function inspectAt(w: World, x: number, y: number, prefer: number = -1): 
   }
   if (best >= 0) {
     const k = u.kingdom[best];
+    const person = isPerson(u.kind[best]);
     const lines = ['Age ' + Math.floor(u.age[best]) + ', health ' + Math.ceil(u.hp[best]), 'Hunger ' + Math.floor(u.hunger[best]) + '%'];
-    if (u.kind[best] < 4) lines.push(u.state[best] === ST.FIGHT ? 'Fighting' : isSoldier(best) ? 'Soldier' : JOB_NAMES[u.job[best]]);
+    if (person) lines.push(u.state[best] === ST.FIGHT ? 'Fighting' : isSoldier(best) ? 'Soldier' : JOB_NAMES[u.job[best]]);
     if (k >= 0) lines.push('Kingdom: ' + w.kingdoms[k].name);
-    else if (u.kind[best] < 4) lines.push('No kingdom');
-    const ruled = u.kind[best] < 4 ? rulesKingdom(w, best) : -1;
+    else if (person) lines.push('No kingdom');
+    const ruled = person ? rulesKingdom(w, best) : -1;
     if (ruled >= 0) lines.push('Rules ' + w.kingdoms[ruled].name);
     // people have names, clans, traits, moods and families; animals have names, traits, a mother and a herd
-    if (u.kind[best] < 4) {
+    if (person) {
       for (const l of personLines(w, best)) lines.push(l);
     } else {
       for (const l of animalLines(w, best)) lines.push(l);

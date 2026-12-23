@@ -1,14 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { T, R, B, CHUNK, TILE } from '../src/shared/constants';
+import type { TileArrays } from '../src/shared/protocol';
 import { paintChunk, treeSpriteFor, CHUNK_PX, OV, paintOverviewTile, kingdomColors } from '../src/render/art/chunk';
 import { paintLiquid, LIQ_FRAMES } from '../src/render/art/terrain';
 import { treeSprite, pineSprite, peakSprite, houseSprite, wallSprite, gateSprite, keepSprite, boulderSprite } from '../src/render/art/objects';
 import { cr, cg, cb, ca } from '../src/render/art/color';
 import type { Img, Sprite } from '../src/render/art/img';
 
-function view(size: number, fill: number) {
+function view(size: number, fill: number): TileArrays {
   const n = size * size;
-  return { size, type: new Uint8Array(n).fill(fill), res: new Uint8Array(n), bld: new Uint8Array(n), bvar: new Uint8Array(n), owner: new Int16Array(n).fill(-1) };
+  return { size, type: new Uint8Array(n).fill(fill), res: new Uint8Array(n), bld: new Uint8Array(n), bvar: new Uint8Array(n), owner: new Int16Array(n).fill(-1), road: new Uint8Array(n) };
 }
 
 function luma(c: number): number {

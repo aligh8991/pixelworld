@@ -5,7 +5,7 @@ import { OVERLAYS, nextOverlay, parseColor, villageColor, applyOwnerPatches, bui
 // The map layers: the picture of who holds which tile.
 
 function village(id: number, kingdom: number, color: number, alive = true): KingdomInfo {
-  return { id, name: 'V' + id, race: 0, color, alive, pop: 10, housing: 10, wealth: 0, popularity: 50, stage: 0, stageDone: 0, food: 0, wood: 0, stone: 0, x: 0, y: 0, kingdom };
+  return { id, name: 'V' + id, race: 0, color, alive, pop: 10, housing: 10, wealth: 0, popularity: 50, stage: 0, stageDone: 0, food: 0, wood: 0, stone: 0, x: 0, y: 0, army: 0, kingdom };
 }
 
 function pixel(img: Uint8ClampedArray, size: number, x: number, y: number): number[] {
