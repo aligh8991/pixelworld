@@ -1,7 +1,7 @@
 import { ADULT_AGE, KIND, KINGDOM_COLORS, T, R, ST } from '../shared/constants';
 import { TRAIT } from '../shared/traits';
 import { foundKingdom, findSettleSite } from './kingdom';
-import { enemiesOf, isSoldier } from './war';
+import { enemiesOf, isSoldier, occupationBonus } from './war';
 import { findPath } from './pathfind';
 import { kingdomOf, kingdomVillages, capitalOf } from './kingdoms';
 import { layLinkRoads } from './linkroads';
@@ -24,6 +24,7 @@ import type { World, Village } from './world';
 //   industrious or kind ruler (WorldBox: +1 for the king and +1 for every six points of stewardship). It founds no village past the limit.
 // - Loyalty: a village that is not the capital loses loyalty when the kingdom is over its village limit and when it lies far from the capital, and gains it by being content;
 //   its loyal people hold it to the kingdom and its ambitious people pull it away (see spirit). A village whose loyalty stays below zero breaks away and becomes a kingdom of its own. The capital never leaves.
+//   A village that was conquered lately is held down for a while and gets loyalty for it (see occupationBonus in war.ts), so it does not break away from its conquerors at once.
 // - Roads: a daughter village is joined to the village that founded it by a road from gate to gate that winds over the land (see linkroads.ts).
 // - Wanderers: a grown wanderer may leave the village and the kingdom for good, and live as a free person (see leaveWanderers).
 const EXPAND_POP = 45;
@@ -79,7 +80,7 @@ export function loyaltyOf(w: World, village: Village): number {
   const cap = w.kingdoms[capitalOf(w, kid)];
   const over = Math.max(0, kingdomVillages(w, village.id).length - villageLimit(w, kid));
   const far = cap ? Math.max(0, Math.hypot(village.cx - cap.cx, village.cy - cap.cy) - NEAR_CAPITAL) : 0;
-  return 50 + (village.popularity - 50) * 0.4 - over * 25 - far * 0.7 + spirit(w, village);
+  return 50 + (village.popularity - 50) * 0.4 - over * 25 - far * 0.7 + spirit(w, village) + occupationBonus(w, village.id);
 }
 
 // How good the land round a place is for a village, in the eyes of settlers: land to stand on and fields to sow (fertile ground most), a few trees, water close by (a coast or a river:

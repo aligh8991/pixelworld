@@ -1,19 +1,20 @@
-import { KIND, ADULT_AGE, MAX_UNITS } from '../shared/constants';
+import { KIND, ADULT_AGE, MAX_UNITS, ST, JOB } from '../shared/constants';
 import { FX } from '../shared/fx';
 import { BX } from '../shared/buildings';
 import { builtCounts } from './industry';
 import { killUnit, releaseJob } from './units';
-import { pushEvent, touch } from './world';
+import { pushEvent } from './world';
 import { wreck } from './rebuild';
 import { allied, setAlliance, alliesOf } from './relations';
-import { sameKingdom } from './kingdoms';
+import { sameKingdom, kingdomOf } from './kingdoms';
+import { findPath } from './pathfind';
 import { pushFx } from './fx';
 import { attackOf } from './arms';
 import type { World, Kingdom } from './world';
 
 // soldier[i] is 1 for a villager who has joined the army. Every village has its own army. Soldiers, wars, sieges and calm times are saved with the world (see exportWar).
 export const soldier = new Uint8Array(MAX_UNITS);
-// wiped counts the wars that ended because one of the two kingdoms was wiped out
+// wiped counts the wars that ended because one of the two kingdoms was wiped out; tribute counts the villages that were conquered, and captured the tiles of land they came with
 export const warStats = { declared: 0, peace: 0, tribute: 0, kills: 0, wrecked: 0, captured: 0, wiped: 0 };
 
 const wars: Map<number, number> = new Map();
@@ -40,6 +41,8 @@ const gathered: Map<number, boolean> = new Map();
 const rallyFrom: Map<number, number> = new Map();
 // kingdoms whose army has lost its general and is running for home, until this tick
 const routUntil: Map<number, number> = new Map();
+// the villages that were conquered lately, and the tick until which they are held down (see occupationBonus). Not saved.
+const occupied: Map<number, number> = new Map();
 let current: World | null = null;
 
 const WAR_SEC = 600;
@@ -64,6 +67,12 @@ const DEFENDER_WEIGHT = 1.5;
 const CAPTURE_GAIN = 1.2;
 const CAPTURE_DECAY = 3;
 const CAPTURE_IDLE_DECAY = 2;
+// a conquered village is held down for ten minutes, and the conquerors plunder this share of its stores
+const OCCUPATION_TICKS = 6000;
+const OCCUPATION_LOYALTY = 60;
+const PLUNDER = 0.25;
+// a soldier this far from home when the war ends marches back
+const HOME_DISTANCE = 16;
 
 function key(a: number, b: number): number {
   return a < b ? a * 256 + b : b * 256 + a;
@@ -104,6 +113,12 @@ export function armySize(w: World, kingdom: number): number {
 // how far the attacking kingdom has come in taking the village of the defending one, from 0 to 100
 export function captureOf(attacker: number, defender: number): number {
   return Math.round(capture.get(attacker * 256 + defender) || 0);
+}
+
+// how many points of loyalty a village that was conquered lately gets, so that it does not break away from the kingdom of its conquerors at once (see loyaltyOf in expand.ts); 0 when it was not conquered, or long ago
+export function occupationBonus(w: World, village: number): number {
+  const until = occupied.get(village);
+  return until !== undefined && w.tick < until ? OCCUPATION_LOYALTY : 0;
 }
 
 // the unit number of a kingdom's general, or -1
@@ -222,6 +237,7 @@ function own(w: World): void {
     gathered.clear();
     rallyFrom.clear();
     routUntil.clear();
+    occupied.clear();
     soldier.fill(0);
   }
 }
@@ -253,11 +269,44 @@ export function importWar(w: World, d: { wars: number[][]; siege: number[][]; ca
   gathered.clear();
   rallyFrom.clear();
   routUntil.clear();
+  occupied.clear();
   soldier.fill(0);
   for (const p of d.wars) wars.set(p[0], p[1]);
   for (const p of d.siege) siege.set(p[0], p[1]);
   for (const p of d.calm) calm.set(p[0], p[1]);
   for (const i of d.soldiers) soldier[i] = 1;
+}
+
+// When a war is over, the soldiers of a village that has no other war to fight and are far from home walk back, however far: the walk that people take when idle only looks a little way,
+// so an army that was left in enemy land would stand there for ever. Dead or fallen villages have nobody to call back.
+function recallArmy(w: World, k: number): void {
+  const kd = w.kingdoms[k];
+  if (!kd || !kd.alive || enemiesOf(k).length > 0) return;
+  const u = w.units;
+  const n = w.size;
+  const homes = [[0, 2], [2, 0], [-2, 0], [0, -2], [3, 3], [-3, -3]];
+  for (let i = 0; i < u.count; i++) {
+    if (u.alive[i] !== 1 || soldier[i] !== 1 || u.kingdom[i] !== k) continue;
+    if (Math.hypot(u.x[i] - kd.cx, u.y[i] - kd.cy) <= HOME_DISTANCE) continue;
+    const sx = Math.floor(u.x[i]);
+    const sy = Math.floor(u.y[i]);
+    let path: Int32Array | null = null;
+    for (const h of homes) {
+      const gx = kd.cx + h[0];
+      const gy = kd.cy + h[1];
+      if (gx < 0 || gy < 0 || gx >= n || gy >= n) continue;
+      path = findPath(w, sx, sy, gx, gy, u.kind[i] === KIND.DWARF, 20000);
+      if (path && path.length > 0) break;
+      path = null;
+    }
+    if (!path) continue;
+    releaseJob(w, i);
+    u.job[i] = JOB.WANDER;
+    u.target[i] = -1;
+    u.path[i] = path;
+    u.pathI[i] = 0;
+    u.state[i] = ST.WALK;
+  }
 }
 
 function endWar(w: World, a: number, b: number, text: string, kind: string): void {
@@ -271,6 +320,8 @@ function endWar(w: World, a: number, b: number, text: string, kind: string): voi
   calm.set(key(a, b), w.tick + CALM_SEC * 10);
   const ka = w.kingdoms[a];
   pushEvent(w, kind, text, ka.cx, ka.cy, a);
+  recallArmy(w, a);
+  recallArmy(w, b);
 }
 
 // War starts between two kingdoms. An alliance between them ends, and the allies of each side join it, unless they are allied with the other side as well.
@@ -323,38 +374,36 @@ export function warReady(w: World, a: number, b: number): boolean {
   return ca >= 3 && cb >= 3;
 }
 
-// The winner takes the outer land of the loser on its side, except ground close to a building.
-function takeLand(w: World, win: number, lose: number): number {
-  const n = w.size;
-  const a = w.kingdoms[win];
-  const b = w.kingdoms[lose];
-  const dx = a.cx - b.cx;
-  const dy = a.cy - b.cy;
-  const dist = Math.hypot(dx, dy);
-  if (dist < 1) return 0;
-  const taken: number[] = [];
-  for (let y = Math.max(0, b.cy - 24); y <= Math.min(n - 1, b.cy + 24); y++) {
-    for (let x = Math.max(0, b.cx - 24); x <= Math.min(n - 1, b.cx + 24); x++) {
-      const idx = y * n + x;
-      if (w.owner[idx] !== lose) continue;
-      const d = Math.hypot(x - b.cx, y - b.cy);
-      if (d < 11 || ((x - b.cx) * dx + (y - b.cy) * dy) / (d * dist) < 0.3) continue;
-      let near = false;
-      for (let j = -2; j <= 2 && !near; j++) {
-        for (let i = -2; i <= 2 && !near; i++) {
-          const xx = x + i;
-          const yy = y + j;
-          if (xx >= 0 && yy >= 0 && xx < n && yy < n && w.bld[yy * n + xx] !== 0 && w.owner[yy * n + xx] === lose) near = true;
-        }
-      }
-      if (!near) taken.push(idx);
-    }
+// A village falls to the village that besieged it, and is conquered: the whole village, with its land, its buildings and its people, joins the kingdom of the winner and flies its colors (as a daughter village does),
+// and is joined to the winner by a road. The conquerors plunder a quarter of its stores. The village is held down for ten minutes (see occupationBonus), or it would break away again at once.
+// The war between the two ends, and so does every war the village had with villages of its new kingdom. If the village was the capital of a kingdom of its own, the rest of that kingdom goes on without it.
+export function conquer(w: World, att: number, def: number): boolean {
+  own(w);
+  const win = w.kingdoms[att];
+  const lose = w.kingdoms[def];
+  if (!win || !lose || !win.alive || !lose.alive || att === def || sameKingdom(w, att, def)) return false;
+  for (const r of ['food', 'wood', 'stone', 'iron'] as const) {
+    const loot = lose[r] * PLUNDER;
+    lose[r] -= loot;
+    win[r] += loot;
   }
-  for (const idx of taken) {
-    w.owner[idx] = win;
-    touch(w, idx);
-  }
-  return taken.length;
+  const kid = kingdomOf(w, att);
+  lose.kingdomId = kid;
+  lose.parent = att;
+  lose.color = win.color;
+  lose.unrest = 0;
+  occupied.set(def, w.tick + OCCUPATION_TICKS);
+  let tiles = 0;
+  for (let i = 0; i < w.owner.length; i++) if (w.owner[i] === def) tiles++;
+  warStats.tribute++;
+  warStats.captured += tiles;
+  // the village is taken: its defenders break and the attackers cheer, with flames and smoke over the center
+  routUntil.set(def, w.tick + ROUT_TICKS);
+  for (let s = 0; s < 4; s++) pushFx(w, FX.STRIKE, lose.cx + 0.5 + (s % 2) * 2 - 1, lose.cy + 0.5 + (s >> 1) * 2 - 1, 0, 0);
+  const text = win.name + ' conquered the village of ' + lose.name + ' and its ' + tiles + ' tiles of land, which now belong to the kingdom of ' + w.kingdoms[kid].name;
+  if (atWar(att, def)) endWar(w, att, def, text, 'peace');
+  else pushEvent(w, 'peace', text, lose.cx, lose.cy, att);
+  return true;
 }
 
 function train(w: World): void {
@@ -555,6 +604,27 @@ function endWarsOfFallen(w: World): void {
   });
 }
 
+// Villages of one kingdom never fight each other. When a village joins the kingdom of its enemies (it was conquered), the wars it still had with villages of that kingdom end quietly.
+function endCivilWars(w: World): void {
+  const over: number[] = [];
+  wars.forEach((_t: number, k: number) => {
+    if (sameKingdom(w, k >> 8, k & 255)) over.push(k);
+  });
+  for (const k of over) {
+    const a = k >> 8;
+    const b = k & 255;
+    wars.delete(k);
+    siege.delete(k);
+    deaths.delete(k);
+    capture.delete(a * 256 + b);
+    capture.delete(b * 256 + a);
+    announced.delete(a * 256 + b);
+    announced.delete(b * 256 + a);
+    recallArmy(w, a);
+    recallArmy(w, b);
+  }
+}
+
 export function updateWar(w: World): void {
   own(w);
   const u = w.units;
@@ -578,6 +648,7 @@ export function updateWar(w: World): void {
   towers(w);
   raid(w);
   endWarsOfFallen(w);
+  endCivilWars(w);
   // a plot dies with either kingdom
   plots.forEach((p: Plot, k: number) => {
     const f = w.kingdoms[p.from];
@@ -606,31 +677,18 @@ export function updateWar(w: World): void {
         }
         const d = Math.hypot(ka.cx - kb.cx, ka.cy - kb.cy);
         // allies do not go to war with each other by chance; the bigger army is the one that plots
-        if (d < 70 && army[a] >= 3 && army[b] >= 3 && w.tick >= (calm.get(kk) || 0) && !allied(w, a, b) && w.rng.chance(0.004)) {
+        if (d < 70 && army[a] >= 3 && army[b] >= 3 && w.tick >= (calm.get(kk) || 0) && !allied(w, a, b) && !sameKingdom(w, a, b) && w.rng.chance(0.004)) {
           if (army[a] >= army[b]) plotWar(w, a, b);
           else plotWar(w, b, a);
         }
         continue;
       }
-      // the siege of each village: when a capture bar is full the village falls, its kingdom pays tribute and gives up land, and the war ends
+      // the siege of each village: when a capture bar is full the village is conquered into the kingdom of the winner, and the war between the two ends
       for (const pair of [[a, b], [b, a]]) {
         const att = pair[0];
         const def = pair[1];
         if (!besiege(w, att, def, near[att * 256 + def] || 0, home[def])) continue;
-        const win = w.kingdoms[att];
-        const lose = w.kingdoms[def];
-        for (const r of ['food', 'wood', 'stone', 'iron'] as const) {
-          const loot = lose[r] * 0.4;
-          lose[r] -= loot;
-          win[r] += loot;
-        }
-        warStats.tribute++;
-        const land = takeLand(w, att, def);
-        warStats.captured += land;
-        // the village is taken: its defenders break and the attackers cheer, with flames and smoke over the center
-        routUntil.set(def, w.tick + ROUT_TICKS);
-        for (let s = 0; s < 4; s++) pushFx(w, FX.STRIKE, lose.cx + 0.5 + (s % 2) * 2 - 1, lose.cy + 0.5 + (s >> 1) * 2 - 1, 0, 0);
-        endWar(w, a, b, win.name + ' captured the village of ' + lose.name + (land > 0 ? ' and took ' + land + ' tiles of land' : ''), 'peace');
+        conquer(w, att, def);
         break;
       }
       if (!wars.has(kk)) continue;
