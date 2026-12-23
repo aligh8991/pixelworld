@@ -10,9 +10,11 @@ import { sameKingdom, kingdomOf } from './kingdoms';
 import { findPath } from './pathfind';
 import { pushFx } from './fx';
 import { attackOf } from './arms';
+import { lawOn } from './laws';
 import type { World, Kingdom } from './world';
 
 // soldier[i] is 1 for a villager who has joined the army. Every village has its own army. Soldiers, wars, sieges and calm times are saved with the world (see exportWar).
+// Three laws change how war goes (see lawOn): wars (no war is plotted or declared by the kingdoms themselves), conquest (a siege never fills its bar) and raids (soldiers knock nothing down).
 export const soldier = new Uint8Array(MAX_UNITS);
 // wiped counts the wars that ended because one of the two kingdoms was wiped out; tribute counts the villages that were conquered, and captured the tiles of land they came with
 export const warStats = { declared: 0, peace: 0, tribute: 0, kills: 0, wrecked: 0, captured: 0, wiped: 0 };
@@ -518,8 +520,9 @@ function towers(w: World): void {
 }
 
 // Raiders in enemy land now and then knock down a building next to them. The random numbers are used exactly as before the pictures existed:
-// the raider that is not lucky this second only makes a strike to be drawn, chosen without them, about one second in three.
+// the raider that is not lucky this second only makes a strike to be drawn, chosen without them, about one second in three. With the raids law off they knock nothing down and draw nothing.
 function raid(w: World): void {
+  if (!lawOn(w, 'raids')) return;
   const u = w.units;
   const n = w.size;
   for (let i = 0; i < u.count; i++) {
@@ -559,6 +562,7 @@ function raid(w: World): void {
 // The siege of one village by one kingdom, once a second. With three or more attackers at its center the capture bar fills by 1.2 points for every attacker
 // that the defence does not cancel out (a defender soldier at home cancels one and a half, a watchtower one, an archer tower two; at most ten count).
 // When the defence is stronger or the attackers leave, it drains. Returns true when the bar is full and the village has fallen.
+// With the conquest law off the bar stops at 99 and the village never falls.
 function besiege(w: World, att: number, def: number, attackers: number, defenders: number): boolean {
   const ck = att * 256 + def;
   let p = capture.get(ck) || 0;
@@ -569,7 +573,7 @@ function besiege(w: World, att: number, def: number, attackers: number, defender
   } else {
     p -= CAPTURE_IDLE_DECAY;
   }
-  p = Math.max(0, Math.min(100, p));
+  p = Math.max(0, Math.min(lawOn(w, 'conquest') ? 100 : 99, p));
   if (p > 0) capture.set(ck, p);
   else {
     capture.delete(ck);
@@ -649,11 +653,12 @@ export function updateWar(w: World): void {
   raid(w);
   endWarsOfFallen(w);
   endCivilWars(w);
-  // a plot dies with either kingdom
+  // a plot dies with either kingdom, and with the wars law off the kingdoms plot no more
+  const plotting = lawOn(w, 'wars');
   plots.forEach((p: Plot, k: number) => {
     const f = w.kingdoms[p.from];
     const t = w.kingdoms[p.to];
-    if (!f || !t || !f.alive || !t.alive) plots.delete(k);
+    if (!f || !t || !f.alive || !t.alive || !plotting) plots.delete(k);
   });
 
   for (let a = 0; a < K; a++) {
@@ -677,7 +682,7 @@ export function updateWar(w: World): void {
         }
         const d = Math.hypot(ka.cx - kb.cx, ka.cy - kb.cy);
         // allies do not go to war with each other by chance; the bigger army is the one that plots
-        if (d < 70 && army[a] >= 3 && army[b] >= 3 && w.tick >= (calm.get(kk) || 0) && !allied(w, a, b) && !sameKingdom(w, a, b) && w.rng.chance(0.004)) {
+        if (plotting && d < 70 && army[a] >= 3 && army[b] >= 3 && w.tick >= (calm.get(kk) || 0) && !allied(w, a, b) && !sameKingdom(w, a, b) && w.rng.chance(0.004)) {
           if (army[a] >= army[b]) plotWar(w, a, b);
           else plotWar(w, b, a);
         }
