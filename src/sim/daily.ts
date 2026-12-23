@@ -145,11 +145,14 @@ export function forgeArmour(w: World, smith: number): number {
   return j;
 }
 
-// a spot beside a finished house of the village (the top-left piece of it), a side chosen at random, or on the street side of a finished tavern, temple or smithy
+// a spot beside a finished house of the village (the top-left piece of it), a side chosen at random, or on the street side of a finished tavern, temple or smithy.
+// A building is four pieces of the plan and only the top-left one counts, so the whole plan is looked through, from a random place in it, and the first fitting building is taken.
 function spotFor(w: World, kd: Kingdom, act: number): number[] | null {
   const n = w.size;
-  for (let tries = 0; tries < 8 && kd.plan.length > 0; tries++) {
-    const p = kd.plan[w.rng.int(kd.plan.length)];
+  const len = kd.plan.length;
+  const first = len > 0 ? w.rng.int(len) : 0;
+  for (let k = 0; k < len; k++) {
+    const p = kd.plan[(first + k) % len];
     if (p.st !== 2 || (p.v & 3) !== 0) continue;
     if (act === ACT.REST) {
       if (p.t !== B.HOUSE || p.v === UPGRADE) continue;
