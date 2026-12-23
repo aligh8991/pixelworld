@@ -4,7 +4,7 @@ import { TRAIT } from '../shared/traits';
 import { pushEvent } from './world';
 import type { World } from './world';
 import { pushFx } from './fx';
-import { personName, gainTrait, chanceOf } from './culture';
+import { personName, gainTrait, chanceOf, clanOf, CLAN_NAMES } from './culture';
 import { kingdomOf, capitalOf } from './kingdoms';
 import { noteLine, takeHeir, bringToCapital } from './succession';
 import { hasTrait } from './traits';
@@ -16,6 +16,9 @@ import { hasTrait } from './traits';
 // A ruler has a trait. With the rulers law on (see court.ts) the trait shapes the economy of all the villages of the kingdom: a wise ruler makes more food,
 // an industrious one more wood and stone, a greedy one taxes the people heavily and a kind one lightly. Rulers and mayors are saved with the world (see extras.ts).
 // A ruler who is crowned may become charismatic (see gainTrait in culture.ts).
+// A ruler belongs to a house (a dynasty): the clan the ruler was born into (see clanOf in culture.ts; children have the clan of the father, a wife that of her husband). The record of a ruler says which house it is,
+// since when that house has held the throne (it goes on from ruler to ruler as long as the crown stays in the house, and starts again when it passes to another clan), and which ruler of that name in the kingdom this is
+// (the second ruler called Brandan is Brandan II). When the crown passes to another house, the history says so.
 export type Trait = 'wise' | 'industrious' | 'greedy' | 'kind';
 export const TRAITS: Trait[] = ['wise', 'industrious', 'greedy', 'kind'];
 
@@ -24,10 +27,16 @@ export interface Ruler {
   name: string;
   trait: Trait;
   crowned: number;
+  // the clan (number in CLAN_NAMES) of the house, the tick since which that house has held the throne, and the number of this ruler among those of the kingdom who had the same name; a record from an older save has none of them
+  house?: number;
+  since?: number;
+  ordinal?: number;
 }
 
 const rulerMaps = new WeakMap<World, Map<number, Ruler>>();
 const mayorMaps = new WeakMap<World, Map<number, Ruler>>();
+// for every kingdom, how many rulers of each name there have been
+const numberMaps = new WeakMap<World, Map<number, Record<string, number>>>();
 
 // the rulers by kingdom number
 function rulersOf(w: World): Map<number, Ruler> {
@@ -47,6 +56,20 @@ function mayorsOf(w: World): Map<number, Ruler> {
     mayorMaps.set(w, m);
   }
   return m;
+}
+
+function numbersOf(w: World, kid: number): Record<string, number> {
+  let m = numberMaps.get(w);
+  if (!m) {
+    m = new Map<number, Record<string, number>>();
+    numberMaps.set(w, m);
+  }
+  let r = m.get(kid);
+  if (!r) {
+    r = {};
+    m.set(kid, r);
+  }
+  return r;
 }
 
 function mixed(w: World, unit: number, salt: number): number {
@@ -100,6 +123,43 @@ export function rulerLine(w: World, village: number): string {
   const kid = kingdomOf(w, village);
   const kd = w.kingdoms[kid];
   return 'Ruler: ' + rulerTitle(kd.race, w.units.sex[r.unit] === 1) + ' ' + r.name + ', age ' + Math.floor(w.units.age[r.unit]) + ', ' + r.trait;
+}
+
+// a number in Roman numerals, for the rulers who share a name (it is only used for small numbers)
+export function roman(n: number): string {
+  const parts: [number, string][] = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+  let out = '';
+  let left = Math.max(1, Math.floor(n));
+  for (const p of parts) {
+    while (left >= p[0]) {
+      out += p[1];
+      left -= p[0];
+    }
+  }
+  return out;
+}
+
+// the name of the house of the ruler of the kingdom that a village belongs to, or undefined when there is no ruler (or the ruler is from an older save and has no house)
+export function houseOf(w: World, village: number): string | undefined {
+  const r = rulerOf(w, village);
+  return r && r.house !== undefined ? CLAN_NAMES[r.house] : undefined;
+}
+
+// how many years the house of the ruler has held the throne (a year is 120 ticks), or -1 when it is not known
+export function houseYears(w: World, village: number): number {
+  const r = rulerOf(w, village);
+  if (!r || r.since === undefined) return -1;
+  return Math.max(0, Math.floor((w.tick - r.since) / 120));
+}
+
+// the full style of the ruler: the name with its number if another ruler of the kingdom had the same name, and the house, for example Brandan II of House Ironhand
+export function rulerStyle(w: World, village: number): string {
+  const r = rulerOf(w, village);
+  if (!r) return '';
+  let s = r.name;
+  if (r.ordinal !== undefined && r.ordinal > 1) s += ' ' + roman(r.ordinal);
+  if (r.house !== undefined) s += ' of House ' + CLAN_NAMES[r.house];
+  return s;
 }
 
 // the mayor of a village, or undefined when it has none
@@ -173,11 +233,21 @@ export function updateRulers(w: World): void {
       heir = next;
     }
     bringToCapital(w, heir, capital);
-    const r: Ruler = { unit: heir, name: rulerName(w, heir), trait: traitFor(w, heir), crowned: w.tick };
+    // the house of the new ruler, and whether it is the house that held the throne before
+    const house = clanOf(w, heir);
+    const name = rulerName(w, heir);
+    const counts = numbersOf(w, kid);
+    const ordinal = (counts[name] || 0) + 1;
+    counts[name] = ordinal;
+    const sameHouse = old !== undefined && old.house === house;
+    const since = sameHouse && old ? (old.since !== undefined ? old.since : old.crowned) : w.tick;
+    const r: Ruler = { unit: heir, name, trait: traitFor(w, heir), crowned: w.tick, house, since, ordinal };
     rulers.set(kid, r);
     // the line of the new ruler is worked out at once, so that it is ready if they die before the next second
     noteLine(w, kid, heir);
     pushEvent(w, 'ruler', rulerTitle(capital.race, u.sex[heir] === 1) + (inherited ? ' ' + r.name + ' inherits the crown of ' : ' ' + r.name + ' now rules ') + capital.name, capital.cx, capital.cy, cap);
+    // the crown has passed to another house
+    if (old && old.house !== undefined && old.house !== house) pushEvent(w, 'ruler', 'House ' + CLAN_NAMES[house] + ' now holds the throne of ' + capital.name + ', after House ' + CLAN_NAMES[old.house], capital.cx, capital.cy, cap);
     // the crowning is shown on the map as a golden flash where the new ruler stands
     pushFx(w, FX.CROWN, u.x[heir], u.y[heir], capital.color, 0);
     // being crowned can make a person charismatic
@@ -207,11 +277,28 @@ export interface RulerRecord {
   name: string;
   trait: Trait;
   crowned: number;
+  house?: number;
+  since?: number;
+  ordinal?: number;
 }
 
 function recordsOf(m: Map<number, Ruler>): RulerRecord[] {
   const out: RulerRecord[] = [];
-  m.forEach((r, k) => out.push({ kingdom: k, unit: r.unit, name: r.name, trait: r.trait, crowned: r.crowned }));
+  m.forEach((r, k) => {
+    const rec: RulerRecord = { kingdom: k, unit: r.unit, name: r.name, trait: r.trait, crowned: r.crowned };
+    if (r.house !== undefined) rec.house = r.house;
+    if (r.since !== undefined) rec.since = r.since;
+    if (r.ordinal !== undefined) rec.ordinal = r.ordinal;
+    out.push(rec);
+  });
+  return out;
+}
+
+function rulerFrom(r: RulerRecord): Ruler {
+  const out: Ruler = { unit: r.unit, name: r.name, trait: r.trait, crowned: r.crowned };
+  if (r.house !== undefined) out.house = r.house;
+  if (r.since !== undefined) out.since = r.since;
+  if (r.ordinal !== undefined) out.ordinal = r.ordinal;
   return out;
 }
 
@@ -222,7 +309,12 @@ export function exportRulers(w: World): RulerRecord[] {
 export function importRulers(w: World, list: RulerRecord[]): void {
   const m = rulersOf(w);
   m.clear();
-  for (const r of list) m.set(r.kingdom, { unit: r.unit, name: r.name, trait: r.trait, crowned: r.crowned });
+  numberMaps.set(w, new Map<number, Record<string, number>>());
+  for (const r of list) {
+    m.set(r.kingdom, rulerFrom(r));
+    // the numbers of rulers who share a name go on from the ruler who is on the throne
+    if (r.ordinal !== undefined) numbersOf(w, r.kingdom)[r.name] = r.ordinal;
+  }
 }
 
 export function exportMayors(w: World): RulerRecord[] {
@@ -232,5 +324,5 @@ export function exportMayors(w: World): RulerRecord[] {
 export function importMayors(w: World, list: RulerRecord[]): void {
   const m = mayorsOf(w);
   m.clear();
-  for (const r of list) m.set(r.kingdom, { unit: r.unit, name: r.name, trait: r.trait, crowned: r.crowned });
+  for (const r of list) m.set(r.kingdom, rulerFrom(r));
 }
