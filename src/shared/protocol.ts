@@ -194,11 +194,12 @@ export interface GenOptions {
 // The world laws the player can switch on and off: whether fire spreads, whether weather changes the land and the farms, whether disasters hurt people and animals,
 // whether rulers and taxes shape a kingdom's economy, whether kingdoms make alliances, nurse rivalries and rebel on their own,
 // and whether a kingdom's culture, faith and knowledge matter.
-// The laws after those are all there is to it when they are left out of an order or a save: a law that is not named counts as on (see lawOn in sim/laws.ts), except disasters and routines, which count as off.
+// The laws after those are all there is to it when they are left out of an order or a save: a law that is not named counts as on (see lawOn in sim/laws.ts), except disasters, routines and hunting, which count as off.
 // wars: kingdoms plot and declare wars on their own; conquest: a besieged village can fall and be taken; raids: soldiers in enemy land knock down buildings;
 // expansion: villages send settlers to found new villages; breakaway: unhappy villages leave their kingdom; wanderers: restless people leave their village for good;
 // aging: grown people and animals grow old and die of old age; births: children are born; hunger: people and animals go hungry and starve;
-// disasters: now and then a meteor, an earthquake or a fire strikes the land by itself; routines: villagers on a stroll may rest at home, talk at the tavern or pray at the temple (see sim/daily.ts).
+// disasters: now and then a meteor, an earthquake or a fire strikes the land by itself; routines: villagers on a stroll may rest at home, talk at the tavern or pray at the temple (see sim/daily.ts);
+// hunting: villagers on a stroll may hunt the sheep of a herd near the village (see sim/daily.ts).
 export interface Laws {
   fire: boolean;
   weather: boolean;
@@ -217,6 +218,7 @@ export interface Laws {
   hunger?: boolean;
   disasters?: boolean;
   routines?: boolean;
+  hunting?: boolean;
 }
 
 // tax: cycles a kingdom's tax level through your orders (low, normal, high) and back to leaving it to its ruler
