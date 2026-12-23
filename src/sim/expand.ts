@@ -13,6 +13,7 @@ import { hasTrait } from './traits';
 import { chanceOf, personName } from './culture';
 import { record } from './chronicle';
 import { pushEvent } from './world';
+import { lawOn } from './laws';
 import type { World, Village } from './world';
 
 // How a kingdom grows from one village to several, and how it holds together. This follows how WorldBox does it:
@@ -27,6 +28,7 @@ import type { World, Village } from './world';
 //   A village that was conquered lately is held down for a while and gets loyalty for it (see occupationBonus in war.ts), so it does not break away from its conquerors at once.
 // - Roads: a daughter village is joined to the village that founded it by a road from gate to gate that winds over the land (see linkroads.ts).
 // - Wanderers: a grown wanderer may leave the village and the kingdom for good, and live as a free person (see leaveWanderers).
+// Three laws switch these off: expansion (no settlers), breakaway (no village leaves its kingdom) and wanderers (nobody leaves home).
 const EXPAND_POP = 45;
 // the villages that a kingdom has already must have more people than this before it founds another
 const MIN_FELLOW_POP = 30;
@@ -185,6 +187,7 @@ function settle(w: World, kd: Village): boolean {
 }
 
 function expandVillages(w: World): void {
+  if (!lawOn(w, 'expansion')) return;
   for (const kd of w.kingdoms) {
     if (!kd.alive || kd.pop <= EXPAND_POP || w.tick < (kd.expandAt || 0)) continue;
     const kid = kingdomOf(w, kd.id);
@@ -214,6 +217,7 @@ function breakAway(w: World, village: Village, capital: Village): void {
 
 // the loyalty of every village that is not a capital; the unhappiest village that has been unhappy for three checks in a row leaves its kingdom (one village at a time)
 function checkLoyalty(w: World): void {
+  if (!lawOn(w, 'breakaway')) return;
   const seen = new Set<number>();
   for (const v of w.kingdoms) {
     if (!v.alive) continue;
@@ -274,5 +278,5 @@ export function updateExpansion(w: World): void {
   const phase = w.tick % 100;
   if (phase === 20) expandVillages(w);
   else if (phase === 40) checkLoyalty(w);
-  else if (phase === 60) leaveWanderers(w);
+  else if (phase === 60 && lawOn(w, 'wanderers')) leaveWanderers(w);
 }

@@ -8,12 +8,13 @@ import { MENU_CSS, MSection, MToggle, MenuSettings, HistoryList } from './MenuPa
 import { KingdomList, KingdomWindow, groupKingdoms } from './KingdomsWindow';
 import type { KingdomPeek } from './KingdomsWindow';
 import { WarsPanel } from './WarsPanel';
-import { LAW_LIST } from './lawList';
+import { LAW_LIST, LAW_GROUPS } from './lawList';
 
 // The menu is a pop-up window in the frame of the game: its tabs are the game menu, the history, the saves, the laws and the settings.
 // The kingdoms list and the wars page have their own buttons on the dock, so they are windows of their own with a single tab.
 // A kingdom that is tapped in the list opens a window of its own over the list, with its villages; a village tapped in that window shows its details there.
 // The orders of that window (rename, gift, teach, taxes and the diplomacy) and what it asks about the ruler come from the screen (see Game.tsx).
+// The laws are in sections (nature, kingdoms, war), one switch to a law, as in the laws screen of WorldBox.
 const TABS: WbTab[] = [
   { id: 'main', icon: 'door', label: 'Menu' },
   { id: 'history', icon: 'book', label: 'History' },
@@ -120,12 +121,16 @@ export function GameMenu(p: GameMenuProps) {
           </MSection>
         )}
         {menu === 'laws' && (
-          <MSection title="World laws">
-            {LAW_LIST.map((l) => (
-              <MToggle key={l.key} label={l.label} on={p.laws[l.key]} onClick={() => p.onToggleLaw(l.key)} hint={l.hint} />
+          <>
+            {LAW_GROUPS.map((g) => (
+              <MSection key={g} title={g}>
+                {LAW_LIST.filter((l) => l.group === g).map((l) => (
+                  <MToggle key={l.key} label={l.label} on={p.laws[l.key] !== false} onClick={() => p.onToggleLaw(l.key)} hint={l.hint} />
+                ))}
+              </MSection>
             ))}
             <p className="wb-hint">Your choices are remembered in this browser and apply to every world you open.</p>
-          </MSection>
+          </>
         )}
         {menu === 'settings' && <MenuSettings settings={p.settings} onChange={p.onSettings} />}
       </WbWindow>

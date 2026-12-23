@@ -194,6 +194,9 @@ export interface GenOptions {
 // The world laws the player can switch on and off: whether fire spreads, whether weather changes the land and the farms, whether disasters hurt people and animals,
 // whether rulers and taxes shape a kingdom's economy, whether kingdoms make alliances, nurse rivalries and rebel on their own,
 // and whether a kingdom's culture, faith and knowledge matter.
+// The laws of war and of growth are all there is to it when they are left out of an order or a save: a law that is not named counts as on (see lawOn in sim/laws.ts).
+// wars: kingdoms plot and declare wars on their own; conquest: a besieged village can fall and be taken; raids: soldiers in enemy land knock down buildings;
+// expansion: villages send settlers to found new villages; breakaway: unhappy villages leave their kingdom; wanderers: restless people leave their village for good.
 export interface Laws {
   fire: boolean;
   weather: boolean;
@@ -201,6 +204,12 @@ export interface Laws {
   rulers: boolean;
   politics: boolean;
   culture: boolean;
+  wars?: boolean;
+  conquest?: boolean;
+  raids?: boolean;
+  expansion?: boolean;
+  breakaway?: boolean;
+  wanderers?: boolean;
 }
 
 // tax: cycles a kingdom's tax level through your orders (low, normal, high) and back to leaving it to its ruler
