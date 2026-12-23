@@ -91,6 +91,37 @@ function build(w: World, kd: Kingdom, t: number, x: number, y: number): void {
   }
 }
 
+// a village with a house and a tavern and six people, and one of them who holds no office, after a short while for the offices to be given out
+function village(): { w: World; i: number } {
+  const w = flatWorld(64, 3);
+  setLaws(w, { routines: true });
+  const kd = createKingdom(w, KIND.HUMAN, 20, 20);
+  kd.food = 500;
+  build(w, kd, B.HOUSE, 24, 24);
+  build(w, kd, BX.TAVERN, 36, 28);
+  for (let k = 0; k < 6; k++) spawnUnit(w, KIND.HUMAN, 30.5 + k, 30.5, kd.id, 20);
+  for (let t = 0; t < 30; t++) step(w);
+  let i = -1;
+  for (let j = 0; j < w.units.count; j++) {
+    if (w.units.alive[j] === 1 && w.units.kind[j] < 4 && !isRanked(w, j)) {
+      i = j;
+      break;
+    }
+  }
+  return { w, i };
+}
+
+// sends the person on the routine and runs the game until he is at the place, or for at most this many ticks
+function goTo(w: World, i: number, act: number, text: string, ticks: number): boolean {
+  w.pathBudget = 14;
+  if (!startRoutine(w, i, act)) return false;
+  for (let t = 0; t < ticks; t++) {
+    step(w);
+    if (activityName(w, i) === text) return true;
+  }
+  return false;
+}
+
 describe('the pose of a person in the game', () => {
   it('is drowning in the water, frozen, stunned or burning with the status, and none for animals or on dry land', () => {
     const w = flatWorld(64, 3);
@@ -120,32 +151,17 @@ describe('the pose of a person in the game', () => {
     soldier[i] = 0;
   });
 
-  it('shows the routine of the day: resting at home and talking at the tavern', () => {
-    const w = flatWorld(64, 3);
-    setLaws(w, { routines: true });
-    const kd = createKingdom(w, KIND.HUMAN, 20, 20);
-    kd.food = 500;
-    build(w, kd, B.HOUSE, 24, 24);
-    build(w, kd, BX.TAVERN, 36, 28);
-    for (let k = 0; k < 6; k++) spawnUnit(w, KIND.HUMAN, 30.5 + k, 30.5, kd.id, 20);
-    for (let t = 0; t < 30; t++) step(w);
-    let i = -1;
-    for (let j = 0; j < w.units.count; j++) if (w.units.alive[j] === 1 && w.units.kind[j] < 4 && !isRanked(w, j)) {
-      i = j;
-      break;
-    }
+  it('shows a person resting at home as sitting', () => {
+    const { w, i } = village();
     expect(i).toBeGreaterThanOrEqual(0);
-    for (const [act, text, pose] of [[ACT.REST, 'Resting at home', ROLE.REST], [ACT.SOCIAL, 'Socializing at the tavern', ROLE.TALK]] as [number, string, number][]) {
-      w.pathBudget = 14;
-      expect(startRoutine(w, i, act)).toBe(true);
-      let there = false;
-      for (let t = 0; t < 900 && !there; t++) {
-        step(w);
-        there = activityName(w, i) === text;
-      }
-      expect(there).toBe(true);
-      expect(poseOf(w, i)).toBe(pose);
-      for (let t = 0; t < 400 && activityName(w, i) !== ''; t++) step(w);
-    }
+    expect(goTo(w, i, ACT.REST, 'Resting at home', 900)).toBe(true);
+    expect(poseOf(w, i)).toBe(ROLE.REST);
+  });
+
+  it('shows a person at the tavern as talking', () => {
+    const { w, i } = village();
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(goTo(w, i, ACT.SOCIAL, 'Socializing at the tavern', 900)).toBe(true);
+    expect(poseOf(w, i)).toBe(ROLE.TALK);
   });
 });
