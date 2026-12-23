@@ -3,7 +3,7 @@ import { T, B, KIND } from '../src/shared/constants';
 import { createRng } from '../src/sim/rng';
 import { generateWorld } from '../src/sim/worldgen';
 import { createWorld, countKind } from '../src/sim/world';
-import { findPath } from '../src/sim/pathfind';
+import { findPath, isWalkable } from '../src/sim/pathfind';
 import { computeRingRadii, ringTiles, insideRing, pickGate, stageTrigger, RAYS } from '../src/sim/castle';
 import { calcPopularity } from '../src/sim/economy';
 import { spawnUnit } from '../src/sim/units';
@@ -147,15 +147,25 @@ describe('kingdom simulation', () => {
     const k = w.kingdoms[0];
     expect(k.alive).toBe(true);
     expect(k.pop).toBeGreaterThan(6);
-    // every plan item that is not built yet, with where it stands and what is on that tile, so a stuck one can be found
+    // every plan item that is not built yet, with where it stands, what is on that tile and round it, and whether a path from the center of the village reaches each neighbouring tile
     const stuck = k.plan
       .filter((p) => p.st < 2)
       .map((p) => {
         const at = p.y * 192 + p.x;
-        return 'item ' + p.t + ' (v ' + p.v + ', state ' + p.st + ') at ' + p.x + ',' + p.y + ' ground ' + w.type[at] + ' res ' + w.res[at] + ' building ' + w.bld[at] + ' owner ' + w.owner[at];
+        let near = '';
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            const ni = (p.y + dy) * 192 + p.x + dx;
+            const walk = isWalkable(w, ni, false);
+            const path = walk ? findPath(w, k.cx, k.cy, p.x + dx, p.y + dy, false, 3000) : null;
+            near += ' [' + dx + ',' + dy + ' ground ' + w.type[ni] + ' bld ' + w.bld[ni] + (walk ? ' walkable, path ' + (path ? path.length : 'none') : ' blocked') + ']';
+          }
+        }
+        return 'item ' + p.t + ' (v ' + p.v + ', state ' + p.st + ', stage ' + p.stage + ') at ' + p.x + ',' + p.y + ' ground ' + w.type[at] + ' res ' + w.res[at] + ' building ' + w.bld[at] + ' owner ' + w.owner[at] + near;
       })
       .join('; ');
-    const why = 'pop ' + k.pop + ', houses ' + k.houses + ', stage ' + k.stage + ', wood ' + Math.floor(k.wood) + ', stone ' + Math.floor(k.stone) + ', plan left ' + k.plan.filter((p) => p.st < 2).length + ' [' + stuck + '], center ' + k.cx + ',' + k.cy;
+    const why = 'pop ' + k.pop + ', houses ' + k.houses + ', stage ' + k.stage + ', done ' + k.stageDone + ', wood ' + Math.floor(k.wood) + ', stone ' + Math.floor(k.stone) + ', plan left ' + k.plan.filter((p) => p.st < 2).length + ' [' + stuck + '], center ' + k.cx + ',' + k.cy;
     expect(k.stageDone, why).toBeGreaterThanOrEqual(1);
     expect(k.houses).toBeGreaterThan(0);
   }, 120000);

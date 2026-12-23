@@ -6,6 +6,7 @@ import { layStreets } from './roads';
 import { kingdomOf } from './kingdoms';
 import { kingdomName } from './names';
 import { claimArea, spawnUnit } from './units';
+import { findPath, isWalkable } from './pathfind';
 import { queryNear, touch, pushEvent, tileOf } from './world';
 import { popularityBonus } from './bonus';
 import { modsOf } from './traits';
@@ -350,8 +351,47 @@ function addUpgrade(w: World, kd: Kingdom): boolean {
   return true;
 }
 
+// Every little while a wall tile that has waited to be built is checked: if nobody could walk from the village center to any of the tiles round it, it is given up.
+// Builders never give up on a wall, so a tile that nobody can reach would hold up the whole stage of the castle for ever.
+function giveUpUnreachable(w: World, kd: Kingdom): void {
+  const n = w.size;
+  let checked = 0;
+  for (const p of kd.plan) {
+    if (p.st !== 0 || (p.t !== B.PALISADE && p.t !== B.WALL) || checked >= 3) continue;
+    checked++;
+    let ok = false;
+    for (let dy = -1; dy <= 1 && !ok; dy++) {
+      for (let dx = -1; dx <= 1 && !ok; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const nx = p.x + dx;
+        const ny = p.y + dy;
+        if (nx < 0 || ny < 0 || nx >= n || ny >= n || !isWalkable(w, ny * n + nx, false)) continue;
+        if (findPath(w, kd.cx, kd.cy, nx, ny, false, 3000) !== null) ok = true;
+      }
+    }
+    if (!ok) p.st = 3;
+  }
+}
+
+// the stage of the castle is done when nothing of it is left to build (an item that was given up does not count)
+function settleStage(w: World, kd: Kingdom): void {
+  if (kd.stage < 1 || kd.stageDone >= kd.stage) return;
+  let any = false;
+  let left = 0;
+  for (const p of kd.plan) {
+    if (p.stage !== kd.stage) continue;
+    any = true;
+    if (p.st < 2) left++;
+  }
+  if (!any || left > 0) return;
+  kd.stageDone = kd.stage;
+  pushEvent(w, 'stage', kd.stage === 1 ? kd.name + ' finished its wooden palisade' : kd.name + ' completed its stone castle', kd.cx, kd.cy, kd.id);
+}
+
 function govern(w: World, kd: Kingdom): void {
   ensureGate(w, kd);
+  if (kd.stage >= 1 && w.tick % 1200 === 0) giveUpUnreachable(w, kd);
+  settleStage(w, kd);
   let pending = 0;
   let pendingWood = 0;
   let pendingStone = 0;
