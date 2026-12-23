@@ -7,11 +7,11 @@ import { pushEvent } from './world';
 import type { World, Kingdom } from './world';
 
 // Knowledge and books. A kingdom gathers knowledge every second of game time: from its people, a lot from a temple, some from a tavern and a market, half as much again
-// in a scholarly kingdom or under a wise ruler. Eight discoveries come in the same order for every kingdom, each at a number of knowledge points, and each gives a small bonus.
-// A kingdom has one book for every discovery and another for every 60 points of knowledge; every book makes its kingdom learn one hundredth faster (up to half as fast again), so a library feeds on itself.
+// in a scholarly kingdom or under a wise ruler. Eleven discoveries come in the same order for every kingdom, each at a number of knowledge points, and each gives a small bonus.
+// A kingdom has one book for every discovery and another for every 60 points of knowledge, and its books make it learn faster: every book adds one in a hundred to what the kingdom gathers, up to half as much again (see libraryBonus).
+// The last three discoveries are the secrets of better metal for the weapons and armour of the soldiers (see GRADES in arms.ts): steelmaking, mythril and adamantine. They only make a kingdom stronger when it has what the metal is made of.
 // Trade ships and allies carry knowledge from kingdoms that know more to kingdoms that know less.
-// All of it works with the culture law on. With the law on, the discoveries also shape the arms of the kingdom (see arms.ts): masonry lets it work copper, metallurgy iron.
-// Knowledge is saved with the world (see exportKnowledge).
+// All of it works with the culture law on. Knowledge is saved with the world (see exportKnowledge).
 export interface Discovery {
   key: string;
   name: string;
@@ -27,6 +27,9 @@ export const DISCOVERIES: Discovery[] = [
   { key: 'metallurgy', name: 'Metallurgy', cost: 140 },
   { key: 'philosophy', name: 'Philosophy', cost: 190 },
   { key: 'astronomy', name: 'Astronomy', cost: 250 },
+  { key: 'steelmaking', name: 'Steelmaking', cost: 320 },
+  { key: 'mythril', name: 'Mythril lore', cost: 420 },
+  { key: 'adamantine', name: 'Adamantine forging', cost: 560 },
 ];
 
 export const BASE_GAIN = 0.002;
@@ -35,9 +38,9 @@ export const TAVERN_GAIN = 0.15;
 export const MARKET_GAIN = 0.1;
 export const BOOK_EVERY = 60;
 export const TEACH_AMOUNT = 30;
-// how much faster a kingdom learns for every book, and the most that books can add
-export const BOOK_SPEED = 0.01;
-export const BOOK_SPEED_MAX = 0.5;
+// every book adds this much to what a kingdom gathers, and the books can add no more than the cap
+export const BOOK_BONUS = 0.01;
+export const BOOK_BONUS_CAP = 0.5;
 
 const known = new WeakMap<World, Map<number, number>>();
 const announced = new WeakMap<World, Map<number, number>>();
@@ -72,6 +75,11 @@ export function booksOf(w: World, id: number): number {
   return discoveriesOf(w, id).length + Math.floor(knowledgeOf(w, id) / BOOK_EVERY);
 }
 
+// how much faster a kingdom with this many books learns: one in a hundred for every book, up to half as much again
+export function libraryBonus(books: number): number {
+  return Math.min(BOOK_BONUS_CAP, Math.max(0, books) * BOOK_BONUS);
+}
+
 // the lines the inspect window shows about what a kingdom knows
 export function knowledgeLines(w: World, kd: Kingdom): string[] {
   const k = knowledgeOf(w, kd.id);
@@ -101,8 +109,8 @@ export function knowledgeEffects(w: World, kd: Kingdom, eff: number[]): number {
   const ruler = rulerOf(w, kd.id);
   if (ruler && ruler.trait === 'wise') gain *= 1.5;
   if (hasDiscovery(w, kd.id, 'writing')) gain *= 1.2;
-  // the books of the library make the kingdom learn faster
-  gain *= 1 + Math.min(BOOK_SPEED_MAX, booksOf(w, kd.id) * BOOK_SPEED);
+  // the books of the kingdom make it learn faster
+  gain *= 1 + libraryBonus(booksOf(w, kd.id));
   addKnowledge(w, kd.id, gain);
   if (w.tick % 100 === 0) {
     for (const o of alliesOf(w, kd.id)) if (o > kd.id && w.kingdoms[o] && w.kingdoms[o].alive) shareKnowledge(w, kd, w.kingdoms[o]);
@@ -124,7 +132,11 @@ export function knowledgeEffects(w: World, kd: Kingdom, eff: number[]): number {
     else if (d.key === 'astronomy') {
       kd.food += kd.pop * 0.002;
       pop += 2;
-    }
+    } else if (d.key === 'steelmaking') {
+      kd.iron += 0.03;
+      pop += 1;
+    } else if (d.key === 'mythril') pop += 2;
+    else if (d.key === 'adamantine') pop += 3;
   }
   return pop;
 }

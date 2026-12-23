@@ -3,7 +3,7 @@ import { ROLE, WEAPON, TIER, GEAR_SCYTHE, roleOf, packGear, gearWeapon, gearTier
 import { isSoldier } from './war';
 import { shopRole } from './units';
 import { rulerOf } from './ruler';
-import { tiersOf, weaponOfLook } from './arms';
+import { tiersOf, weaponOfLook, gradeOf, GRADES } from './arms';
 import { loadoutOf } from './loadout';
 import type { World } from './world';
 
@@ -11,6 +11,7 @@ import type { World } from './world';
 // Every soldier has one of the five weapons, picked from the look of the person so every army has all of them and the pictures stay few; the metal of the weapon, helmet, armour and shield
 // follows what the kingdom has (see arms.ts, which also says what the weapons and the metal do in a fight). The god can hand a person a weapon and a metal of their own (see loadout.ts), which win over both.
 // A ruler wears a crown (a man's or a woman's) and holds a scepter. Some farmers swing a scythe instead of a hoe.
+// A kingdom that has the grade of a better metal (steel, mythril, adamantine) has its soldiers named so in the creature window; the picture of the gear is still the iron one.
 export interface FrameGear {
   crowned: Set<number>;
   tier: number[];
@@ -61,7 +62,13 @@ export function carriedText(w: World, i: number): string {
   const gear = gearBits(w, i, frameGear(w), role);
   const weapon = gearWeapon(gear);
   if (weapon === WEAPON.KING || weapon === WEAPON.QUEEN) return 'Crown and scepter';
-  if (role === ROLE.SOLDIER) return TIER_WORDS[gearTier(gear)] + ' ' + WEAPON_WORDS[weapon] + ', helmet and shield';
+  if (role === ROLE.SOLDIER) {
+    // a soldier whose kingdom has a better metal than iron carries it (unless the god gave him a metal of his own)
+    const given = loadoutOf(w, i);
+    const grade = given && given.metal >= 0 ? -1 : gradeOf(w, u.kingdom[i]);
+    const word = grade >= 0 ? GRADES[grade].name : TIER_WORDS[gearTier(gear)];
+    return word + ' ' + WEAPON_WORDS[weapon] + ', helmet and shield';
+  }
   if (role === ROLE.WOOD) return 'Axe';
   if (role === ROLE.STONE) return 'Pickaxe';
   if (role === ROLE.FARM) return (gear & GEAR_SCYTHE) !== 0 ? 'Scythe' : 'Hoe';
