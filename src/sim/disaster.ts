@@ -1,10 +1,10 @@
 import { T, R, B, KIND, KIND_HP } from '../shared/constants';
-import { touch } from './world';
+import { touch, pushEvent } from './world';
 import type { World } from './world';
 import { killUnit } from './units';
 import { wreck } from './rebuild';
 import { igniteArea } from './fire';
-import { lawsOf } from './laws';
+import { lawsOf, lawOn } from './laws';
 import { chanceOf } from './culture';
 import { resistance } from './resist';
 import { setStatus, STATUS } from './status';
@@ -17,6 +17,7 @@ import { setStatus, STATUS } from './status';
 // With the harm law switched off they leave people and animals alone. Disasters are not saved with the world, and neither is how long the lava of a fissure has left to cool.
 // A blessed person is spared more by them and a cursed person less (see resistance in resist.ts, which fire and lightning use too): the reach of a meteor and the harm of a quake count for them as if it were a third smaller or a third bigger,
 // and half of the blessed who would fall into a fissure are pulled back, hurt.
+// With the disasters law on (it is off until the player switches it on) a meteor, an earthquake or a fire now and then strikes the land by itself (see randomDisaster).
 export const METEOR = 0;
 export const QUAKE = 1;
 export const METEOR_FALL = 8;
@@ -34,6 +35,9 @@ const CRATER_CRUST = 0.72;
 const METEOR_BURN = 60;
 const METEOR_STUN = 20;
 const QUAKE_STUN = 20;
+// With the disasters law on, every ten seconds there is this chance that one strikes: about one in five and a half minutes. It is a meteor in a third of the cases, an earthquake in a third and a fire in the rest.
+export const RANDOM_DISASTER_CHANCE = 0.03;
+const RANDOM_TRIES = 30;
 // how much a disaster is held off from a blessed person, and how much nearer it comes to a cursed person; everyone else is 1 (they live in resist.ts)
 export { BLESSED_RESIST, CURSED_RESIST, resistance } from './resist';
 
@@ -272,8 +276,39 @@ function coolFissures(w: World, fissure: Map<number, number>): void {
   });
 }
 
+// A disaster of its own accord, with the disasters law on: a place on dry land is picked at random (up to thirty tries), and a meteor falls on it, the ground shakes there or a fire breaks out,
+// and the history says so. Returns true if one struck. It uses the random numbers of the world only when the law is on.
+export function randomDisaster(w: World): boolean {
+  const n = w.size;
+  let x = -1;
+  let y = -1;
+  for (let k = 0; k < RANDOM_TRIES; k++) {
+    const tx = w.rng.int(n);
+    const ty = w.rng.int(n);
+    if (w.type[ty * n + tx] > T.OCEAN && w.type[ty * n + tx] !== T.LAVA) {
+      x = tx + 0.5;
+      y = ty + 0.5;
+      break;
+    }
+  }
+  if (x < 0) return false;
+  const roll = w.rng.next();
+  if (roll < 0.34) {
+    summonMeteor(w, x, y, 1.5);
+    pushEvent(w, 'info', 'Disaster: a meteor falls from the sky', x, y, -1);
+  } else if (roll < 0.67) {
+    summonQuake(w, x, y, 1.5);
+    pushEvent(w, 'info', 'Disaster: the ground shakes and splits', x, y, -1);
+  } else {
+    igniteArea(w, x, y, 3);
+    pushEvent(w, 'info', 'Disaster: a fire breaks out', x, y, -1);
+  }
+  return true;
+}
+
 // Without a disaster this does nothing and never touches the random numbers, so worlds without them play out exactly as before.
 export function updateDisasters(w: World): void {
+  if (w.tick % 100 === 0 && lawOn(w, 'disasters') && w.rng.chance(RANDOM_DISASTER_CHANCE)) randomDisaster(w);
   const fissure = fissureByWorld.get(w);
   if (fissure && fissure.size > 0 && w.tick % 10 === 0) coolFissures(w, fissure);
   const list = effectsOf(w);
