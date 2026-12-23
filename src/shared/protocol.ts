@@ -1,6 +1,6 @@
 import type { TerrainStyle } from './constants';
 
-// road is the road layer (0 none, 1 dirt, 2 stone); tiles from older code and tests have none
+// road is the road layer (0 none, 1 dirt, 2 stone)
 export interface TileArrays {
   size: number;
   type: Uint8Array;
@@ -8,7 +8,7 @@ export interface TileArrays {
   bld: Uint8Array;
   bvar: Uint8Array;
   owner: Int16Array;
-  road?: Uint8Array;
+  road: Uint8Array;
 }
 
 export interface GameEvent {
@@ -22,7 +22,7 @@ export interface GameEvent {
 }
 
 // One village (the list is called kingdoms from the time when a kingdom was always one village). army is the number of soldiers it has right now.
-// The fields from kingdom on are added by sim/kingdomView.ts, and a list from older code or a test has none of them:
+// The fields from kingdom on are added by sim/kingdomView.ts, and a list from the stats of a bare world or a test has none of them:
 // kingdom is the number of the kingdom the village belongs to, capital whether it is the capital, parent the village that founded it, houses and farms what it has built,
 // mayor the name of its mayor, ruler the title and name of the ruler of its kingdom (rulerTrait the trait and rulerUnit the number of the person, to ask about them), loyalty how loyal it is to its kingdom (not for a capital),
 // and limit, for a capital, how many villages the kingdom may have.
@@ -43,7 +43,7 @@ export interface KingdomInfo {
   stone: number;
   x: number;
   y: number;
-  army?: number;
+  army: number;
   kingdom?: number;
   capital?: boolean;
   parent?: number;
@@ -78,19 +78,20 @@ export interface PlotView {
   progress: number;
 }
 
-// wars and plots come with the stats; a frame without them (older code, tests) simply has none
+// the wars and the plots for the Wars page travel with the stats (empty lists when there are none)
 export interface Stats {
   year: number;
   persons: number;
   animals: number;
   kingdoms: number;
   list: KingdomInfo[];
-  wars?: WarView[];
-  plots?: PlotView[];
+  wars: WarView[];
+  plots: PlotView[];
 }
 
 // flags: bit 0 faces left, bit 1 is moving, bit 2 is working, bit 3 is a general, bit 4 is the ruler of a kingdom, bit 5 is the mayor of a village
-// gear: what each person carries and wears besides the tool of the job (see WEAPON in look.ts); a frame without it (older code, tests) shows none
+// role: what a person is shown doing, the tool of the job or a pose (see ROLE in look.ts)
+// gear: what each person carries and wears besides the tool of the job (see WEAPON in look.ts)
 export interface UnitFrame {
   n: number;
   id: Int32Array;
@@ -104,13 +105,13 @@ export interface UnitFrame {
   look: Uint8Array;
   stage: Uint8Array;
   role: Uint8Array;
-  gear?: Uint8Array;
+  gear: Uint8Array;
 }
 
 // What the creature window shows about a person or an animal: how to draw the portrait (kind, sex, stage, role, gear, look and the kingdom colour, 8 for none),
 // and the numbers: age and lifespan in years, health, hunger in per cent, damage per second, armour in per cent and speed in tiles per second.
 // For a person, traits is the list of the numbers of its traits and genes the level (0 to 3) of each of the eight genes (see shared/traits.ts);
-// founder says that they were rolled by the world (a person the god placed, or from an old save) and not inherited. An animal has none of the three.
+// founder says that they were rolled by the world (a person the god placed) and not inherited. An animal has none of the three.
 // task is what they are doing now, in a word or two; for a person, mood is how happy they are (0 to 100) and moodWord says it in a word.
 export interface UnitView {
   kind: number;
@@ -153,7 +154,7 @@ export interface InspectInfo {
   building?: number;
 }
 
-// extras (save version 2 and later) holds what the world remembers besides its land, units and kingdoms: relations, wars, rulers, families, knowledge, roads and more (see sim/extras.ts)
+// extras holds what the world remembers besides its land, units and kingdoms: relations, wars, rulers, families, knowledge, roads and more (see sim/extras.ts)
 export interface SaveData {
   version: number;
   seed: number;
@@ -168,7 +169,7 @@ export interface SaveData {
   owner: Int16Array;
   units: Record<string, any>;
   kingdoms: any[];
-  extras?: Record<string, any>;
+  extras: Record<string, any>;
 }
 
 export interface SaveMeta {
@@ -193,8 +194,7 @@ export interface GenOptions {
 
 // The world laws the player can switch on and off: whether fire spreads, whether weather changes the land and the farms, whether disasters hurt people and animals,
 // whether rulers and taxes shape a kingdom's economy, whether kingdoms make alliances, nurse rivalries and rebel on their own,
-// and whether a kingdom's culture, faith and knowledge matter.
-// The laws after those are all there is to it when they are left out of an order or a save: a law that is not named counts as on (see lawOn in sim/laws.ts), except disasters, routines, hunting, fishing and crafting, which count as off.
+// and whether a kingdom's culture, faith and knowledge matter. Every law has a value in every world (see DEFAULT_LAWS in sim/laws.ts); an order only has to name the ones it changes.
 // wars: kingdoms plot and declare wars on their own; conquest: a besieged village can fall and be taken; raids: soldiers in enemy land knock down buildings;
 // expansion: villages send settlers to found new villages; breakaway: unhappy villages leave their kingdom; wanderers: restless people leave their village for good;
 // aging: grown people and animals grow old and die of old age; births: children are born; hunger: people and animals go hungry and starve;
@@ -208,20 +208,20 @@ export interface Laws {
   rulers: boolean;
   politics: boolean;
   culture: boolean;
-  wars?: boolean;
-  conquest?: boolean;
-  raids?: boolean;
-  expansion?: boolean;
-  breakaway?: boolean;
-  wanderers?: boolean;
-  aging?: boolean;
-  births?: boolean;
-  hunger?: boolean;
-  disasters?: boolean;
-  routines?: boolean;
-  hunting?: boolean;
-  fishing?: boolean;
-  crafting?: boolean;
+  wars: boolean;
+  conquest: boolean;
+  raids: boolean;
+  expansion: boolean;
+  breakaway: boolean;
+  wanderers: boolean;
+  aging: boolean;
+  births: boolean;
+  hunger: boolean;
+  disasters: boolean;
+  routines: boolean;
+  hunting: boolean;
+  fishing: boolean;
+  crafting: boolean;
 }
 
 // tax: cycles a kingdom's tax level through your orders (low, normal, high) and back to leaving it to its ruler
@@ -264,9 +264,9 @@ export type ToWorker =
 // fires: an x and a y tile per burning tile; bolts: x, y (tiles) and age (ticks) per lightning bolt
 // effects: six numbers per meteor or earthquake: kind (0 meteor, 1 quake), x, y (tiles), radius (tiles), age and life (ticks)
 // fx: five numbers per death, arrow or collapsing building to draw (see shared/fx.ts)
-// engines: nine numbers per siege engine (see sim/siege.ts); a frame without it (older code, tests) has none
+// engines: nine numbers per siege engine (see sim/siege.ts)
 export type FromWorker =
   | { type: 'ready'; tiles: TileArrays; kmeta: Int8Array; seed: number; style: TerrainStyle }
-  | { type: 'frame'; tick: number; year: number; units: UnitFrame; patches: Int32Array; kmeta: Int8Array; clouds: Float32Array; fires: Int32Array; bolts: Float32Array; effects: Float32Array; fx: Float32Array; engines?: Float32Array; events: GameEvent[]; stats: Stats | null }
+  | { type: 'frame'; tick: number; year: number; units: UnitFrame; patches: Int32Array; kmeta: Int8Array; clouds: Float32Array; fires: Int32Array; bolts: Float32Array; effects: Float32Array; fx: Float32Array; engines: Float32Array; events: GameEvent[]; stats: Stats | null }
   | { type: 'inspect'; req: number; info: InspectInfo | null }
   | { type: 'saved'; slot: string; data: SaveData; meta: SaveMeta };
