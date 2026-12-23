@@ -8,6 +8,8 @@ import { flatWorld } from './helpers';
 
 // The laws of the world: the laws of war, growth and life, and the laws screen that lists them in sections.
 
+const ALL_LAWS = ['aging', 'births', 'breakaway', 'conquest', 'crafting', 'culture', 'disasters', 'expansion', 'fire', 'fishing', 'harm', 'hunger', 'hunting', 'politics', 'raids', 'routines', 'rulers', 'wanderers', 'wars', 'weather'];
+
 describe('world laws', () => {
   it('have a switch and a section in the laws screen for each law, and all of them are on at first but the random disasters', () => {
     const keys = LAW_LIST.map((l) => l.key).sort();
@@ -22,29 +24,34 @@ describe('world laws', () => {
     for (const k of LAW_KEYS) expect(laws[k]).toBe(k !== 'disasters');
   });
 
-  it('are on in a bare world except the three that came first, the random disasters, the daily routines, the hunting, the fishing and the crafting, and a law that is not named counts as on', () => {
+  it('have a value in a bare world for every law: on, except the rulers, politics, culture, random disasters, daily routines, hunting, fishing and crafting', () => {
     const w = flatWorld(64, 3);
     for (const k of ['fire', 'weather', 'harm', 'wars', 'conquest', 'raids', 'expansion', 'breakaway', 'wanderers', 'aging', 'births', 'hunger'] as const) expect(lawOn(w, k)).toBe(true);
     for (const k of ['rulers', 'politics', 'culture', 'disasters', 'routines', 'hunting', 'fishing', 'crafting'] as const) expect(lawOn(w, k)).toBe(false);
-    // a bare world names only the six laws it always had
-    expect(Object.keys(DEFAULT_LAWS).sort()).toEqual(['culture', 'fire', 'harm', 'politics', 'rulers', 'weather']);
-    expect(Object.keys(lawsOf(w)).length).toBe(6);
-    // an older order or save names only some laws
+    // every law is named, with a value, and there are no others
+    expect(Object.keys(DEFAULT_LAWS).sort()).toEqual(ALL_LAWS);
+    expect(Object.keys(lawsOf(w)).sort()).toEqual(ALL_LAWS);
+    for (const k of ALL_LAWS) expect(typeof lawsOf(w)[k as keyof typeof DEFAULT_LAWS]).toBe('boolean');
+  });
+
+  it('are changed by an order that names only the laws it changes, and the others stay as they were', () => {
+    const w = flatWorld(64, 3);
     setLaws(w, { fire: false });
     expect(lawOn(w, 'fire')).toBe(false);
+    expect(lawOn(w, 'weather')).toBe(true);
     setLaws(w, { wars: false });
     expect(lawOn(w, 'wars')).toBe(false);
     setLaws(w, { wars: true });
     expect(lawOn(w, 'wars')).toBe(true);
-    // random disasters, daily routines, hunting, fishing and crafting are the laws that count as off when they are not named
-    expect(lawsOf(w).disasters).toBeUndefined();
-    expect(lawOn(w, 'disasters')).toBe(false);
     setLaws(w, { disasters: true, routines: true, hunting: true, fishing: true, crafting: true });
     expect(lawOn(w, 'disasters')).toBe(true);
     expect(lawOn(w, 'routines')).toBe(true);
     expect(lawOn(w, 'hunting')).toBe(true);
     expect(lawOn(w, 'fishing')).toBe(true);
     expect(lawOn(w, 'crafting')).toBe(true);
+    // the laws of one world do not leak into the next
+    expect(lawOn(flatWorld(64, 3), 'disasters')).toBe(false);
+    expect(lawOn(flatWorld(64, 3), 'fire')).toBe(true);
   });
 
   it('leave the war button working and conquest itself alone when they are off', () => {

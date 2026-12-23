@@ -5,7 +5,7 @@ import type { World } from '../src/sim/world';
 import { spawnUnit } from '../src/sim/units';
 import { step, applyBrush } from '../src/sim/step';
 import { editUnit, renameKingdom, giftKingdom, cleanName } from '../src/sim/edit';
-import { setLaws, lawsOf } from '../src/sim/laws';
+import { setLaws, lawsOf, DEFAULT_LAWS } from '../src/sim/laws';
 import { cloudsOf } from '../src/sim/weather';
 import { fireTiles } from '../src/sim/fire';
 
@@ -84,7 +84,10 @@ describe('editing', () => {
 
 describe('world laws', () => {
   it('start with the natural laws on and the rulers, politics and culture laws off', () => {
-    expect(lawsOf(grass())).toEqual({ fire: true, weather: true, harm: true, rulers: false, politics: false, culture: false });
+    const laws = lawsOf(grass());
+    expect(laws).toEqual(DEFAULT_LAWS);
+    expect([laws.fire, laws.weather, laws.harm]).toEqual([true, true, true]);
+    expect([laws.rulers, laws.politics, laws.culture]).toEqual([false, false, false]);
   });
 
   it('stop fire from starting when the fire law is off', () => {
