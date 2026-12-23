@@ -5,7 +5,8 @@ import { unitKey, ROLE } from '../shared/look';
 import { getBubbleCanvas } from './sprites';
 import { getRankCanvas } from './rankMarks';
 import { UnitAtlas } from './unitAtlas';
-import { unitImage, UNIT_CELL_W, UNIT_CELL_H, NEUTRAL_COLOR } from './art/units';
+import { UNIT_CELL_W, UNIT_CELL_H, NEUTRAL_COLOR } from './art/units';
+import { posedUnitImage } from './art/poses';
 import { shipImg, kingdomHex, SHIP_W, SHIP_H, SHIP_AX, SHIP_AY } from './art/ships';
 import { SHIP_FX_STRIDE } from './waterFx';
 import { SWING_MS, swingKindOf, swingPhase } from './swing';
@@ -27,6 +28,8 @@ const FALL_MS = 450;
 const MAX_GHOSTS = 40;
 // the picture of an animal with its head moved (see animal in art/units.ts)
 const HEAD_FRAME = 4;
+// a pose has two pictures (the frames 4 and 5, see art/poses.ts) that take turns this often
+const POSE_MS = 260;
 // the bits of the flags of a unit that mark a ruler and a mayor (see UnitFrame)
 const FLAG_RULER = 16;
 const FLAG_MAYOR = 32;
@@ -58,7 +61,8 @@ interface Ghost {
 // People walk with a cycle that advances with the distance walked, and bob up a pixel on every step; standing still they bob gently now and then; at work they swing their tool and sink a pixel with the blow;
 // in a fight they swing it much faster, lunge at the enemy, and shake and flash red as the blow lands. New units fade in. Someone who dies falls over where they stood and fades away
 // (the blood and the body that stay behind are drawn by combatFx.ts). The gentle bob and the falling are left out on the low quality setting.
-// Animals walk with the same cycle. Standing still, a sheep lowers its head to graze now and then, and a wolf or a bear lifts its head, for a moment (not on the low quality setting).
+// A person with a pose (resting, praying, talking, fishing, hunting, forging, drowning, burning, frozen, stunned: the role of the unit, see ROLE) is drawn in the pose, in two pictures that take turns;
+// a burning person who walks keeps the walking frames. Animals walk with the same cycle. Standing still, a sheep lowers its head to graze now and then, and a wolf or a bear lifts its head, for a moment (not on the low quality setting).
 // Ships rock a little on the water, each at its own pace, besides the flapping of the sail they already had (not on the low quality setting).
 // What a person carries and wears (the gear byte of the frame) is part of the picture, so every kind of outfit is drawn once and kept in the atlas.
 // A ruler has a gold crown over the head and a mayor a green badge (see rankMarks.ts), drawn with the unit, so they show as far out as the people do.
@@ -166,7 +170,7 @@ export class UnitLayer {
     const key = unitKey(kind, sex, stage, role, look, color, frame, gear);
     let tex = this.unitTex.get(key);
     if (!tex) {
-      const cell = atlas.get(key, () => unitImage({ kind, sex, stage, role, look, color, frame, gear }));
+      const cell = atlas.get(key, () => posedUnitImage({ kind, sex, stage, role, look, color, frame, gear }));
       if (atlas.resets !== this.atlasResets) {
         this.atlasResets = atlas.resets;
         this.unitTex.clear();
@@ -312,22 +316,26 @@ export class UnitLayer {
         s.anchor.set(0.5, 1);
         const color = kind < 4 && kg >= 0 ? kmeta[kg * 2] % 8 : NEUTRAL_COLOR;
         const bub = f.bubble[k];
+        const role = f.role[k];
         const dir = flags & 1 ? -1 : 1;
-        // frames 0-3 walk (the cycle advances with distance walked), 4-5 are the work swing
+        // frames 0-3 walk (the cycle advances with distance walked), 4-5 are the work swing, or the two pictures of a pose
         let frame = 0;
         let lunge = 0;
         // small moves of a pixel or so that bring the frames to life: a step bobs up, a blow at work sinks, a hit shakes
         let lift = 0;
         let shake = 0;
         let tint = 0xffffff;
-        if (bub === BUB.FIGHT) {
+        const phase = (Math.floor(now / POSE_MS) + id) & 1;
+        if (role >= ROLE.REST && role !== ROLE.BURN) {
+          frame = 4 + phase;
+        } else if (bub === BUB.FIGHT) {
           // a fight: people swing their tool or weapon fast (raised, then struck), everyone leans into the blow, and a flash of red comes with each one
-          const type = swingKindOf(kind, f.role[k] === ROLE.SOLDIER);
+          const type = swingKindOf(kind, role === ROLE.SOLDIER);
           const period = SWING_MS[type];
-          const phase = swingPhase(now, id, period);
-          if (kind < 4) frame = 4 + (phase < period / 2 ? 0 : 1);
-          lunge = Math.round(Math.sin((phase / period) * Math.PI) * 2) * dir;
-          if (phase < FLASH_MS) {
+          const swing = swingPhase(now, id, period);
+          if (kind < 4) frame = 4 + (swing < period / 2 ? 0 : 1);
+          lunge = Math.round(Math.sin((swing / period) * Math.PI) * 2) * dir;
+          if (swing < FLASH_MS) {
             tint = 0xffb4b4;
             shake = (Math.floor(now / 30) + id) & 1 ? 1 : -1;
           }
@@ -347,9 +355,11 @@ export class UnitLayer {
           // standing still: a gentle bob, a pixel up, now and then, and never at the same time as the neighbours
           lift = -1;
         }
+        // a burning person who stands still has flames that flicker on the two pictures of a pose
+        if (role === ROLE.BURN && frame < 4 && !(flags & 2)) frame = 4 + phase;
         this.lastRX[id] = x;
         this.lastRY[id] = y;
-        s.texture = this.unitTexture(kind, f.sex[k], f.stage[k], f.role[k], f.look[k], color, frame, f.gear ? f.gear[k] : 0);
+        s.texture = this.unitTexture(kind, f.sex[k], f.stage[k], role, f.look[k], color, frame, f.gear ? f.gear[k] : 0);
         s.tint = tint;
         const age = now - this.born[id];
         s.alpha = age < FADE_IN_MS ? clamp01(age / FADE_IN_MS) : 1;

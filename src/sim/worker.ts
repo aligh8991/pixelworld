@@ -4,11 +4,13 @@ import { step, applyBrush, buildStats, inspectAt } from './step';
 import { serializeWorld, deserializeWorld } from './serialize';
 import { yearOf } from './world';
 import { TICK_MS, ST } from '../shared/constants';
+import { isPerson } from '../shared/creatures';
 import { stageOf } from '../shared/look';
 import { isSoldier, generalOf, makePeace, cancelPlot } from './war';
 import { buildWarView } from './warView';
 import { buildUnitView } from './unitView';
 import { frameGear, baseRole, gearBits } from './gear';
+import { poseOf } from './pose';
 import { rulerOf, mayorOf } from './ruler';
 import { addKingdomFields } from './kingdomView';
 import { engineFrame } from './siege';
@@ -64,7 +66,7 @@ function rankedUnits(w: World): { rulers: Set<number>; mayors: Set<number> } {
   return { rulers, mayors };
 }
 
-// the units of a frame, with the tool of every person's job (role) and what they carry and wear (gear, see gear.ts)
+// the units of a frame, with what every person is shown doing (role: the tool of the job, or a pose, see pose.ts) and what they carry and wear (gear, see gear.ts)
 function buildUnitFrame(w: World): UnitFrame & { gear: Uint8Array } {
   const u = w.units;
   const g = frameGear(w);
@@ -100,8 +102,9 @@ function buildUnitFrame(w: World): UnitFrame & { gear: Uint8Array } {
     f.sex[k] = u.sex[i];
     f.look[k] = u.look[i];
     f.stage[k] = stageOf(u.kind[i], u.age[i], u.maxAge[i]);
-    const role = u.kind[i] < 4 ? baseRole(w, i) : 0;
-    f.role[k] = role;
+    const role = isPerson(u.kind[i]) ? baseRole(w, i) : 0;
+    // what they carry follows the job, but a pose is what is drawn
+    f.role[k] = poseOf(w, i) || role;
     f.gear[k] = gearBits(w, i, g, role);
     k++;
   }
