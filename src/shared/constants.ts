@@ -41,7 +41,8 @@ export const JOB_NAMES = ['Idle', 'Cutting wood', 'Mining', 'Farming', 'Building
 export const BUB = { NONE: 0, HUNGRY: 1, WOOD: 2, STONE: 3, BUILD: 4, FARM: 5, FIGHT: 6 };
 
 // The numbers of the kinds of creature: the same order as the table of creatures in creatures.ts, where their names and stats are.
-export const KIND = { HUMAN: 0, ELF: 1, ORC: 2, DWARF: 3, SHEEP: 4, WOLF: 5, BEAR: 6, FISHBOAT: 7, TRADESHIP: 8, TRANSPORT: 9 };
+// The people come first, then the animals, then the ships (a test keeps them in that order).
+export const KIND = { HUMAN: 0, ELF: 1, ORC: 2, DWARF: 3, SHEEP: 4, WOLF: 5, BEAR: 6, DEER: 7, BOAR: 8, HORSE: 9, FISHBOAT: 10, TRADESHIP: 11, TRANSPORT: 12 };
 export const KIND_NAMES = CREATURES.map((c) => c.name);
 export const KIND_PLURAL = CREATURES.map((c) => c.plural);
 export const KIND_SPEED = CREATURES.map((c) => c.speed);

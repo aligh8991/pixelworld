@@ -1,10 +1,12 @@
 import { KIND, KINGDOM_COLORS } from '../../shared/constants';
+import { isPredator } from '../../shared/creatures';
 import { STAGE, ROLE, WEAPON } from '../../shared/look';
 import { newImg, setPx, fillRect, outlineImg, shadowEllipse, getPx } from './img';
 import type { Img } from './img';
 import { hexc, mix, dark, shadowTint, WHITE } from './color';
 import { SHEEP_ROWS, SHEEP_ROWS_B, WOLF_ROWS, WOLF_ROWS_B, BEAR_ROWS } from '../spriteData';
 import { tierMetal, drawWeapon, drawCrown, drawScepter } from './gear';
+import { hasWildArt, wildSprite } from './wildlife';
 
 export const UNIT_CELL_W = 18;
 export const UNIT_CELL_H = 20;
@@ -465,6 +467,7 @@ function edgeShade(img: Img): void {
 
 // The head of an animal moves while it stands still. The front of the picture (the head and the neck, to the right: the animal faces right) is moved d pixels down against the rest (d > 0:
 // a sheep grazing) or up (d < 0: a wolf lifting its head to howl, a bear raising its nose). The new picture is two pixels taller.
+// (The deer, the boar and the horse have a picture of their own with the head down: see wildlife.ts.)
 const HEAD_PART = 0.62;
 function headPose(img: Img, d: number): Img {
   const out = newImg(img.w, img.h + 2);
@@ -481,32 +484,38 @@ function headPose(img: Img, d: number): Img {
 }
 
 function animal(s: UnitSpec): Img {
-  const pal = s.look & 3;
-  let rows: string[];
-  let body: number;
-  let belly: number;
-  let face = hexc('#3a2a2a');
-  if (s.kind === KIND.SHEEP) {
-    rows = s.frame % 2 === 1 ? SHEEP_ROWS_B : SHEEP_ROWS;
-    body = hexc(WOOL[pal]);
-    belly = body;
-  } else if (s.kind === KIND.WOLF) {
-    rows = s.frame % 2 === 1 ? WOLF_ROWS_B : WOLF_ROWS;
-    body = hexc(WOLFC[pal]);
-    belly = mix(body, WHITE, 0.4);
-    face = hexc('#2a1f2d');
+  const wild = hasWildArt(s.kind);
+  let sprite: Img;
+  if (wild) {
+    sprite = wildSprite(s);
   } else {
-    rows = BEAR_ROWS;
-    body = hexc(BEARC[pal]);
-    belly = body;
-    face = hexc('#2a1f2d');
-  }
-  let sprite = rowsToImg(rows, body, belly, face);
-  if (s.kind === KIND.SHEEP && s.sex === 0) {
-    const horn = hexc('#e8dcc0');
-    setPx(sprite, 9, 1, horn);
-    setPx(sprite, 10, 1, horn);
-    setPx(sprite, 10, 0, horn);
+    const pal = s.look & 3;
+    let rows: string[];
+    let body: number;
+    let belly: number;
+    let face = hexc('#3a2a2a');
+    if (s.kind === KIND.SHEEP) {
+      rows = s.frame % 2 === 1 ? SHEEP_ROWS_B : SHEEP_ROWS;
+      body = hexc(WOOL[pal]);
+      belly = body;
+    } else if (s.kind === KIND.WOLF) {
+      rows = s.frame % 2 === 1 ? WOLF_ROWS_B : WOLF_ROWS;
+      body = hexc(WOLFC[pal]);
+      belly = mix(body, WHITE, 0.4);
+      face = hexc('#2a1f2d');
+    } else {
+      rows = BEAR_ROWS;
+      body = hexc(BEARC[pal]);
+      belly = body;
+      face = hexc('#2a1f2d');
+    }
+    sprite = rowsToImg(rows, body, belly, face);
+    if (s.kind === KIND.SHEEP && s.sex === 0) {
+      const horn = hexc('#e8dcc0');
+      setPx(sprite, 9, 1, horn);
+      setPx(sprite, 10, 1, horn);
+      setPx(sprite, 10, 0, horn);
+    }
   }
   // four walking poses: a lifted foot on the left (2), then on the right (3), and a small hop on 1 and 3
   let last = sprite.h - 1;
@@ -515,9 +524,9 @@ function animal(s: UnitSpec): Img {
   if (s.frame === 3) for (let x = Math.floor(sprite.w / 2); x < sprite.w; x++) sprite.px[last * sprite.w + x] = 0;
   // the row the feet stand on, counted from the top of the picture, which moves down when the head is raised
   let feet = sprite.h;
-  // pose 4, for an animal that stands still: a sheep lowers its head to graze, a wolf and a bear raise theirs
-  if (s.frame === 4) {
-    const d = s.kind === KIND.SHEEP ? 2 : -2;
+  // pose 4, for an animal that stands still: one that grazes lowers its head, a predator raises it
+  if (s.frame === 4 && !wild) {
+    const d = isPredator(s.kind) ? -2 : 2;
     sprite = headPose(sprite, d);
     if (d < 0) feet += 2;
   }

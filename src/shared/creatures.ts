@@ -1,6 +1,6 @@
 // The creatures of the game, one entry for each kind, in the order of the numbers of KIND in constants.ts (a test keeps the two in step).
 // Everything that differs from one kind to another is here: what it is called, whether it is a person, an animal or a boat, its stats, and how an animal lives.
-// The arrays of the stats in constants.ts (KIND_SPEED and the others) are made from this table.
+// The arrays of the stats in constants.ts (KIND_SPEED and the others) are made from this table. The animals come together, after the people and before the ships.
 export type Category = 'person' | 'animal' | 'boat';
 
 export interface Creature {
@@ -22,19 +22,26 @@ export interface Creature {
   breed: number;
   // how many of its kind within six tiles stop it from breeding (its herd is full)
   crowd: number;
+  // the names an animal of this kind is given (people have names of their race, see culture.ts)
+  names: string[];
 }
 
+const NONE: string[] = [];
+
 export const CREATURES: Creature[] = [
-  { key: 'HUMAN', name: 'Human', plural: 'Humans', category: 'person', speed: 1.8, hp: 30, damage: 2.5, hunger: 1.5, predator: false, breed: 0, crowd: 0 },
-  { key: 'ELF', name: 'Elf', plural: 'Elves', category: 'person', speed: 2.0, hp: 28, damage: 3, hunger: 1.5, predator: false, breed: 0, crowd: 0 },
-  { key: 'ORC', name: 'Orc', plural: 'Orcs', category: 'person', speed: 1.9, hp: 45, damage: 4.5, hunger: 1.2, predator: false, breed: 0, crowd: 0 },
-  { key: 'DWARF', name: 'Dwarf', plural: 'Dwarves', category: 'person', speed: 1.5, hp: 36, damage: 3.5, hunger: 1.5, predator: false, breed: 0, crowd: 0 },
-  { key: 'SHEEP', name: 'Sheep', plural: 'Sheep', category: 'animal', speed: 1.0, hp: 14, damage: 0, hunger: 0, predator: false, breed: 0.02, crowd: 8 },
-  { key: 'WOLF', name: 'Wolf', plural: 'Wolves', category: 'animal', speed: 2.6, hp: 28, damage: 6, hunger: 0.8, predator: true, breed: 0.01, crowd: 3 },
-  { key: 'BEAR', name: 'Bear', plural: 'Bears', category: 'animal', speed: 1.9, hp: 70, damage: 9, hunger: 0.5, predator: true, breed: 0.01, crowd: 3 },
-  { key: 'FISHBOAT', name: 'Fishing boat', plural: 'Fishing boats', category: 'boat', speed: 2.2, hp: 40, damage: 0, hunger: 0, predator: false, breed: 0, crowd: 0 },
-  { key: 'TRADESHIP', name: 'Trade ship', plural: 'Trade ships', category: 'boat', speed: 1.9, hp: 60, damage: 0, hunger: 0, predator: false, breed: 0, crowd: 0 },
-  { key: 'TRANSPORT', name: 'Transport ship', plural: 'Transport ships', category: 'boat', speed: 1.7, hp: 80, damage: 0, hunger: 0, predator: false, breed: 0, crowd: 0 },
+  { key: 'HUMAN', name: 'Human', plural: 'Humans', category: 'person', speed: 1.8, hp: 30, damage: 2.5, hunger: 1.5, predator: false, breed: 0, crowd: 0, names: NONE },
+  { key: 'ELF', name: 'Elf', plural: 'Elves', category: 'person', speed: 2.0, hp: 28, damage: 3, hunger: 1.5, predator: false, breed: 0, crowd: 0, names: NONE },
+  { key: 'ORC', name: 'Orc', plural: 'Orcs', category: 'person', speed: 1.9, hp: 45, damage: 4.5, hunger: 1.2, predator: false, breed: 0, crowd: 0, names: NONE },
+  { key: 'DWARF', name: 'Dwarf', plural: 'Dwarves', category: 'person', speed: 1.5, hp: 36, damage: 3.5, hunger: 1.5, predator: false, breed: 0, crowd: 0, names: NONE },
+  { key: 'SHEEP', name: 'Sheep', plural: 'Sheep', category: 'animal', speed: 1.0, hp: 14, damage: 0, hunger: 0, predator: false, breed: 0.02, crowd: 8, names: ['Woolly', 'Daisy', 'Clover', 'Biscuit', 'Puff', 'Maple', 'Nibbles', 'Fleece'] },
+  { key: 'WOLF', name: 'Wolf', plural: 'Wolves', category: 'animal', speed: 2.6, hp: 28, damage: 6, hunger: 0.8, predator: true, breed: 0.01, crowd: 3, names: ['Fang', 'Shadow', 'Ash', 'Storm', 'Ember', 'Gale', 'Howl', 'Flint'] },
+  { key: 'BEAR', name: 'Bear', plural: 'Bears', category: 'animal', speed: 1.9, hp: 70, damage: 9, hunger: 0.5, predator: true, breed: 0.01, crowd: 3, names: ['Bruno', 'Moss', 'Bramble', 'Grizz', 'Honey', 'Boulder', 'Thistle', 'Rumble'] },
+  { key: 'DEER', name: 'Deer', plural: 'Deer', category: 'animal', speed: 2.4, hp: 24, damage: 2, hunger: 0, predator: false, breed: 0.015, crowd: 6, names: ['Fawn', 'Doe', 'Aspen', 'Hazel', 'Willow', 'Russet', 'Birch', 'Dapple'] },
+  { key: 'BOAR', name: 'Boar', plural: 'Boars', category: 'animal', speed: 1.8, hp: 45, damage: 4, hunger: 0, predator: false, breed: 0.012, crowd: 4, names: ['Tusk', 'Bristle', 'Hogg', 'Truffle', 'Grunt', 'Burr', 'Mud', 'Ironback'] },
+  { key: 'HORSE', name: 'Horse', plural: 'Horses', category: 'animal', speed: 2.8, hp: 40, damage: 3, hunger: 0, predator: false, breed: 0.01, crowd: 4, names: ['Comet', 'Ranger', 'Pepper', 'Stormy', 'Maple', 'Bolt', 'Willow', 'Ember'] },
+  { key: 'FISHBOAT', name: 'Fishing boat', plural: 'Fishing boats', category: 'boat', speed: 2.2, hp: 40, damage: 0, hunger: 0, predator: false, breed: 0, crowd: 0, names: NONE },
+  { key: 'TRADESHIP', name: 'Trade ship', plural: 'Trade ships', category: 'boat', speed: 1.9, hp: 60, damage: 0, hunger: 0, predator: false, breed: 0, crowd: 0, names: NONE },
+  { key: 'TRANSPORT', name: 'Transport ship', plural: 'Transport ships', category: 'boat', speed: 1.7, hp: 80, damage: 0, hunger: 0, predator: false, breed: 0, crowd: 0, names: NONE },
 ];
 
 const PERSON = new Uint8Array(CREATURES.length);
