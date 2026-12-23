@@ -1,5 +1,5 @@
-import { KIND, YEAR_SEC, DT, ADULT_AGE, MAX_UNITS } from '../shared/constants';
-import { isAnimal, isBoat, isPerson } from '../shared/creatures';
+import { YEAR_SEC, DT, ADULT_AGE, MAX_UNITS } from '../shared/constants';
+import { CREATURES, isAnimal, isBoat, isPerson } from '../shared/creatures';
 import { BX } from '../shared/buildings';
 import { TRAIT, TRAITS } from '../shared/traits';
 import { lawsOf } from './laws';
@@ -42,13 +42,8 @@ export const CULTURES = ['martial', 'scholarly', 'mercantile', 'pious'];
 
 export const TRAIT_NAMES = ['brave', 'timid', 'kind', 'greedy', 'clever', 'strong', 'lazy', 'hardy'];
 
-// animals have their own names and traits, by kind: one list of names for each animal, in the order of the animals in the table of creatures (a test keeps them in step)
+// animals have their own traits (and their own names, by kind: see the table of creatures in creatures.ts)
 export const ANIMAL_TRAITS = ['gentle', 'skittish', 'bold', 'greedy', 'lazy', 'swift', 'curious', 'stubborn'];
-export const ANIMAL_NAMES: string[][] = [
-  ['Woolly', 'Daisy', 'Clover', 'Biscuit', 'Puff', 'Maple', 'Nibbles', 'Fleece'],
-  ['Fang', 'Shadow', 'Ash', 'Storm', 'Ember', 'Gale', 'Howl', 'Flint'],
-  ['Bruno', 'Moss', 'Bramble', 'Grizz', 'Honey', 'Boulder', 'Thistle', 'Rumble'],
-];
 
 export const CLAN_NAMES = ['Ironhand', 'Oakshield', 'Stormcrow', 'Redfox', 'Greyhorn', 'Brightwater', 'Stonefist', 'Ashwood', 'Goldmane', 'Nightbloom', 'Hawkeye', 'Thornwall'];
 
@@ -82,7 +77,7 @@ export function personName(w: World, unit: number): string {
   const h = mix(w.units.nameSeed[unit], w.seed, w.units.look[unit] + 17);
   const kind = w.units.kind[unit];
   if (isAnimal(kind)) {
-    const names = ANIMAL_NAMES[kind - KIND.SHEEP];
+    const names = CREATURES[kind].names;
     return names[h % names.length];
   }
   const t = TONGUES[raceOfUnit(w, unit)];

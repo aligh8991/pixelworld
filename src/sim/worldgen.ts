@@ -1,6 +1,7 @@
 import { createNoise, fbm } from './noise';
 import { createRng } from './rng';
-import { T, R, KIND, isWildland } from '../shared/constants';
+import { T, R, KIND } from '../shared/constants';
+import { livesOn } from '../shared/habitat';
 import type { TerrainStyle } from '../shared/constants';
 import type { TileArrays, GenOptions } from '../shared/protocol';
 
@@ -327,6 +328,8 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle, o
     }
   }
 
+  // The animals are put in flocks on the ground they live on (see livesOn in shared/habitat.ts). The animals that were here first are placed first and the new ones after them,
+  // so a seed gives the same sheep, wolves and bears as before.
   const animals: AnimalSpawn[] = [];
   const tryPlace = (kind: number, count: number, flock: number): void => {
     let placed = 0;
@@ -336,7 +339,7 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle, o
       const x = rng.int(n);
       const y = rng.int(n);
       const t = type[y * n + x];
-      if (!isWildland(t)) continue;
+      if (!livesOn(kind, t)) continue;
       const k = 1 + rng.int(flock);
       for (let j = 0; j < k; j++) {
         animals.push({ kind, x: x + rng.range(-2, 2), y: y + rng.range(-2, 2) });
@@ -347,6 +350,9 @@ export function generateWorld(seed: number, size: number, style: TerrainStyle, o
   tryPlace(KIND.SHEEP, Math.round((N / 4000) * animalScale), 4);
   tryPlace(KIND.WOLF, Math.round((N / 9000) * animalScale), 2);
   tryPlace(KIND.BEAR, Math.round((N / 14000) * animalScale), 1);
+  tryPlace(KIND.DEER, Math.round((N / 5000) * animalScale), 3);
+  tryPlace(KIND.BOAR, Math.round((N / 9000) * animalScale), 3);
+  tryPlace(KIND.HORSE, Math.round((N / 8000) * animalScale), 3);
 
   // a blank map: everything is made as usual, then wiped, so the seed still means the same thing in every other option
   if (options.blank === 'ocean' || options.blank === 'grass') {
