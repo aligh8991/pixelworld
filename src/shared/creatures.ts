@@ -74,3 +74,10 @@ export function isBoat(kind: number): boolean {
 export function isPredator(kind: number): boolean {
   return PREDATOR[kind] === 1;
 }
+
+// the kinds the god can place with the spawn tool, in the order of the table: every person and every animal (the ships belong to the kingdoms and are built by them)
+export function spawnableKinds(): number[] {
+  const out: number[] = [];
+  for (let k = 0; k < CREATURES.length; k++) if (!isBoat(k)) out.push(k);
+  return out;
+}

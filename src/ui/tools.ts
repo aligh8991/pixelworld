@@ -1,4 +1,5 @@
 import { T, R, KIND_NAMES, TERRAIN_NAMES } from '../shared/constants';
+import { spawnableKinds } from '../shared/creatures';
 import type { Brush } from '../shared/protocol';
 import { terrainIcon, treeIcon, unitIcon } from './icons';
 import { artUrl } from './artUrl';
@@ -41,7 +42,8 @@ export function buildTools(): Record<Cat, Tool[]> {
   terrain.push({ id: 'r-gold', label: 'Gold ore', icon: artUrl('tool_ore', '#ffd23a'), brush: { kind: 'resource', res: R.GOLD } });
   terrain.push({ id: 'r-gems', label: 'Gems', icon: artUrl('tool_ore', '#46d2ff'), brush: { kind: 'resource', res: R.GEMS } });
   terrain.push({ id: 'r-clear', label: 'Clear ground', icon: artUrl('tool_clearres'), brush: { kind: 'resource', res: R.NONE } });
-  const life: Tool[] = [0, 1, 2, 3, 4, 5, 6].map((k) => ({ id: 'k' + k, label: KIND_NAMES[k], icon: unitIcon(k), brush: { kind: 'spawn', unit: k } as Brush }));
+  // one tool for every person and every animal in the table of creatures (see spawnableKinds in creatures.ts)
+  const life: Tool[] = spawnableKinds().map((k) => ({ id: 'k' + k, label: KIND_NAMES[k], icon: unitIcon(k), brush: { kind: 'spawn', unit: k } as Brush }));
   life.push({ id: 'erase', label: 'Smite', icon: artUrl('skull'), brush: { kind: 'erase' } });
   life.push({ id: 'wreck', label: 'Wreck', icon: artUrl('tool_wreck'), brush: { kind: 'wreck' } });
   const weather: Tool[] = [

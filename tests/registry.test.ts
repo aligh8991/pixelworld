@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { KIND, KIND_NAMES, KIND_PLURAL, KIND_SPEED, KIND_HP, KIND_DMG, KIND_HUNGER } from '../src/shared/constants';
-import { CREATURES, isPerson, isAnimal, isBoat, isPredator } from '../src/shared/creatures';
+import { CREATURES, isPerson, isAnimal, isBoat, isPredator, spawnableKinds } from '../src/shared/creatures';
 import { livesOn } from '../src/shared/habitat';
 
 // The table of creatures and the numbers of KIND must always say the same.
@@ -64,5 +64,13 @@ describe('the creature registry', () => {
       for (let t = 0; t < 16; t++) if (livesOn(k, t)) any = true;
       expect(any).toBe(isAnimal(k));
     }
+  });
+
+  it('lets the god place every person and every animal, and no ship', () => {
+    const kinds = spawnableKinds();
+    for (let k = 0; k < CREATURES.length; k++) expect(kinds.indexOf(k) >= 0).toBe(!isBoat(k));
+    expect(kinds).toContain(KIND.DEER);
+    expect(kinds).toContain(KIND.BOAR);
+    expect(kinds).toContain(KIND.HORSE);
   });
 });

@@ -1,4 +1,5 @@
 import { T, R, B, KIND, isForestLike } from '../shared/constants';
+import { isPerson } from '../shared/creatures';
 import { FX } from '../shared/fx';
 import { spawnUnit, killUnit } from './units';
 import { wreck } from './rebuild';
@@ -164,7 +165,7 @@ export function applyBrush(w: World, brush: Brush, x: number, y: number, radius:
       const ty = Math.floor(py);
       if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue;
       if (!isWalkable(w, ty * n + tx, kind === KIND.DWARF)) continue;
-      spawnUnit(w, kind, px, py, -1, kind < 4 ? w.rng.range(10, 30) : w.rng.range(3, 15));
+      spawnUnit(w, kind, px, py, -1, isPerson(kind) ? w.rng.range(10, 30) : w.rng.range(3, 15));
     }
     return;
   }
