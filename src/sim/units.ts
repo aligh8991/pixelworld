@@ -1,16 +1,19 @@
-import { DT, YEAR_SEC, ADULT_AGE, T, R, B, ST, JOB, BUB, KIND, KIND_SPEED, KIND_DMG, KIND_HUNGER, KIND_HP, WOOD_MUL, STONE_MUL, SOLID, MAX_UNITS, ORES } from '../shared/constants';
+import { DT, YEAR_SEC, ADULT_AGE, T, R, B, ST, JOB, BUB, KIND, KIND_SPEED, KIND_HUNGER, KIND_HP, WOOD_MUL, STONE_MUL, SOLID, MAX_UNITS, ORES } from '../shared/constants';
 import { FX } from '../shared/fx';
 import { BX } from '../shared/buildings';
 import { TRAIT } from '../shared/traits';
 import { rebuildReady, rebuildFirst } from './rebuild';
-import { soldier, warStats, enemiesOf, generalOf, commandBonus, armyGathered, isRouting, noteDeath } from './war';
+import { soldier, warStats, enemiesOf, generalOf, armyGathered, isRouting, noteDeath } from './war';
 import { findPath, isWalkable } from './pathfind';
 import { canBuildAt, UPGRADE } from './castle';
 import { initUnit, touch, pushEvent, tileOf, queryNear } from './world';
 import { pushFx } from './fx';
-import { gainTrait, chanceOf } from './culture';
 import { modsOf, hasTrait } from './traits';
+import { hit } from './combat';
+import { updateAnimal } from './animals';
 import type { World, Kingdom } from './world';
+
+// People, their jobs and the work of every unit of a tick. The fights are in combat.ts and the animals in animals.ts.
 
 // where each person was the last time we checked, to notice anyone who has stopped moving
 const seenX = new Float32Array(MAX_UNITS);
@@ -730,174 +733,6 @@ function updatePerson(w: World, i: number): void {
     }
   }
   if (u.hunger[i] > 75) u.bubble[i] = BUB.HUNGRY;
-}
-
-function animalWalkable(w: World, x: number, y: number): boolean {
-  const n = w.size;
-  if (x < 0 || y < 0 || x >= n || y >= n) return false;
-  const idx = Math.floor(y) * n + Math.floor(x);
-  const t = w.type[idx];
-  if (t <= T.OCEAN || t === T.LAVA || t === T.MOUNTAIN) return false;
-  return SOLID[w.bld[idx]] === 0;
-}
-
-function moveDirect(w: World, i: number, tx: number, ty: number, speed: number): boolean {
-  const u = w.units;
-  const dx = tx - u.x[i];
-  const dy = ty - u.y[i];
-  const dist = Math.hypot(dx, dy);
-  const step = speed * DT;
-  u.moving[i] = 1;
-  if (Math.abs(dx) > 0.02) u.face[i] = dx < 0 ? 1 : 0;
-  if (dist <= step) {
-    u.x[i] = tx;
-    u.y[i] = ty;
-    return true;
-  }
-  const nx = u.x[i] + (dx / dist) * step;
-  const ny = u.y[i] + (dy / dist) * step;
-  if (animalWalkable(w, nx, ny)) {
-    u.x[i] = nx;
-    u.y[i] = ny;
-    return false;
-  }
-  if (animalWalkable(w, nx, u.y[i])) {
-    u.x[i] = nx;
-    return false;
-  }
-  if (animalWalkable(w, u.x[i], ny)) {
-    u.y[i] = ny;
-    return false;
-  }
-  return true;
-}
-
-// the one in command takes a third less damage than the soldiers he leads
-function guard(w: World, i: number): number {
-  const k = w.units.kingdom[i];
-  return k >= 0 && generalOf(k) === i ? 0.7 : 1;
-}
-
-// how hard a person hits and how much it takes to bring them down, from their traits and genes (see modsOf in traits.ts); animals have neither
-function power(w: World, i: number): number {
-  return w.units.kind[i] < 4 ? modsOf(w, i).damage : 1;
-}
-
-function toughness(w: World, i: number): number {
-  return w.units.kind[i] < 4 ? modsOf(w, i).health : 1;
-}
-
-function hit(w: World, a: number, b: number): void {
-  const u = w.units;
-  // soldiers hit harder and take less damage; a general and the soldiers near him hit harder still
-  const ca = soldier[a] === 1 ? commandBonus(w, a) : 1;
-  const cb = soldier[b] === 1 ? commandBonus(w, b) : 1;
-  u.hp[b] -= (KIND_DMG[u.kind[a]] * (soldier[a] === 1 ? 2.2 : 1) * (soldier[b] === 1 ? 0.6 : 1) * ca * guard(w, b) * DT * power(w, a)) / toughness(w, b);
-  u.hp[a] -= (KIND_DMG[u.kind[b]] * (soldier[b] === 1 ? 2.2 : 1) * (soldier[a] === 1 ? 0.6 : 1) * cb * guard(w, a) * DT * 0.8 * power(w, b)) / toughness(w, a);
-  u.bubble[a] = BUB.FIGHT;
-  u.bubble[b] = BUB.FIGHT;
-  // the attacker turns to face the one it hits
-  if (Math.abs(u.x[b] - u.x[a]) > 0.05) u.face[a] = u.x[b] < u.x[a] ? 1 : 0;
-  if (u.kind[b] < 4) {
-    if (u.state[b] !== ST.FIGHT) releaseJob(w, b);
-    u.state[b] = ST.FIGHT;
-    u.timer[b] = 0.6;
-  } else if (u.state[b] !== ST.FLEE) {
-    u.state[b] = ST.FLEE;
-    u.timer[b] = 2.5;
-    const dx = u.x[b] - u.x[a];
-    const dy = u.y[b] - u.y[a];
-    const d = Math.max(0.1, Math.hypot(dx, dy));
-    u.tx[b] = u.x[b] + (dx / d) * 6;
-    u.ty[b] = u.y[b] + (dy / d) * 6;
-  }
-  if (u.hp[b] <= 0) {
-    const cause = u.kind[a] === KIND.WOLF ? 'wolf' : u.kind[a] === KIND.BEAR ? 'bear' : u.kind[a] < 4 ? 'war' : 'wounds';
-    killUnit(w, b, cause);
-    // a person who kills a person in battle may be hardened by it
-    if (u.kind[a] < 4 && u.kind[b] < 4 && chanceOf(w, a, 19, 0.1)) gainTrait(w, a, TRAIT.BRAVE, 'in battle');
-    u.hunger[a] = Math.max(0, u.hunger[a] - 60);
-    u.state[a] = ST.IDLE;
-    u.target[a] = -1;
-    u.timer[a] = u.kind[a] < 4 ? 0.3 : 3;
-  }
-}
-
-function updateAnimal(w: World, i: number): void {
-  const u = w.units;
-  const kind = u.kind[i];
-  const st = u.state[i];
-  u.moving[i] = 0;
-  const speed = KIND_SPEED[kind];
-  if (st === ST.FLEE) {
-    u.timer[i] -= DT;
-    moveDirect(w, i, u.tx[i], u.ty[i], speed * 1.3);
-    if (u.timer[i] <= 0) u.state[i] = ST.IDLE;
-    return;
-  }
-  if (u.timer[i] <= 0 && st === ST.IDLE && w.tick % 5 === 0 && w.rng.chance(kind === KIND.SHEEP ? 0.02 : 0.01) && (kind === KIND.SHEEP || u.hunger[i] < 30)) {
-    let near = 0;
-    queryNear(w, u.x[i], u.y[i], 6, (j: number) => {
-      if (u.kind[j] === kind) near++;
-    });
-    if (near < (kind === KIND.SHEEP ? 8 : 3) && w.units.count - w.units.free.length < 1800) {
-      spawnUnit(w, kind, u.x[i] + w.rng.range(-1, 1), u.y[i] + w.rng.range(-1, 1), -1, 0);
-    }
-  }
-  if (kind !== KIND.SHEEP) {
-    u.hunger[i] += KIND_HUNGER[kind] * DT;
-    if (u.hunger[i] > 120) u.hp[i] -= 0.5 * DT;
-    if (st === ST.FIGHT) {
-      const t = u.target[i];
-      if (t < 0 || u.alive[t] === 0) {
-        u.state[i] = ST.IDLE;
-        return;
-      }
-      const dx = u.x[t] - u.x[i];
-      const dy = u.y[t] - u.y[i];
-      const d = Math.hypot(dx, dy);
-      if (d > 14) {
-        u.state[i] = ST.IDLE;
-        u.target[i] = -1;
-        return;
-      }
-      if (d < 0.9) hit(w, i, t);
-      else moveDirect(w, i, u.x[t], u.y[t], speed * 1.1);
-      return;
-    }
-    if (u.hunger[i] > 35 && st === ST.IDLE && u.timer[i] <= 0) {
-      let best = -1;
-      let bd = 1e9;
-      queryNear(w, u.x[i], u.y[i], 9, (j: number) => {
-        const kj = u.kind[j];
-        if (u.alive[j] === 0 || kj === KIND.WOLF || kj === KIND.BEAR) return;
-        const d = (u.x[j] - u.x[i]) * (u.x[j] - u.x[i]) + (u.y[j] - u.y[i]) * (u.y[j] - u.y[i]);
-        if (d < bd) {
-          bd = d;
-          best = j;
-        }
-      });
-      if (best >= 0) {
-        u.target[i] = best;
-        u.state[i] = ST.FIGHT;
-        return;
-      }
-      u.timer[i] = 2;
-    }
-  }
-  if (st === ST.IDLE) {
-    u.timer[i] -= DT;
-    if (u.timer[i] <= 0) {
-      u.tx[i] = u.x[i] + w.rng.range(-5, 5);
-      u.ty[i] = u.y[i] + w.rng.range(-5, 5);
-      u.state[i] = ST.WALK;
-    }
-  } else if (st === ST.WALK) {
-    if (moveDirect(w, i, u.tx[i], u.ty[i], speed * 0.6)) {
-      u.state[i] = ST.IDLE;
-      u.timer[i] = w.rng.range(1, 5);
-    }
-  }
 }
 
 export function updateUnit(w: World, i: number): void {

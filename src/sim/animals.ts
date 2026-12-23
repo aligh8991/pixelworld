@@ -1,0 +1,123 @@
+import { DT, T, ST, KIND, KIND_SPEED, KIND_HUNGER, SOLID } from '../shared/constants';
+import { queryNear } from './world';
+import { spawnUnit } from './units';
+import { hit } from './combat';
+import type { World } from './world';
+
+// The animals: sheep graze and wander, wolves and bears hunt what they meet when they are hungry. They walk straight (no paths), and never on water, lava or mountains, or through buildings.
+function animalWalkable(w: World, x: number, y: number): boolean {
+  const n = w.size;
+  if (x < 0 || y < 0 || x >= n || y >= n) return false;
+  const idx = Math.floor(y) * n + Math.floor(x);
+  const t = w.type[idx];
+  if (t <= T.OCEAN || t === T.LAVA || t === T.MOUNTAIN) return false;
+  return SOLID[w.bld[idx]] === 0;
+}
+
+function moveDirect(w: World, i: number, tx: number, ty: number, speed: number): boolean {
+  const u = w.units;
+  const dx = tx - u.x[i];
+  const dy = ty - u.y[i];
+  const dist = Math.hypot(dx, dy);
+  const step = speed * DT;
+  u.moving[i] = 1;
+  if (Math.abs(dx) > 0.02) u.face[i] = dx < 0 ? 1 : 0;
+  if (dist <= step) {
+    u.x[i] = tx;
+    u.y[i] = ty;
+    return true;
+  }
+  const nx = u.x[i] + (dx / dist) * step;
+  const ny = u.y[i] + (dy / dist) * step;
+  if (animalWalkable(w, nx, ny)) {
+    u.x[i] = nx;
+    u.y[i] = ny;
+    return false;
+  }
+  if (animalWalkable(w, nx, u.y[i])) {
+    u.x[i] = nx;
+    return false;
+  }
+  if (animalWalkable(w, u.x[i], ny)) {
+    u.y[i] = ny;
+    return false;
+  }
+  return true;
+}
+
+export function updateAnimal(w: World, i: number): void {
+  const u = w.units;
+  const kind = u.kind[i];
+  const st = u.state[i];
+  u.moving[i] = 0;
+  const speed = KIND_SPEED[kind];
+  if (st === ST.FLEE) {
+    u.timer[i] -= DT;
+    moveDirect(w, i, u.tx[i], u.ty[i], speed * 1.3);
+    if (u.timer[i] <= 0) u.state[i] = ST.IDLE;
+    return;
+  }
+  if (u.timer[i] <= 0 && st === ST.IDLE && w.tick % 5 === 0 && w.rng.chance(kind === KIND.SHEEP ? 0.02 : 0.01) && (kind === KIND.SHEEP || u.hunger[i] < 30)) {
+    let near = 0;
+    queryNear(w, u.x[i], u.y[i], 6, (j: number) => {
+      if (u.kind[j] === kind) near++;
+    });
+    if (near < (kind === KIND.SHEEP ? 8 : 3) && w.units.count - w.units.free.length < 1800) {
+      spawnUnit(w, kind, u.x[i] + w.rng.range(-1, 1), u.y[i] + w.rng.range(-1, 1), -1, 0);
+    }
+  }
+  if (kind !== KIND.SHEEP) {
+    u.hunger[i] += KIND_HUNGER[kind] * DT;
+    if (u.hunger[i] > 120) u.hp[i] -= 0.5 * DT;
+    if (st === ST.FIGHT) {
+      const t = u.target[i];
+      if (t < 0 || u.alive[t] === 0) {
+        u.state[i] = ST.IDLE;
+        return;
+      }
+      const dx = u.x[t] - u.x[i];
+      const dy = u.y[t] - u.y[i];
+      const d = Math.hypot(dx, dy);
+      if (d > 14) {
+        u.state[i] = ST.IDLE;
+        u.target[i] = -1;
+        return;
+      }
+      if (d < 0.9) hit(w, i, t);
+      else moveDirect(w, i, u.x[t], u.y[t], speed * 1.1);
+      return;
+    }
+    if (u.hunger[i] > 35 && st === ST.IDLE && u.timer[i] <= 0) {
+      let best = -1;
+      let bd = 1e9;
+      queryNear(w, u.x[i], u.y[i], 9, (j: number) => {
+        const kj = u.kind[j];
+        if (u.alive[j] === 0 || kj === KIND.WOLF || kj === KIND.BEAR) return;
+        const d = (u.x[j] - u.x[i]) * (u.x[j] - u.x[i]) + (u.y[j] - u.y[i]) * (u.y[j] - u.y[i]);
+        if (d < bd) {
+          bd = d;
+          best = j;
+        }
+      });
+      if (best >= 0) {
+        u.target[i] = best;
+        u.state[i] = ST.FIGHT;
+        return;
+      }
+      u.timer[i] = 2;
+    }
+  }
+  if (st === ST.IDLE) {
+    u.timer[i] -= DT;
+    if (u.timer[i] <= 0) {
+      u.tx[i] = u.x[i] + w.rng.range(-5, 5);
+      u.ty[i] = u.y[i] + w.rng.range(-5, 5);
+      u.state[i] = ST.WALK;
+    }
+  } else if (st === ST.WALK) {
+    if (moveDirect(w, i, u.tx[i], u.ty[i], speed * 0.6)) {
+      u.state[i] = ST.IDLE;
+      u.timer[i] = w.rng.range(1, 5);
+    }
+  }
+}
