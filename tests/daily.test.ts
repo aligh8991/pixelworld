@@ -8,19 +8,27 @@ import { setLaws } from '../src/sim/laws';
 import { isRanked } from '../src/sim/duties';
 import { ACT, startRoutine, activityName } from '../src/sim/daily';
 import { flatWorld } from './helpers';
-import type { World } from '../src/sim/world';
+import type { World, Kingdom } from '../src/sim/world';
 
 // The daily routines: a villager on a stroll may go home to rest, drink and talk at the tavern or pray at the temple.
+
+// a finished 2x2 building, as the game makes one: four pieces in the plan, one for each tile (v is the piece), and the building on every tile
+function build(w: World, kd: Kingdom, t: number, x: number, y: number): void {
+  for (let p = 0; p < 4; p++) {
+    const px = x + (p & 1);
+    const py = y + (p >> 1);
+    kd.plan.push({ t, v: p, x: px, y: py, w: 0, s: 0, work: 1, st: 2, stage: 0, gen: false });
+    w.bld[py * 64 + px] = t;
+  }
+}
 
 function village(routines: boolean) {
   const w = flatWorld(64, 3);
   if (routines) setLaws(w, { routines: true });
   const kd = createKingdom(w, KIND.HUMAN, 20, 20);
   kd.food = 500;
-  kd.plan.push({ t: B.HOUSE, v: 0, x: 24, y: 24, w: 0, s: 0, work: 1, st: 2, stage: 0, gen: false });
-  w.bld[24 * 64 + 24] = B.HOUSE;
-  kd.plan.push({ t: BX.TAVERN, v: 0, x: 36, y: 28, w: 0, s: 0, work: 1, st: 2, stage: 0, gen: false });
-  w.bld[28 * 64 + 36] = BX.TAVERN;
+  build(w, kd, B.HOUSE, 24, 24);
+  build(w, kd, BX.TAVERN, 36, 28);
   for (let k = 0; k < 6; k++) spawnUnit(w, KIND.HUMAN, 30.5 + k, 30.5, kd.id, 20);
   return { w, kd };
 }

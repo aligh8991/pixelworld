@@ -22,8 +22,13 @@ function forge(crafting: boolean, smithy: boolean) {
   kd.food = 500;
   kd.iron = 10;
   if (smithy) {
-    kd.plan.push({ t: BX.SMITHY, v: 0, x: 26, y: 24, w: 0, s: 0, work: 1, st: 2, stage: 0, gen: false });
-    w.bld[24 * 64 + 26] = BX.SMITHY;
+    // a finished 2x2 building, as the game makes one: four pieces in the plan, one for each tile (v is the piece), and the building on every tile
+    for (let p = 0; p < 4; p++) {
+      const px = 26 + (p & 1);
+      const py = 24 + (p >> 1);
+      kd.plan.push({ t: BX.SMITHY, v: p, x: px, y: py, w: 0, s: 0, work: 1, st: 2, stage: 0, gen: false });
+      w.bld[py * 64 + px] = BX.SMITHY;
+    }
   }
   for (let k = 0; k < 8; k++) spawnUnit(w, KIND.HUMAN, 30.5 + k, 30.5, kd.id, 20);
   return { w, kd };
@@ -43,10 +48,12 @@ describe('smithing', () => {
   it('forges iron for a soldier who has none of his own, and uses one ore', () => {
     const { w, kd } = forge(true, true);
     const { smith, soldiers } = people(w);
+    // the smithy itself uses a little iron every tick, so the ore is compared with what it was just before
+    const before = kd.iron;
     const j = forgeArmour(w, smith);
     expect(soldiers).toContain(j);
     expect(loadoutOf(w, j)!.metal).toBe(TIER.IRON);
-    expect(kd.iron).toBe(9);
+    expect(kd.iron).toBeCloseTo(before - 1, 6);
     expect(forgedCount(w)).toBe(1);
     // the other soldier is next, and then there is nobody left to forge for
     const k = forgeArmour(w, smith);
@@ -71,7 +78,7 @@ describe('smithing', () => {
 
   it('sends a smith to the smithy and lets him forge there, and only a village that has a smithy', () => {
     const { w } = forge(true, true);
-    const { smith } = people(w);
+    const { smith, soldiers } = people(w);
     w.pathBudget = 14;
     expect(startRoutine(w, smith, ACT.CRAFT)).toBe(true);
     expect(activityName(w, smith)).toBe('Heading to the smithy');
@@ -79,7 +86,7 @@ describe('smithing', () => {
     for (let t = 0; t < 1500 && !done; t++) {
       step(w);
       // the soldiers stay soldiers for the test
-      for (let i = 0; i < w.units.count; i++) if (loadoutOf(w, i) === null && w.units.alive[i] === 1 && i >= w.units.count - 2) soldier[i] = 1;
+      for (const j of soldiers) soldier[j] = 1;
       done = forgedCount(w) >= 1;
     }
     expect(done).toBe(true);
