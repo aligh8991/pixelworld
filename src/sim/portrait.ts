@@ -1,4 +1,5 @@
-import { KIND, KIND_NAMES } from '../shared/constants';
+import { KIND_NAMES } from '../shared/constants';
+import { isBoat, isPerson } from '../shared/creatures';
 import { knowledgeLines } from './knowledge';
 import { carriedText } from './gear';
 import { CLAN_NAMES, personName, personTraits, clanOf, motherOf, fatherOf, spouseOf, childrenOf, herdAround, kingdomFaith, kingdomCulture, kingdomTongue, moodWord } from './culture';
@@ -18,7 +19,7 @@ function kidsOf(w: World, i: number): number[] {
   const u = w.units;
   const out: number[] = [];
   for (let j = 0; j < u.count; j++) {
-    if (j === i || u.alive[j] !== 1 || u.kind[j] > KIND.BEAR) continue;
+    if (j === i || u.alive[j] !== 1 || isBoat(u.kind[j])) continue;
     if (motherOf(w, j) === i || fatherOf(w, j) === i) out.push(j);
   }
   out.sort((a, b) => u.age[b] - u.age[a]);
@@ -39,7 +40,7 @@ function familyLines(w: World, i: number): string[] {
   const kids = childrenOf(w, i);
   if (kids > 0) out.push('Children: ' + kids);
   // the children of a person are named one by one, with their ages (so the window of a couple tells of the same children twice, once from each parent)
-  if (kids > 0 && w.units.kind[i] < 4) {
+  if (kids > 0 && isPerson(w.units.kind[i])) {
     const named = kidsOf(w, i);
     for (const c of named.slice(0, KID_LINES)) {
       out.push((w.units.sex[c] === 0 ? 'Son ' : 'Daughter ') + personName(w, c) + ', age ' + Math.floor(w.units.age[c]));
@@ -84,7 +85,7 @@ export function kingdomLines(w: World, kd: Kingdom): string[] {
   const counts: Record<number, number> = {};
   const u = w.units;
   for (let i = 0; i < u.count; i++) {
-    if (u.alive[i] === 1 && u.kind[i] < 4 && u.kingdom[i] === kd.id) {
+    if (u.alive[i] === 1 && isPerson(u.kind[i]) && u.kingdom[i] === kd.id) {
       const c = clanOf(w, i);
       counts[c] = (counts[c] || 0) + 1;
     }

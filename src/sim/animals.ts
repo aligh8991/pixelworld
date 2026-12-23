@@ -1,10 +1,12 @@
-import { DT, T, ST, KIND, KIND_SPEED, KIND_HUNGER, SOLID } from '../shared/constants';
+import { DT, T, ST, KIND_SPEED, KIND_HUNGER, SOLID } from '../shared/constants';
+import { CREATURES, isPredator } from '../shared/creatures';
 import { queryNear } from './world';
 import { spawnUnit } from './units';
 import { hit } from './combat';
 import type { World } from './world';
 
-// The animals: sheep graze and wander, wolves and bears hunt what they meet when they are hungry. They walk straight (no paths), and never on water, lava or mountains, or through buildings.
+// The animals: the ones that graze wander and breed; a predator is hungry and hunts what it meets (whatever is not a predator itself). What differs from one animal to another is in the table of creatures (see creatures.ts).
+// They walk straight (no paths), and never on water, lava or mountains, or through buildings.
 function animalWalkable(w: World, x: number, y: number): boolean {
   const n = w.size;
   if (x < 0 || y < 0 || x >= n || y >= n) return false;
@@ -48,6 +50,7 @@ function moveDirect(w: World, i: number, tx: number, ty: number, speed: number):
 export function updateAnimal(w: World, i: number): void {
   const u = w.units;
   const kind = u.kind[i];
+  const c = CREATURES[kind];
   const st = u.state[i];
   u.moving[i] = 0;
   const speed = KIND_SPEED[kind];
@@ -57,16 +60,17 @@ export function updateAnimal(w: World, i: number): void {
     if (u.timer[i] <= 0) u.state[i] = ST.IDLE;
     return;
   }
-  if (u.timer[i] <= 0 && st === ST.IDLE && w.tick % 5 === 0 && w.rng.chance(kind === KIND.SHEEP ? 0.02 : 0.01) && (kind === KIND.SHEEP || u.hunger[i] < 30)) {
+  // young are born to an animal that has room in its herd (and, for a predator, is fed)
+  if (u.timer[i] <= 0 && st === ST.IDLE && w.tick % 5 === 0 && w.rng.chance(c.breed) && (!c.predator || u.hunger[i] < 30)) {
     let near = 0;
     queryNear(w, u.x[i], u.y[i], 6, (j: number) => {
       if (u.kind[j] === kind) near++;
     });
-    if (near < (kind === KIND.SHEEP ? 8 : 3) && w.units.count - w.units.free.length < 1800) {
+    if (near < c.crowd && w.units.count - w.units.free.length < 1800) {
       spawnUnit(w, kind, u.x[i] + w.rng.range(-1, 1), u.y[i] + w.rng.range(-1, 1), -1, 0);
     }
   }
-  if (kind !== KIND.SHEEP) {
+  if (c.predator) {
     u.hunger[i] += KIND_HUNGER[kind] * DT;
     if (u.hunger[i] > 120) u.hp[i] -= 0.5 * DT;
     if (st === ST.FIGHT) {
@@ -91,8 +95,7 @@ export function updateAnimal(w: World, i: number): void {
       let best = -1;
       let bd = 1e9;
       queryNear(w, u.x[i], u.y[i], 9, (j: number) => {
-        const kj = u.kind[j];
-        if (u.alive[j] === 0 || kj === KIND.WOLF || kj === KIND.BEAR) return;
+        if (u.alive[j] === 0 || isPredator(u.kind[j])) return;
         const d = (u.x[j] - u.x[i]) * (u.x[j] - u.x[i]) + (u.y[j] - u.y[i]) * (u.y[j] - u.y[i]);
         if (d < bd) {
           bd = d;

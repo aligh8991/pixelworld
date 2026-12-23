@@ -1,7 +1,7 @@
 import { newImg, setPx, fillRect, outlineImg } from './img';
 import type { Img } from './img';
 import { ramp, pick, bayer, hexc, mix, colorRamp, rgba } from './color';
-import { KINGDOM_COLORS } from '../../shared/constants';
+import { KINGDOM_COLORS, KIND } from '../../shared/constants';
 
 export const SHIP_W = 44;
 export const SHIP_H = 36;
@@ -28,6 +28,7 @@ interface Dim {
   sailH: number;
   beam: number;
 }
+// by ship: the fishing boat, the trade ship and the transport
 const DIM: Dim[] = [
   { len: 20, hull: 6, mast: 9, sail: 7, sailH: 7, beam: 8 },
   { len: 28, hull: 8, mast: 17, sail: 13, sailH: 11, beam: 11 },
@@ -51,8 +52,9 @@ function drawSail(img: Img, race: number, kc: number[], x0: number, y0: number, 
   }
 }
 
+// the picture of a ship; kind is the kind of the unit (a fishing boat, a trade ship or a transport)
 export function shipImg(kind: number, race: number, heading: number, frame: number, colorHex: string): Img {
-  const d = DIM[Math.max(0, Math.min(2, kind - 7))];
+  const d = DIM[Math.max(0, Math.min(2, kind - KIND.FISHBOAT))];
   const img = newImg(SHIP_W, SHIP_H);
   const kc = colorRamp(colorHex);
   const hullPal = HULL[race];
@@ -77,7 +79,7 @@ export function shipImg(kind: number, race: number, heading: number, frame: numb
         if (race === 1 && y === top + 1) v = 3.8;
         setPx(img, x, y, pick(hullPal, Math.round(v + (bayer(x, y) - 0.5) * 0.5)));
       }
-      if (kind === 9 && (x - x0) % 4 === 1 && x > x0 + 2 && x < x1 - 3) {
+      if (kind === KIND.TRANSPORT && (x - x0) % 4 === 1 && x > x0 + 2 && x < x1 - 3) {
         for (let y = top + 1; y < top + 4; y++) setPx(img, x, y, pick(kc, (x - x0) % 8 === 1 ? 2 : 3));
       }
     }
@@ -95,12 +97,12 @@ export function shipImg(kind: number, race: number, heading: number, frame: numb
     const deck = waterY - d.hull;
     for (let y = deck - d.mast; y < deck; y++) setPx(img, mx, y, pick(MAST, 1));
     drawSail(img, race, kc, mx + 1, deck - d.mast + 1, d.sail, d.sailH, frame, false);
-    if (kind === 9) {
+    if (kind === KIND.TRANSPORT) {
       const mx2 = cx + Math.floor(d.len * 0.22);
       for (let y = deck - d.mast + 4; y < deck; y++) setPx(img, mx2, y, pick(MAST, 1));
       drawSail(img, race, kc, mx2 + 1, deck - d.mast + 5, 8, 8, frame, false);
     }
-    if (kind === 8) {
+    if (kind === KIND.TRADESHIP) {
       fillRect(img, x0 + 3, deck - 2, 3, 3, pick(HULL[0], 2));
       fillRect(img, x0 + 7, deck - 2, 3, 3, pick(HULL[0], 1));
     }
