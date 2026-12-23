@@ -1,23 +1,24 @@
-import { DT, T, ST, KIND_SPEED, KIND_HUNGER, SOLID } from '../shared/constants';
-import { CREATURES, isPredator } from '../shared/creatures';
+import { DT, ST, KIND_SPEED, KIND_HUNGER, SOLID } from '../shared/constants';
+import { CREATURES, isPredator, domainOf, DOMAIN } from '../shared/creatures';
+import { enters } from '../shared/habitat';
 import { queryNear } from './world';
 import { spawnUnit } from './units';
 import { hit } from './combat';
 import type { World } from './world';
 
-// The animals: the ones that graze wander and breed; a predator is hungry and hunts what it meets (whatever is not a predator itself). What differs from one animal to another is in the table of creatures (see creatures.ts).
-// They walk straight (no paths), and never on water, lava or mountains, or through buildings.
-function animalWalkable(w: World, x: number, y: number): boolean {
+// The animals: the ones that graze wander and breed; a predator is hungry and hunts what it meets on the land (whatever is not a predator itself). What differs from one animal to another is in the table of creatures (see creatures.ts).
+// They move straight (no paths), each in its own domain (see enters in shared/habitat.ts): the land animals never on water, lava or mountains or through buildings, the fish only in the sea, the birds anywhere.
+function canEnter(w: World, kind: number, x: number, y: number): boolean {
   const n = w.size;
   if (x < 0 || y < 0 || x >= n || y >= n) return false;
   const idx = Math.floor(y) * n + Math.floor(x);
-  const t = w.type[idx];
-  if (t <= T.OCEAN || t === T.LAVA || t === T.MOUNTAIN) return false;
-  return SOLID[w.bld[idx]] === 0;
+  if (!enters(kind, w.type[idx])) return false;
+  return domainOf(kind) !== DOMAIN.LAND || SOLID[w.bld[idx]] === 0;
 }
 
 function moveDirect(w: World, i: number, tx: number, ty: number, speed: number): boolean {
   const u = w.units;
+  const kind = u.kind[i];
   const dx = tx - u.x[i];
   const dy = ty - u.y[i];
   const dist = Math.hypot(dx, dy);
@@ -31,20 +32,28 @@ function moveDirect(w: World, i: number, tx: number, ty: number, speed: number):
   }
   const nx = u.x[i] + (dx / dist) * step;
   const ny = u.y[i] + (dy / dist) * step;
-  if (animalWalkable(w, nx, ny)) {
+  if (canEnter(w, kind, nx, ny)) {
     u.x[i] = nx;
     u.y[i] = ny;
     return false;
   }
-  if (animalWalkable(w, nx, u.y[i])) {
+  if (canEnter(w, kind, nx, u.y[i])) {
     u.x[i] = nx;
     return false;
   }
-  if (animalWalkable(w, u.x[i], ny)) {
+  if (canEnter(w, kind, u.x[i], ny)) {
     u.y[i] = ny;
     return false;
   }
   return true;
+}
+
+// how many of this kind are alive in the whole world
+function countOf(w: World, kind: number): number {
+  const u = w.units;
+  let n = 0;
+  for (let j = 0; j < u.count; j++) if (u.alive[j] === 1 && u.kind[j] === kind) n++;
+  return n;
 }
 
 export function updateAnimal(w: World, i: number): void {
@@ -60,13 +69,13 @@ export function updateAnimal(w: World, i: number): void {
     if (u.timer[i] <= 0) u.state[i] = ST.IDLE;
     return;
   }
-  // young are born to an animal that has room in its herd (and, for a predator, is fed)
+  // young are born to an animal that has room in its herd and in the world (and, for a predator, is fed)
   if (u.timer[i] <= 0 && st === ST.IDLE && w.tick % 5 === 0 && w.rng.chance(c.breed) && (!c.predator || u.hunger[i] < 30)) {
     let near = 0;
     queryNear(w, u.x[i], u.y[i], 6, (j: number) => {
       if (u.kind[j] === kind) near++;
     });
-    if (near < c.crowd && w.units.count - w.units.free.length < 1800) {
+    if (near < c.crowd && w.units.count - w.units.free.length < 1800 && (c.cap === 0 || countOf(w, kind) < c.cap)) {
       spawnUnit(w, kind, u.x[i] + w.rng.range(-1, 1), u.y[i] + w.rng.range(-1, 1), -1, 0);
     }
   }
@@ -95,7 +104,8 @@ export function updateAnimal(w: World, i: number): void {
       let best = -1;
       let bd = 1e9;
       queryNear(w, u.x[i], u.y[i], 9, (j: number) => {
-        if (u.alive[j] === 0 || isPredator(u.kind[j])) return;
+        // a hunter on the land goes after what walks on the land: not the fish in the sea, not the birds in the air
+        if (u.alive[j] === 0 || isPredator(u.kind[j]) || domainOf(u.kind[j]) !== DOMAIN.LAND) return;
         const d = (u.x[j] - u.x[i]) * (u.x[j] - u.x[i]) + (u.y[j] - u.y[i]) * (u.y[j] - u.y[i]);
         if (d < bd) {
           bd = d;
