@@ -32,8 +32,8 @@ export { kingdomInfos, buildStats, inspectAt } from './inspect';
 // - hunger off: nobody is hungry any more, so nobody starves;
 // - births off: a woman who is with child is not, so no child is born.
 // Each only touches the one who was there before the work of the tick and is still there after it (see pid in world.ts), never a newborn who took the place of someone who died.
-// With the routines law on, the daily routines of the villagers are followed and started right after their work (see daily.ts).
-// With all three laws of life on and the routines off (the usual in a bare world) nothing here runs but the checks.
+// With the routines law or the hunting law on, the daily routines and the hunts of the villagers are followed and started right after their work (see daily.ts).
+// With all three laws of life on and the other two off (the usual in a bare world) nothing here runs but the checks.
 export function step(w: World): void {
   w.tick++;
   w.pathBudget = 14;
@@ -46,7 +46,7 @@ export function step(w: World): void {
   const aging = lawOn(w, 'aging');
   const births = lawOn(w, 'births');
   const hunger = lawOn(w, 'hunger');
-  const routines = lawOn(w, 'routines');
+  const routines = lawOn(w, 'routines') || lawOn(w, 'hunting');
   const plain = aging && births && hunger && !routines;
   // start at a different unit every tick so the shared path budget does not always go to the same people
   const total = u.count;
