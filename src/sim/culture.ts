@@ -1,4 +1,5 @@
 import { KIND, YEAR_SEC, DT, ADULT_AGE, MAX_UNITS } from '../shared/constants';
+import { isAnimal, isBoat, isPerson } from '../shared/creatures';
 import { BX } from '../shared/buildings';
 import { TRAIT, TRAITS } from '../shared/traits';
 import { lawsOf } from './laws';
@@ -41,7 +42,7 @@ export const CULTURES = ['martial', 'scholarly', 'mercantile', 'pious'];
 
 export const TRAIT_NAMES = ['brave', 'timid', 'kind', 'greedy', 'clever', 'strong', 'lazy', 'hardy'];
 
-// animals have their own names and traits, by kind: sheep, wolf and bear
+// animals have their own names and traits, by kind: one list of names for each animal, in the order of the animals in the table of creatures (a test keeps them in step)
 export const ANIMAL_TRAITS = ['gentle', 'skittish', 'bold', 'greedy', 'lazy', 'swift', 'curious', 'stubborn'];
 export const ANIMAL_NAMES: string[][] = [
   ['Woolly', 'Daisy', 'Clover', 'Biscuit', 'Puff', 'Maple', 'Nibbles', 'Fleece'],
@@ -66,16 +67,14 @@ const TONGUES: Tongue[] = [
 ];
 const DIALECTS = ['Northern', 'Southern', 'Eastern', 'Western'];
 
-// people are kinds 0 to 3, animals 4 to 6 (boats come after them)
-export function isAnimal(kind: number): boolean {
-  return kind >= KIND.SHEEP && kind <= KIND.BEAR;
-}
+// whether the kind is an animal (see creatures.ts; the families and names of animals are kept here)
+export { isAnimal };
 
 function raceOfUnit(w: World, unit: number): number {
   const k = w.units.kingdom[unit];
   if (k >= 0 && w.kingdoms[k]) return w.kingdoms[k].race;
   const kind = w.units.kind[unit];
-  return kind < 4 ? kind : 0;
+  return isPerson(kind) ? kind : 0;
 }
 
 // the name of a person, in the language of their race, or of an animal from the names of its kind; it is worked out from the name seed that stays with the person (see Units.nameSeed in world.ts)
@@ -187,7 +186,7 @@ function slotOf(w: World, pid: number): number {
 
 function livingSlot(w: World, pid: number): number {
   const j = slotOf(w, pid);
-  return j >= 0 && w.units.kind[j] <= KIND.BEAR ? j : -1;
+  return j >= 0 && !isBoat(w.units.kind[j]) ? j : -1;
 }
 
 interface FamilySave {
@@ -206,7 +205,7 @@ export function exportFamilies(w: World): FamilySave {
   const u = w.units;
   const seen: number[][] = [];
   for (let i = 0; i < u.count; i++) {
-    if (u.alive[i] === 1 && u.kind[i] <= KIND.BEAR && u.pid[i] !== 0 && f.owner[i] === u.pid[i]) seen.push([i, u.pid[i], f.clan[i]]);
+    if (u.alive[i] === 1 && !isBoat(u.kind[i]) && u.pid[i] !== 0 && f.owner[i] === u.pid[i]) seen.push([i, u.pid[i], f.clan[i]]);
   }
   const kin: number[][] = [];
   kinOf(w).forEach((v, pid) => kin.push([pid, v[0], v[1], v[2]]));
@@ -310,7 +309,7 @@ export function childrenOf(w: World, i: number): number {
   const pid = u.pid[i];
   let c = 0;
   for (let j = 0; j < u.count; j++) {
-    if (u.alive[j] !== 1 || u.kind[j] > KIND.BEAR) continue;
+    if (u.alive[j] !== 1 || isBoat(u.kind[j])) continue;
     const k = kin.get(u.pid[j]);
     if (k && (k[0] === pid || k[1] === pid)) c++;
   }
@@ -351,7 +350,7 @@ function assignParents(w: World, f: Family, i: number): void {
   let dad = -1;
   let dd = 14 * 14;
   for (let j = 0; j < u.count; j++) {
-    if (j === i || u.alive[j] !== 1 || u.kind[j] > KIND.DWARF || u.kingdom[j] !== u.kingdom[i] || u.age[j] < ADULT_AGE) continue;
+    if (j === i || u.alive[j] !== 1 || !isPerson(u.kind[j]) || u.kingdom[j] !== u.kingdom[i] || u.age[j] < ADULT_AGE) continue;
     const d = (u.x[j] - u.x[i]) * (u.x[j] - u.x[i]) + (u.y[j] - u.y[i]) * (u.y[j] - u.y[i]);
     if (u.sex[j] === 1 && u.ty[j] > 45 && d < md) {
       md = d;
@@ -380,7 +379,7 @@ function mourn(w: World, i: number): void {
   if (!k) return;
   for (const p of [k[0], k[1]]) {
     const j = livingSlot(w, p);
-    if (j >= 0 && w.units.kind[j] < 4 && chanceOf(w, j, 13, 0.25)) gainTrait(w, j, TRAIT.PIOUS, 'in grief for a lost child');
+    if (j >= 0 && isPerson(w.units.kind[j]) && chanceOf(w, j, 13, 0.25)) gainTrait(w, j, TRAIT.PIOUS, 'in grief for a lost child');
   }
 }
 
@@ -391,7 +390,7 @@ function pruneKin(w: World): void {
   const u = w.units;
   const keep = new Set<number>();
   for (let i = 0; i < u.count; i++) {
-    if (u.alive[i] !== 1 || u.kind[i] > KIND.BEAR || u.pid[i] === 0) continue;
+    if (u.alive[i] !== 1 || isBoat(u.kind[i]) || u.pid[i] === 0) continue;
     const mine = new Set<number>([u.pid[i]]);
     let frontier = [u.pid[i]];
     for (let g = 0; g < KIN_DEPTH; g++) {
@@ -468,7 +467,7 @@ function marry(w: World): void {
     if (b !== undefined) wed.delete(b);
   }
   for (let i = 0; i < u.count; i++) {
-    if (u.alive[i] !== 1 || u.kind[i] > KIND.DWARF || u.sex[i] !== 1 || u.age[i] < ADULT_AGE || u.kingdom[i] < 0 || wed.has(u.pid[i])) continue;
+    if (u.alive[i] !== 1 || !isPerson(u.kind[i]) || u.sex[i] !== 1 || u.age[i] < ADULT_AGE || u.kingdom[i] < 0 || wed.has(u.pid[i])) continue;
     if (!chanceOf(w, i, 29, MARRY_CHANCE)) continue;
     let best = -1;
     let bd = MARRY_RANGE * MARRY_RANGE;
@@ -497,18 +496,18 @@ export function updateCulture(w: World): void {
   const u = w.units;
   const f = familyOf(w);
   for (let i = 0; i < u.count; i++) {
-    if (u.kind[i] > KIND.BEAR) continue;
+    if (isBoat(u.kind[i])) continue;
     if (u.alive[i] !== 1) {
       // someone who has died since the last second (a place that was used again by someone new before this second is not noticed)
       if (f.owner[i] !== 0) {
-        if (f.owner[i] === u.pid[i] && u.kind[i] < 4 && u.age[i] < ADULT_AGE) mourn(w, i);
+        if (f.owner[i] === u.pid[i] && isPerson(u.kind[i]) && u.age[i] < ADULT_AGE) mourn(w, i);
         f.owner[i] = 0;
       }
       continue;
     }
     if (fresh(w, f, i) && u.age[i] < 1.5 && (u.kingdom[i] >= 0 || isAnimal(u.kind[i]))) assignParents(w, f, i);
     // a person who is starving may be hardened by it
-    if (u.kind[i] < 4 && u.hunger[i] > 75 && chanceOf(w, i, 17, 0.01)) gainTrait(w, i, TRAIT.TOUGH, 'after surviving a famine');
+    if (isPerson(u.kind[i]) && u.hunger[i] > 75 && chanceOf(w, i, 17, 0.01)) gainTrait(w, i, TRAIT.TOUGH, 'after surviving a famine');
   }
   if (w.tick % 100 === 0) marry(w);
   // every two minutes of game time
@@ -549,7 +548,7 @@ export function moodScore(w: World, i: number): number {
   const traits = personTraits(w, i);
   if (traits.indexOf('kind') >= 0 || traits.indexOf('hardy') >= 0) m += 5;
   if (traits.indexOf('greedy') >= 0 || traits.indexOf('lazy') >= 0 || traits.indexOf('timid') >= 0) m -= 5;
-  if (u.kind[i] < 4) {
+  if (isPerson(u.kind[i])) {
     m += modsOf(w, i).happy;
     if (k >= 0 && w.kingdoms[k] && hasTrait(w, i, TRAIT.PIOUS) && hasTemple(w, w.kingdoms[k])) m += HOLY_MOOD;
   }

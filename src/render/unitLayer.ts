@@ -1,5 +1,6 @@
 import { Container, Sprite, Texture, Rectangle } from 'pixi.js';
 import { TILE, MAX_UNITS, BUB } from '../shared/constants';
+import { isPerson, isAnimal, isBoat, isPredator } from '../shared/creatures';
 import type { UnitFrame } from '../shared/protocol';
 import { unitKey, ROLE } from '../shared/look';
 import { getBubbleCanvas } from './sprites';
@@ -15,8 +16,6 @@ import { windTuning } from './windTuning';
 
 // art pixels walked per walking frame, so feet do not slide
 const STRIDE = 6;
-// unit kinds from this number up are ships
-const FIRST_SHIP = 7;
 // work bubbles show from this zoom (see GameRenderer)
 const NEAR_ZOOM = 1.6;
 // the first part of a swing, in which the one who is hit flashes red
@@ -62,7 +61,7 @@ interface Ghost {
 // in a fight they swing it much faster, lunge at the enemy, and shake and flash red as the blow lands. New units fade in. Someone who dies falls over where they stood and fades away
 // (the blood and the body that stay behind are drawn by combatFx.ts). The gentle bob and the falling are left out on the low quality setting.
 // A person with a pose (resting, praying, talking, fishing, hunting, forging, drowning, burning, frozen, stunned: the role of the unit, see ROLE) is drawn in the pose, in two pictures that take turns;
-// a burning person who walks keeps the walking frames. Animals walk with the same cycle. Standing still, a sheep lowers its head to graze now and then, and a wolf or a bear lifts its head, for a moment (not on the low quality setting).
+// a burning person who walks keeps the walking frames. Animals walk with the same cycle. Standing still, a grazing animal lowers its head now and then, and a predator lifts its head, for a moment (not on the low quality setting).
 // Ships rock a little on the water, each at its own pace, besides the flapping of the sail they already had (not on the low quality setting).
 // What a person carries and wears (the gear byte of the frame) is part of the picture, so every kind of outfit is drawn once and kept in the atlas.
 // A ruler has a gold crown over the head and a mayor a green badge (see rankMarks.ts), drawn with the unit, so they show as far out as the people do.
@@ -278,7 +277,7 @@ export class UnitLayer {
         const kind = f.kind[k];
         const kg = f.kingdom[k];
         const flags = f.flags[k];
-        if (kind >= FIRST_SHIP) {
+        if (isBoat(kind)) {
           // ships: kingdom color on the sail, race style from the kingdom, heading from the way they are moving
           const meta = kg >= 0 ? kg * 2 : -1;
           const shipColor = meta >= 0 ? kmeta[meta] % 8 : NEUTRAL_COLOR;
@@ -314,7 +313,8 @@ export class UnitLayer {
           continue;
         }
         s.anchor.set(0.5, 1);
-        const color = kind < 4 && kg >= 0 ? kmeta[kg * 2] % 8 : NEUTRAL_COLOR;
+        const person = isPerson(kind);
+        const color = person && kg >= 0 ? kmeta[kg * 2] % 8 : NEUTRAL_COLOR;
         const bub = f.bubble[k];
         const role = f.role[k];
         const dir = flags & 1 ? -1 : 1;
@@ -333,7 +333,7 @@ export class UnitLayer {
           const type = swingKindOf(kind, role === ROLE.SOLDIER);
           const period = SWING_MS[type];
           const swing = swingPhase(now, id, period);
-          if (kind < 4) frame = 4 + (swing < period / 2 ? 0 : 1);
+          if (person) frame = 4 + (swing < period / 2 ? 0 : 1);
           lunge = Math.round(Math.sin((swing / period) * Math.PI) * 2) * dir;
           if (swing < FLASH_MS) {
             tint = 0xffb4b4;
@@ -347,10 +347,10 @@ export class UnitLayer {
           this.walkAcc[id] += d;
           frame = Math.floor(this.walkAcc[id] / STRIDE) & 3;
           if (frame & 1) lift = -1;
-        } else if (fancy && kind >= 4) {
-          // an animal standing still: a sheep lowers its head to graze a quarter of the time, a wolf or a bear lifts its head one time in eight, each out of step with the others
+        } else if (fancy && isAnimal(kind)) {
+          // an animal standing still: a grazing one lowers its head a quarter of the time, a predator lifts its head one time in eight, each out of step with the others
           const slot = (Math.floor(now / 700) + id * 5) & 7;
-          if (kind === 4 ? slot <= 1 : slot === 0) frame = HEAD_FRAME;
+          if (isPredator(kind) ? slot === 0 : slot <= 1) frame = HEAD_FRAME;
         } else if (fancy && ((Math.floor(now / 520) + id * 3) & 7) === 0) {
           // standing still: a gentle bob, a pixel up, now and then, and never at the same time as the neighbours
           lift = -1;
@@ -376,7 +376,7 @@ export class UnitLayer {
         shown++;
         // the crown of a ruler and the badge of a mayor, over the head
         const rank = flags & FLAG_RULER ? 1 : flags & FLAG_MAYOR ? 2 : 0;
-        if (rank > 0 && kind < 4) {
+        if (rank > 0 && person) {
           let m = this.markSprites[mshown];
           if (!m) {
             m = new Sprite();
