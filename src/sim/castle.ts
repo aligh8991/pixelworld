@@ -146,6 +146,30 @@ export function ringTiles(w: World, radii: number[], cx: number, cy: number): nu
   return out;
 }
 
+// The tiles that people can walk to from the center of a village over open ground (four steps at a time, no further than reach tiles from the center).
+// A wall tile that is not among them lies behind water or a mountain and nobody could ever build it, so it is not planned.
+function walkableFrom(w: World, cx: number, cy: number, reach: number): Set<number> {
+  const n = w.size;
+  const seen = new Set<number>();
+  const start = cy * n + cx;
+  seen.add(start);
+  const queue = [start];
+  for (let q = 0; q < queue.length; q++) {
+    const c = queue[q];
+    const x = c % n;
+    const y = (c - x) / n;
+    const near = [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]];
+    for (const p of near) {
+      if (Math.abs(p[0] - cx) > reach || Math.abs(p[1] - cy) > reach || !wallable(w, p[0], p[1])) continue;
+      const i = p[1] * n + p[0];
+      if (seen.has(i)) continue;
+      seen.add(i);
+      queue.push(i);
+    }
+  }
+  return seen;
+}
+
 export function insideRing(radii: number[], cx: number, cy: number, x: number, y: number, margin: number): boolean {
   const dx = x - cx;
   const dy = y - cy;
@@ -267,7 +291,8 @@ function linkRays(w: World, kd: Kingdom): number[] {
   return out;
 }
 
-// the wall tile of the ring that is nearest to where this ray meets the wall: on a stretch with a clear way through if there is one near enough (within eight tiles), else on any straight stretch
+// the wall tile of the ring that is nearest to where this ray meets the wall, on a straight stretch if there is one; among the tiles on the avenue itself (the row or the column of the center)
+// the one with a clear way through is preferred
 function gateTileFor(w: World, set: Set<number>, tiles: number[], radii: number[], cx: number, cy: number, ray: number): number {
   const a = (ray / RAYS) * Math.PI * 2;
   const gx = cx + Math.cos(a) * radii[ray];
@@ -290,7 +315,7 @@ function gateTileFor(w: World, set: Set<number>, tiles: number[], radii: number[
       gd = d;
       gi = idx;
     }
-    if (d < cd && gateClear(w, set, idx)) {
+    if (d < cd && (x === cx || y === cy) && gateClear(w, set, idx)) {
       cd = d;
       ci = idx;
     }
@@ -312,7 +337,7 @@ function outsideScore(w: World, radii: number[], cx: number, cy: number, ray: nu
 // The gates stand where the avenues (east, south, west, north of the village center) meet the wall, on the sides with the best ground outside, so the main road runs out through them.
 // The first one is the main gate, and a gate on the opposite side of a gate already chosen is preferred, as the gates of a town were. If only is given, the gates are chosen
 // among those avenues (rays) only; the avenues in prefer (the ones that face the villages that this one is joined to by a road) are chosen before the others.
-// If a spot is not a straight stretch of wall with a clear way through, the nearest such stretch is used.
+// If a spot is not a straight stretch of wall, the nearest straight stretch is used.
 export function pickGates(w: World, radii: number[], cx: number, cy: number, tiles: number[], rng: Rng, count: number, only?: number[], prefer?: number[]): number[] {
   if (tiles.length === 0) return [];
   const rays = only && only.length > 0 ? only : [0, RAYS / 4, RAYS / 2, (RAYS * 3) / 4];
@@ -527,7 +552,9 @@ export function planPalisade(w: World, kd: Kingdom): void {
   for (const p of kd.plan) maxD = Math.max(maxD, Math.hypot(p.x + 1 - kd.cx, p.y + 1 - kd.cy));
   const baseR = Math.min(14, Math.max(9, Math.ceil(maxD) + 3));
   const radii = computeRingRadii(w, kd.cx, kd.cy, baseR, w.rng);
-  const tiles = ringTiles(w, radii, kd.cx, kd.cy);
+  const reach = walkableFrom(w, kd.cx, kd.cy, 26);
+  // a wall tile that nobody can walk to (behind water or a mountain) could never be built, so it is left out
+  const tiles = ringTiles(w, radii, kd.cx, kd.cy).filter((idx) => reach.has(idx));
   const gates = pickGates(w, radii, kd.cx, kd.cy, tiles, w.rng, gatesFor(kd), undefined, linkRays(w, kd));
   const gate = gates.length > 0 ? gates[0] : -1;
   kd.radii = radii;
@@ -581,7 +608,7 @@ export function planStone(w: World, kd: Kingdom): void {
 
 // A second stone wall a few tiles outside the first one. The first wall stays up as an inner wall with its own gates.
 // The outer wall keeps at least three tiles from the inner wall along the rays (so on an angled stretch it is still two tiles away), and no tile of it touches the inner wall,
-// so the gap between the walls is a lane that people can walk, and no pocket closes in on a gate.
+// so the gap between the walls is a lane that people can walk, and no pocket closes in on a gate. A tile that nobody can walk to is left out, as in planPalisade.
 // The gates of the outer wall stand on the same avenues as the gates of the inner wall, so every street runs out through both walls; with fewer than two
 // gates on the inner wall (a wall from an old save) the outer wall gets two gates on the best avenues.
 export function planOuterWall(w: World, kd: Kingdom): void {
@@ -592,7 +619,9 @@ export function planOuterWall(w: World, kd: Kingdom): void {
   const baseR = Math.min(19, Math.ceil(maxIn) + 5);
   const radii = computeRingRadii(w, kd.cx, kd.cy, baseR, w.rng);
   if (inner) for (let i = 0; i < RAYS; i++) radii[i] = Math.max(radii[i], Math.min(inner[i] + 3, 22));
+  const reach = walkableFrom(w, kd.cx, kd.cy, 30);
   const tiles = ringTiles(w, radii, kd.cx, kd.cy).filter((idx) => {
+    if (!reach.has(idx)) return false;
     const n = w.size;
     const x = idx % n;
     const y = (idx - x) / n;
